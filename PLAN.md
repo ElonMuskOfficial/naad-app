@@ -26,9 +26,7 @@ A modern, high-performance music streaming app for Android built with official G
 |---|---|---|
 | **Language & UI** | Kotlin 2.2.10, Jetpack Compose, Material 3 | Dynamic color, adaptive layouts, edge-to-edge support (targetSdk 37) |
 | **Playback** | Media3 ExoPlayer, `MediaLibraryService`, `MediaSession` | `foregroundServiceType="mediaPlayback"`, Media3 + legacy `MediaBrowserService` actions, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` **[docs]** |
-| **Streaming** | Media3 `OkHttpDataSource.Factory` + `ResolvingDataSource.Factory` | No streaming cache for now: audio is fetched from the CDN on every play (ExoPlayer's in-memory buffer only). A `CacheDataSource` can be added later without changing other code |
-| **Downloads** (Phase 5) | Media3 `DownloadService` | Explicit offline saves, not caching. Media3 stores downloads in a `SimpleCache` with `NoOpCacheEvictor`, so this is the one place that class appears. Needs `foregroundServiceType="dataSync"` and `FOREGROUND_SERVICE_DATA_SYNC` **[docs]** |
-| **Resume & State** | `MediaSession.Callback.onPlaybackResumption` | Restores last queue and playback position from DataStore without network delay **[docs]** |
+| **Streaming** | Media3 `OkHttpDataSource.Factory` + `ResolvingDataSource.Factory` | No streaming cache for now: audio is fetched from the CDN on every play (ExoPlayer's in-memory buffer only). A `CacheDataSource` can be added later without changing other code || **Resume & State** | `MediaSession.Callback.onPlaybackResumption` | Restores last queue and playback position from DataStore without network delay **[docs]** |
 | **Cast & External** | Media3 `CastPlayer` wrapping ExoPlayer | Unified session supporting seamless Cast handover **[docs]** |
 | **Navigation** | Navigation 3 (`navigation3-runtime/ui`) | Current Android recommendation for Compose apps **[docs]** |
 | **Architecture** | UI (Compose + ViewModel + StateFlow) → Repositories → Data Sources | Google layered architecture; state collection via `collectAsStateWithLifecycle()` **[docs]** |
@@ -265,13 +263,13 @@ flowchart TD
     P1 --> P2["Phase 2: Playback Engine & Streaming Core"]
     P2 --> P3["Phase 3: Catalog Browsing & Search UI"]
     P3 --> P4["Phase 4: Full Player, Queue & Lyrics"]
-    P4 --> P5["Phase 5: Library, Offline Downloads & Integrations"]
+    P4 --> P5["Phase 5: Library & Integrations"]
 ```
 
 ### Phase 0: Foundation & Core Setup (~1 week)
 - [ ] `git init` and commit the template + this plan.
-- [ ] Manifest permissions: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_DATA_SYNC` (downloads), `POST_NOTIFICATIONS` (download notifications; runtime request on API 33+), `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` with `android:maxSdkVersion="32"`.
-- [ ] Replace the template backup rules: back up only the DataStore files; exclude downloads (Phase 5) — or set `allowBackup="false"`.
+- [ ] Manifest permissions: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` with `android:maxSdkVersion="32"`.
+- [ ] Replace the template backup rules: back up only the DataStore files, or set `allowBackup="false"`. (No `POST_NOTIFICATIONS` needed: the media playback notification is exempt.)
 - [ ] Add to `libs.versions.toml`:
   - Media3: `exoplayer`, `session`, `datasource-okhttp`, `cast` (Phase 5)
   - Hilt + KSP plugins, `hilt-navigation-compose` / Navigation 3 ViewModel add-on
@@ -315,15 +313,13 @@ flowchart TD
 - [ ] **Lyrics Display:** Static lyrics from `lyrics.getLyrics` with copyright attribution; synced lyrics only if `subtitles_cdn_uri` proves to be timed (§4.4 Step 5).
 - [ ] **Verification:** Seamless transition between mini and full player; queue mutations update playback immediately.
 
-### Phase 5: Library, Offline Downloads & Integrations (~2 weeks; Cast, Auto and widget are stretch goals)
-- [ ] **User Library:** Liked songs, saved albums/playlists, and playback history in DataStore (`LibraryState`, `HistoryState`).
-- [ ] **Offline Downloads:** Media3 `DownloadService` (download store: `SimpleCache` + `NoOpCacheEvictor`) for true offline playback.
-- [ ] **System Integrations:**
+### Phase 5: Library & Integrations (~2 weeks; Cast, Auto and widget are stretch goals)
+- [ ] **User Library:** Liked songs, saved albums/playlists, and playback history in DataStore (`LibraryState`, `HistoryState`).- [ ] **System Integrations:**
   - Google Cast via Media3 `CastPlayer` (needs a Cast `OptionsProvider`).
   - Android Auto browse tree (needs `automotive_app_desc` meta-data).
   - Glance homescreen widget.
 - [ ] **Polish & Optimization:** `:baselineprofile` + `:benchmark` modules (cold startup < 1 s), gapless playback, R8 optimization.
-- [ ] **Verification:** Full offline playback in airplane mode; Google Cast connection works cleanly.
+- [ ] **Verification:** Liked songs, playlists and history survive an app restart; in airplane mode the library lists still open and local files still play (JioSaavn tracks need the network); Google Cast connection works cleanly.
 
 ---
 
@@ -345,7 +341,7 @@ flowchart TD
 | **Rate limiting / blocking (403, 429)** | 1 request/second pacing, limited backoff retries, debounced search, kill switch for the session (§4.3). |
 | **Unofficial API / terms of service** | The API is private and undocumented; it can change, be blocked by region or IP, or be withdrawn at any time. Keep the app fully usable with `LocalMusicSource` alone. |
 | **Expiring URLs** | Stream URLs resolved at play time (§4.4 Step 7); signed lyrics links fetched immediately and never stored (§4.4 Step 5). |
-| **Network loss during streaming** | Only ExoPlayer's in-memory buffer (tens of seconds) keeps playing; replaying a song re-downloads it. Playback resumes after reconnect. Add a `CacheDataSource` later if data use or gaps become a problem. |
+| **Network loss during streaming** | Only ExoPlayer's in-memory buffer (tens of seconds) keeps playing; replaying a song streams it again. There is no offline playback of JioSaavn tracks (no cache, no downloads). Playback resumes after reconnect. Add a `CacheDataSource` later if data use or gaps become a problem. |
 | **Memory pressure from bitmaps** | `150x150` for lists, `500x500` only for the full player. Coil's built-in memory/disk image cache is left at its defaults (turning it off would re-download artwork on every scroll). |
 | **Background service termination** | Follow Media3 foreground service guidelines and notification requirements to survive aggressive OEM battery managers. |
 
