@@ -8,13 +8,26 @@ import com.sahaj.naad.ui.NaadApp
 import com.sahaj.naad.ui.theme.NaadTheme
 
 class MainActivity : ComponentActivity() {
+    private val container get() = (application as NaadApplication).container
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             NaadTheme {
-                NaadApp()
+                NaadApp(container)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        container.playerConnection.connect()
+    }
+
+    /** Playback lives in the service, so releasing the controller here doesn't stop the music. */
+    override fun onStop() {
+        container.playerConnection.disconnect()
+        super.onStop()
     }
 }

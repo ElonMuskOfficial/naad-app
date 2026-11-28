@@ -288,13 +288,17 @@ Total: roughly 5–6 weeks.
   - `AppContainer` has the shared `OkHttpClient`, `Json` and `JioSaavnClient`; the Media3 `OkHttpDataSource.Factory` is added in Phase 2, where it is first used.
 
 ### Phase 2: Playback Engine & Streaming Core (~2 weeks)
-- [ ] Implement `PlaybackService` (`MediaSessionService`) and `MediaSession`.
-- [ ] Configure ExoPlayer with `OkHttpDataSource.Factory` → `ResolvingDataSource.Factory` (§4.4 Step 7). No cache layer.
-- [ ] Notification controls, lockscreen artwork, Bluetooth media buttons, audio focus.
-- [ ] `QueueBuilder`: turns a tapped song plus its list (album, playlist, search results) into `MediaItem`s with `saavn:<id>` URIs and metadata, then `setMediaItems(items, startIndex)`. Next/previous, shuffle and repeat come from ExoPlayer. No queue saving.
-- [ ] Until Phase 3 screens exist, test with a debug button that plays a hard-coded album id.
-- [ ] Compose `MiniPlayer` docked above bottom navigation with play/pause, track info, and next.
-- [ ] **Verification:** A 320kbps JioSaavn stream plays; audio survives backgrounding and screen lock; after a network drop, buffered audio continues and playback resumes after reconnect.
+- [x] Implement `PlaybackService` (`MediaSessionService`) and `MediaSession`. The session overrides `onAddMediaItems` to rebuild each item's URI from its `mediaId`, because Media3 strips the URI when a `MediaController` sends items to the session.
+- [x] Configure ExoPlayer with `OkHttpDataSource.Factory` → `ResolvingDataSource.Factory` (§4.4 Step 7). No cache layer. Two additions: resolved URLs are kept in memory for 5 minutes (`ExpiringCache`, never persisted) so seeks and retries don't each call `song.getDetails`; and the player uses `DefaultLoadErrorHandlingPolicy(Int.MAX_VALUE)` so a network drop shows as buffering and resumes by itself (the default policy ended in an `ERROR` state that never recovered). Permanent resolve failures (API error, bad payload, 4xx) are thrown as `FileNotFoundException`, which that policy does not retry.
+- [x] Notification controls, lockscreen artwork, Bluetooth media buttons, audio focus (all from `MediaSession` + `setAudioAttributes(..., handleAudioFocus = true)`, `setHandleAudioBecomingNoisy(true)`, `WAKE_MODE_NETWORK`).
+- [x] `QueueBuilder`: turns a tapped song plus its list (album, playlist, search results) into `MediaItem`s with `saavn:<id>` URIs and metadata, then `setMediaItems(items, startIndex)`. Next/previous, shuffle and repeat come from ExoPlayer. No queue saving.
+- [x] Until Phase 3 screens exist, test with a debug button that plays a hard-coded album id (`HomeScreen`, **remove in Phase 3**).
+- [x] Compose `MiniPlayer` docked above bottom navigation with play/pause, track info, and next. The UI reaches the player only through `PlayerConnection` (a `MediaController` plus a `StateFlow`), connected in `MainActivity.onStart` and released in `onStop`.
+- [x] **Verification:** A 320kbps JioSaavn stream plays; audio survives backgrounding and screen lock; after a network drop, buffered audio continues and playback resumes after reconnect.
+  - Done 2026-11-28 on `Medium_Phone_API_37.0`, checked with `adb shell dumpsys media_session`: playback reached `PLAYING` with a buffer ahead; next, pause and resume work; position kept advancing with the app backgrounded and with the screen off; a `MediaStyle` foreground-service notification (transport category, public lock-screen visibility) was posted.
+  - Network drop: with airplane mode on, buffered audio played for about 90 s, then the player showed `BUFFERING` (not an error) and resumed from the same position 8 s after reconnect.
+  - Hardware media keys (`MEDIA_PLAY`, `MEDIA_PAUSE`, `MEDIA_PLAY_PAUSE`, `MEDIA_NEXT`, `MEDIA_PREVIOUS`) all drive the session. Audio focus: the app holds `GAIN` focus for `USAGE_MEDIA`. Not tested: another app taking focus away, and real Bluetooth hardware (both are standard Media3 behaviour).
+  - Media3 1.11.1 works with OkHttp 5.5.1 (confirmed by playback).
 
 ### Phase 3: Catalog Browsing & Search UI (~1–2 weeks)
 - [ ] **Home Feed Screen:** sections from `JioSaavnClient.home()`. `app.getLaunchData` is a flat object with no titles, so the client keeps the server's key order (currently Charts, Trending now, New releases, Top playlists) and attaches fixed titles; channels, radio and shows are dropped. Rows can be songs, albums or playlists, so the row UI handles all three.
@@ -333,7 +337,7 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 6. Quality Gates & Testing Strategy
 
-- **Unit Tests:** `JioSaavnStreamResolverTest` (decryption against known vectors), HTTP error detection, DTO deserialization, mapper, `QueueBuilder`, `LikedSongsStore` flows with Turbine.
+- **Unit Tests:** `JioSaavnStreamResolverTest` (decryption against known vectors), HTTP error detection, DTO deserialization, mapper, `ExpiringCache`, stream-failure classification, `LikedSongsStore` flows with Turbine. `QueueBuilderTest` is an instrumented test (`./gradlew connectedDebugAndroidTest`, needs the emulator) because `MediaItem` needs the real `Uri`.
 - **Fixtures:** Recorded JSON for every v1 JioSaavn endpoint (§4.4 Step 9), scrubbed of signed links.
 - **Live checks:** Manual only (§4.4 Step 9); never part of `./gradlew check`.
 - **Playback:** Checked manually on the emulator against each phase's Verification list; no Robolectric or instrumented playback tests in v1.
@@ -348,7 +352,7 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 | **API parameter or endpoint changes** | All networking isolated in `data/jiosaavn`; fixture tests catch schema changes; failures map to `SourceError` and show an error state instead of crashing. |
 | **Rate limiting / blocking (403, 429)** | Only user-driven calls (no autocomplete, no prefetching), search only on submit, limited backoff retries, 403/429 shown as "unavailable" (§4.3). Add a rate limiter only if 429s are actually seen. |
 | **Unofficial API / terms of service** | The API is private and undocumented; it can change, be blocked by region or IP, or be withdrawn at any time. JioSaavn is the only source, so if it stops working the app has no music until it is fixed; Liked songs still open. A second source (e.g. local files) is listed under Future. |
-| **Expiring URLs** | Stream URLs resolved at play time (§4.4 Step 7), never stored. |
+| **Expiring URLs** | Stream URLs resolved at play time (§4.4 Step 7); only held in memory for 5 minutes, never persisted. |
 | **Network loss during streaming** | Only ExoPlayer's in-memory buffer (tens of seconds) keeps playing; replaying a song streams it again. There is no offline playback of JioSaavn tracks (no cache, no downloads). Playback resumes after reconnect. Add a `CacheDataSource` later if data use or gaps become a problem. |
 | **Memory pressure from bitmaps** | `150x150` for lists, `500x500` only for the full player. Coil's built-in memory/disk image cache is left at its defaults (turning it off would re-download artwork on every scroll). |
 | **Background service termination** | Follow Media3 foreground service guidelines and notification requirements to survive aggressive OEM battery managers. |
@@ -357,5 +361,4 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 8. Immediate Next Steps
 
-1. Phase 2: `PlaybackService`, ExoPlayer with `OkHttpDataSource.Factory` → `ResolvingDataSource.Factory`, `QueueBuilder`, `MiniPlayer`.
-2. Before Phase 2, confirm Media3 1.11.1 works with OkHttp 5.5.1 (`media3-datasource-okhttp` may target OkHttp 4).
+1. Phase 3: home feed, search, album/artist/playlist screens (remove the Phase 2 test button on `HomeScreen`).
