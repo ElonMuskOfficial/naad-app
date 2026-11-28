@@ -42,7 +42,7 @@ Everything else is listed under **Future** at the end of §5.
 
 | Area | Choice | Notes |
 |---|---|---|
-| **Language & UI** | Kotlin 2.4.10, Jetpack Compose, Material 3 | Dynamic color, edge-to-edge (targetSdk 37); phone layout only |
+| **Language & UI** | Kotlin 2.4.10, Jetpack Compose, Material 3 | YouTube Music look: one always-dark theme (black page, `#1D1D1D` mini player and nav bar, white accent, grey secondary text; colours measured from the real app), no dynamic colour and no light scheme; edge-to-edge (targetSdk 37) with dark system bars; phone layout only |
 | **Playback** | Media3 ExoPlayer, `MediaSessionService`, `MediaSession` | Service declared with `foregroundServiceType="mediaPlayback"` and the `androidx.media3.session.MediaSessionService` intent action; `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permissions **[docs]** |
 | **Streaming** | Media3 `OkHttpDataSource.Factory` + `ResolvingDataSource.Factory` | No streaming cache for now: audio is fetched from the CDN on every play (ExoPlayer's in-memory buffer only). A `CacheDataSource` can be added later without changing other code |
 | **Navigation** | Navigation 3 (`navigation3-runtime/ui`) | Current Android recommendation for Compose apps **[docs]** |
@@ -295,6 +295,8 @@ Total: roughly 5–6 weeks.
 - [x] `QueueBuilder`: turns a tapped song plus its list (album, playlist, search results) into `MediaItem`s with `saavn:<id>` URIs and metadata, then `setMediaItems(items, startIndex)`. Next/previous, shuffle and repeat come from ExoPlayer. No queue saving.
 - [x] Until Phase 3 screens exist, test with a debug button that plays a hard-coded album id (`HomeScreen`, **remove in Phase 3**).
 - [x] Compose `MiniPlayer` docked above bottom navigation with play/pause, track info, and next. The UI reaches the player only through `PlayerConnection` (a `MediaController` plus a `StateFlow`), connected in `MainActivity.onStart` and released in `onStop`.
+  - Theme (added after Phase 4): palette in `ui/theme/Color.kt`, scheme in `Theme.kt`. The window and Android 12 splash backgrounds are black (`themes.xml`, `values-v31/themes.xml`) so there is no white flash, `MainActivity` forces dark system bars, and the nav bar has no selection pill (selected = white, others grey). Not matched: YouTube Music's selected filter chip style (not measured) and its artwork-tinted gradient backgrounds.
+  - Added after Phase 4, modelled on YouTube Music's mini player: a 2dp progress line along the bottom edge (re-read every display frame while playing, twice a second while paused, only while the app is on screen, drawn without recomposing) and a title that scrolls with `basicMarquee` when it doesn't fit. Checked on the emulator: the line advances while playing, holds still when paused, and follows a seek made in the full player.
 - [x] **Verification:** A 320kbps JioSaavn stream plays; audio survives backgrounding and screen lock; after a network drop, buffered audio continues and playback resumes after reconnect.
   - Done 2026-11-28 on `Medium_Phone_API_37.0`, checked with `adb shell dumpsys media_session`: playback reached `PLAYING` with a buffer ahead; next, pause and resume work; position kept advancing with the app backgrounded and with the screen off; a `MediaStyle` foreground-service notification (transport category, public lock-screen visibility) was posted.
   - Network drop: with airplane mode on, buffered audio played for about 90 s, then the player showed `BUFFERING` (not an error) and resumed from the same position 8 s after reconnect.

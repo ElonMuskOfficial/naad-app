@@ -2,10 +2,28 @@ package com.sahaj.naad.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+/*
+ * The palette is YouTube Music's, measured from the app on the emulator: a pure black page,
+ * neutral dark-grey surfaces (the mini player and the bottom navigation share one grey), white as
+ * the accent, and about-70%-white secondary text. Red is kept for the rare accent.
+ */
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+val Black = Color(0xFF000000)
+val White = Color(0xFFFFFFFF)
+
+val Grey950 = Color(0xFF121212)
+
+/** Mini player and bottom navigation. */
+val Grey900 = Color(0xFF1D1D1D)
+
+/** Cards and artwork placeholders. */
+val Grey850 = Color(0xFF212121)
+val Grey800 = Color(0xFF2A2A2A)
+
+/** Unplayed part of progress and seek bars. */
+val Grey700 = Color(0xFF4A4A4A)
+
+val Grey500 = Color(0xFF717171)
+val Grey300 = Color(0xFFB3B3B3)
+
+val Red = Color(0xFFFF0000)

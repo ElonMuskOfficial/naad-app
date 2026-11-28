@@ -37,7 +37,11 @@ data class PlayerState(
     val mediaId: String? get() = track?.id
 }
 
-data class PlaybackPosition(val positionMs: Long, val durationMs: Long)
+data class PlaybackPosition(val positionMs: Long, val durationMs: Long) {
+    /** 0..1; 0 while the duration is unknown. */
+    val fraction: Float
+        get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}
 
 /**
  * The UI's only way to the player: a [MediaController] bound to [PlaybackService].
@@ -144,13 +148,21 @@ class PlayerConnection(context: Context) {
      */
     fun positionUpdates(intervalMs: Long = 500L): Flow<PlaybackPosition> = flow {
         while (true) {
-            controller?.let { c ->
-                val metadataDuration = c.mediaMetadata.durationMs ?: 0L
-                val duration = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: metadataDuration
-                emit(PlaybackPosition(c.currentPosition.coerceAtLeast(0L), duration))
-            }
+            controller?.let { emit(position(it)) }
             delay(intervalMs)
         }
+    }
+
+    /**
+     * Playback progress, 0..1, read on demand (main thread). The mini player calls this once per
+     * frame while playing; it's cheap because the controller extrapolates the position locally.
+     */
+    fun progress(): Float = controller?.let { position(it).fraction } ?: 0f
+
+    private fun position(c: MediaController): PlaybackPosition {
+        val metadataDuration = c.mediaMetadata.durationMs ?: 0L
+        val duration = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: metadataDuration
+        return PlaybackPosition(c.currentPosition.coerceAtLeast(0L), duration)
     }
 
     /** Runs [block] on the controller now, or as soon as it has connected. */

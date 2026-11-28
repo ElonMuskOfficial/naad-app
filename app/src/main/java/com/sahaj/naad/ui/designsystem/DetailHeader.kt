@@ -1,5 +1,6 @@
 package com.sahaj.naad.ui.designsystem
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,6 +80,11 @@ fun PlayActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = 
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
         Button(onClick = onPlay, enabled = enabled) { Text("Play") }
-        OutlinedButton(onClick = onShuffle, enabled = enabled) { Text("Shuffle") }
+        // The default border colour (outlineVariant) is too dark on black; YouTube Music's is clearly visible.
+        OutlinedButton(
+            onClick = onShuffle,
+            enabled = enabled,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) { Text("Shuffle") }
     }
 }
