@@ -30,9 +30,9 @@ Everything else is listed under **Future** at the end of §5.
 
 - **JioSaavn as Primary Source:** All music discovery, search, catalog metadata, and audio streams are powered by the JioSaavn API. `D:\projects\personal\jiosaavn-client-archive` is the reference for request parameters and response fields; the Kotlin implementation follows its own design (§4.4).
 - **Official Libraries First:** Jetpack (AndroidX), Media3, Compose, Google Cast. External libraries are limited to justified exceptions: image loading (Coil), JSON serialization (`kotlinx.serialization`), and HTTP client (OkHttp).
-- **Unified Playback Engine:** Media3 `MediaLibraryService` manages all playback. The UI communicates strictly through `MediaController`. Lockscreen, notification, Bluetooth, Android Auto, and Wear OS share the same engine.
+- **Unified Playback Engine:** Media3 `MediaSessionService` manages all playback. The UI communicates strictly through `MediaController`. Lockscreen, notification and Bluetooth controls share the same engine.
 - **No Caching & Minimal Persistence:** Audio streams straight from the CDN with no disk cache; catalog data is not cached either. No database: the only stored data is the Liked songs list (DataStore, §2). Catalog screens load from the network each time, held in memory by their `ViewModel`.
-- **One Source, Behind an Interface:** JioSaavn is the only source. It still sits behind a small `MusicSource` interface (§3) so the UI and player never depend on JioSaavn details. Track ids use the `saavn:<id>` form, which is also the URI scheme the player resolves at play time.
+- **One Source, No Extra Layers:** JioSaavn is the only source. ViewModels call `JioSaavnClient` directly (§3); DTOs stay inside `data/jiosaavn`, so screens only see the domain models. Track ids use the `saavn:<id>` form, which is also the URI scheme the player resolves at play time.
 
 ---
 
@@ -41,11 +41,11 @@ Everything else is listed under **Future** at the end of §5.
 | Area | Choice | Notes |
 |---|---|---|
 | **Language & UI** | Kotlin 2.2.10, Jetpack Compose, Material 3 | Dynamic color, adaptive layouts, edge-to-edge support (targetSdk 37) |
-| **Playback** | Media3 ExoPlayer, `MediaLibraryService`, `MediaSession` | `foregroundServiceType="mediaPlayback"`, Media3 + legacy `MediaBrowserService` actions, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` **[docs]** |
+| **Playback** | Media3 ExoPlayer, `MediaSessionService`, `MediaSession` | Service declared with `foregroundServiceType="mediaPlayback"` and the `androidx.media3.session.MediaSessionService` intent action; `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permissions **[docs]** |
 | **Streaming** | Media3 `OkHttpDataSource.Factory` + `ResolvingDataSource.Factory` | No streaming cache for now: audio is fetched from the CDN on every play (ExoPlayer's in-memory buffer only). A `CacheDataSource` can be added later without changing other code |
 | **Navigation** | Navigation 3 (`navigation3-runtime/ui`) | Current Android recommendation for Compose apps **[docs]** |
-| **Architecture** | UI (Compose + ViewModel + StateFlow) → Repositories → Data Sources | Google layered architecture; state collection via `collectAsStateWithLifecycle()` **[docs]** |
-| **Dependency Injection** | Hilt (+ KSP) | `@HiltViewModel`. Before scaffolding, confirm the Hilt and KSP versions support AGP 9's built-in Kotlin **[docs]** |
+| **Architecture** | UI (Compose + ViewModel + StateFlow) → `JioSaavnClient` / `LikedSongsStore` | Google's UI layer + data layer; the optional domain and repository layers are skipped while there is one source. State collection via `collectAsStateWithLifecycle()` **[docs]** |
+| **Dependency Injection** | Manual (`AppContainer`) | Google's manual DI pattern; fine for an app this size. No Hilt, no KSP **[docs]** |
 | **Local Storage** | DataStore only (no Room) | One typed DataStore file, `LikedSongs`, with a `kotlinx.serialization` `Serializer`: a list of track **snapshots** (id, title, artists, album, duration, artwork URL) so the Liked songs screen opens without the network. Never store stream URLs or signed links |
 | **Networking** | OkHttp | One shared `OkHttpClient` for API calls and audio (Media3 `media3-datasource-okhttp` / `OkHttpDataSource.Factory`), so both share one connection pool |
 | **Serialization** | `kotlinx.serialization` (JSON) + its Gradle plugin | Strongly-typed DTOs with `ignoreUnknownKeys = true` and explicit nullability. Plugin `version.ref = "kotlin"` |
@@ -63,18 +63,22 @@ Single `:app` module with clean package separation:
 com.sahaj.naad
 ├── model/                 Domain models: Track, Album, Artist, Playlist, Section, SearchPage, StreamQuality
 ├── data/
-│   ├── source/            MusicSource, StreamResolver, SourceResult, SourceError
-│   │   └── jiosaavn/      JioSaavn source (file layout in §4.4 Step 1)
-│   ├── store/             LikedSongs DataStore file + serializer
-│   └── repo/              MusicRepository, LikedSongsRepository
-├── playback/              PlaybackService (MediaLibraryService), QueueBuilder
+│   ├── SourceResult.kt    SourceResult, SourceError
+│   ├── jiosaavn/          JioSaavnClient and helpers (file layout in §4.4 Step 1)
+│   └── LikedSongsStore.kt LikedSongs DataStore file + serializer
+├── playback/              PlaybackService (MediaSessionService), QueueBuilder
 ├── ui/
 │   ├── designsystem/      Theme, typography, shared components (MiniPlayer, TrackRow, Artwork)
 │   └── feature/           Screens: home, search, album, artist, playlist, player, liked
-└── di/                    Hilt modules (NetworkModule, StorageModule, PlaybackModule)
+├── AppContainer.kt        Manual DI: creates OkHttpClient, Json, JioSaavnClient, LikedSongsStore once
+└── NaadApplication.kt     Holds the AppContainer
 ```
 
-### `MusicSource` Contract
+**Layers:** Compose screen → `ViewModel` → `JioSaavnClient` / `LikedSongsStore`. No repository layer and no source interface: with one source they would only pass calls through. Add them if a second source arrives.
+
+**Dependency injection:** manual. `NaadApplication` creates one `AppContainer`; ViewModels get it through a `ViewModelProvider.Factory` (`viewModelFactory { initializer { … } }`), and `PlaybackService` reads it from `application`. No Hilt, no KSP.
+
+### Data API
 ```kotlin
 sealed interface SourceError {
     data object Network : SourceError
@@ -89,13 +93,9 @@ sealed interface SourceResult<out T> {
     data class Failure(val error: SourceError) : SourceResult<Nothing>
 }
 
-interface StreamResolver {
+class JioSaavnClient(/* OkHttpClient, Json */) {
     /** Called at play time from Media3's ResolvingDataSource (§4.4 Step 7). */
-    suspend fun resolve(trackId: String, quality: StreamQuality): SourceResult<Uri>
-}
-
-interface MusicSource {
-    val streamResolver: StreamResolver
+    suspend fun resolveStream(trackId: String, quality: StreamQuality): SourceResult<Uri>
     suspend fun home(): SourceResult<List<Section>>
     suspend fun search(query: String, type: SearchType): SourceResult<SearchPage>  // first page only
     suspend fun track(trackId: String): SourceResult<Track>
@@ -169,8 +169,8 @@ data/source/jiosaavn/
 ├── JioSaavnHttp.kt           request builder, pacing, retries, error detection (Step 2)
 ├── dto/                      @Serializable DTOs (Step 4)
 ├── JioSaavnMapper.kt         DTO → model.*, HTML entity decoding (Step 5)
-├── JioSaavnStreamResolver.kt implements StreamResolver, per §4.2 (Step 7)
-└── JioSaavnMusicSource.kt    implements MusicSource (Step 8)
+├── JioSaavnStreamResolver.kt stream resolution, per §4.2 (Step 7)
+└── JioSaavnClient.kt         public API used by ViewModels and the player (Step 8)
 ```
 *Test:* project compiles with empty classes.
 
@@ -237,14 +237,14 @@ data/source/jiosaavn/
 - Notes for Future paging: `artist.getArtistMoreSong` is 0-based with a fixed page size of 10 (`n_song` is ignored); end of list = `last_page == true` or an empty page *(smoke test)*. `search.getResults` is assumed 1-based (`p=1` returns `start: 1`), unverified.
 
 **Step 7 — Stream resolution (`JioSaavnStreamResolver`, implementation per §4.2)**
-- Implements `StreamResolver` (§3).
-- Called at **play time**, not when building the queue: the player's data source is wrapped in Media3 `ResolvingDataSource.Factory`, which resolves `saavn:` URIs through the resolver. Queue items stay valid even if CDN URLs expire.
+- Exposed as `JioSaavnClient.resolveStream` (§3).
+- Called at **play time**, not when building the queue: the player's data source is wrapped in Media3 `ResolvingDataSource.Factory`, which resolves `saavn:` URIs through `resolveStream`. Queue items stay valid even if CDN URLs expire.
 *Test:* a queue item with a `saavn:` URI plays (Phase 2).
 
 **Step 8 — Wire-up**
-- `JioSaavnMusicSource : MusicSource` delegates to Steps 3–7 and returns `SourceResult`.
-- Hilt `NetworkModule`: provides the shared `OkHttpClient`, the `Json` instance and `OkHttpDataSource.Factory`; binds `JioSaavnMusicSource` as the `MusicSource`.
-- Repositories call the source directly; `ViewModel`s hold catalog results in memory (`StateFlow`). Only Liked songs are persisted (DataStore, §2).
+- `JioSaavnClient` combines Steps 2–7 and returns `SourceResult` with domain models (never DTOs).
+- `AppContainer` creates the shared `OkHttpClient`, the `Json` instance, `OkHttpDataSource.Factory`, `JioSaavnClient` and `LikedSongsStore` once, in `NaadApplication.onCreate`.
+- ViewModels call `JioSaavnClient` directly and hold catalog results in memory (`StateFlow`). Only Liked songs are persisted (DataStore, §2).
 
 **Step 9 — Tests**
 - Fixtures live in `app/src/test/resources/jiosaavn/`. Before committing, strip signed `*_cdn_uri` links and replace lyrics text with a placeholder (copyrighted).
@@ -272,13 +272,13 @@ Total: roughly 5–6 weeks.
 - [ ] Replace the template backup rules: back up only the DataStore files, or set `allowBackup="false"`. (No `POST_NOTIFICATIONS` needed: the media playback notification is exempt.)
 - [ ] Add to `libs.versions.toml`:
   - Media3: `exoplayer`, `session`, `datasource-okhttp`
-  - Hilt + KSP plugins, `hilt-navigation-compose` / Navigation 3 ViewModel add-on
+  - `lifecycle-viewmodel-compose`, `lifecycle-runtime-compose`, Navigation 3 ViewModel add-on
   - `kotlinx-serialization-json` + `org.jetbrains.kotlin.plugin.serialization` (`version.ref = "kotlin"`)
   - OkHttp, Coil 3 (`coil-compose`, `coil-network-okhttp`)
   - Navigation 3 (`navigation3-runtime`, `navigation3-ui`)
   - DataStore (typed `datastore`)
   - Tests: Turbine, kotlinx-coroutines-test
-- [ ] Establish package architecture (§3) and Hilt skeleton.
+- [ ] Establish package architecture (§3): `NaadApplication` (registered in the manifest) and an empty `AppContainer`.
 - [ ] Edge-to-edge Material 3 theme and Navigation 3 shell (Home / Search / Liked tabs).
 - [ ] **Verification:** App opens cleanly to scaffold tabs on `Medium_Phone_API_37.0`; `./gradlew check` passes.
 
@@ -289,7 +289,7 @@ Total: roughly 5–6 weeks.
 - [ ] **Verification:** Unit tests verifying decryption against test vectors from `10_media_decryption.js`; fixture-based tests for every endpoint pass in `./gradlew check`; the gated live smoke test (`-PliveTests`) fetches search and metadata successfully.
 
 ### Phase 2: Playback Engine & Streaming Core (~2 weeks)
-- [ ] Implement `PlaybackService` (`MediaLibraryService`) and `MediaSession`.
+- [ ] Implement `PlaybackService` (`MediaSessionService`) and `MediaSession`.
 - [ ] Configure ExoPlayer with `OkHttpDataSource.Factory` → `ResolvingDataSource.Factory` (§4.4 Step 7). No cache layer.
 - [ ] Notification controls, lockscreen artwork, Bluetooth media buttons, audio focus.
 - [ ] `QueueBuilder`: turns a tapped song plus its list (album, playlist, search results) into `MediaItem`s with `saavn:<id>` URIs and metadata, then `setMediaItems(items, startIndex)`. Next/previous, shuffle and repeat come from ExoPlayer. No queue saving.
@@ -323,10 +323,10 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 - **Lyrics:** `lyrics.getLyrics` (notes in §4.4 Steps 4–5), or LRCLIB for time-synced lyrics.
 - **Radio:** JioSaavn stations (`content.getBrowseModules` → `webradio.createFeaturedStation` → `webradio.getSong`, as used in `D:\projects\personal\naad`); refill when fewer than 3 songs remain.
 - **Play history, saved albums/playlists, own playlists:** more DataStore files, same snapshot approach as Liked songs.
-- **Local music files:** a `LocalMusicSource` via MediaStore (`READ_MEDIA_AUDIO`, `READ_EXTERNAL_STORAGE` ≤ API 32), ids `local:<id>`.
+- **Local music files:** a `LocalMusicSource` via MediaStore (`READ_MEDIA_AUDIO`, `READ_EXTERNAL_STORAGE` ≤ API 32), ids `local:<id>`. This is the point to introduce a shared source interface next to `JioSaavnClient`.
 - **Google Cast:** Media3 `CastPlayer` + Cast `OptionsProvider`.
 - **Home-screen widget:** Glance.
-- **Android Auto:** browse tree in `PlaybackService` (`onGetChildren`), `automotive_app_desc` meta-data, test with the Desktop Head Unit.
+- **Android Auto:** switch `PlaybackService` to `MediaLibraryService` and add a browse tree (`onGetChildren`), `automotive_app_desc` meta-data, test with the Desktop Head Unit.
 - **Performance:** `:baselineprofile` + `:benchmark` modules (cold start < 1 s).
 - **Not planned:** audio caching, offline downloads, Room.
 
@@ -334,7 +334,7 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 6. Quality Gates & Testing Strategy
 
-- **Unit Tests:** `JioSaavnDesCipherTest` (validates against known encryption vectors), HTTP error detection, DTO deserialization, mapper, `QueueBuilder`, repository flows with Turbine.
+- **Unit Tests:** `JioSaavnDesCipherTest` (validates against known encryption vectors), HTTP error detection, DTO deserialization, mapper, `QueueBuilder`, `LikedSongsStore` flows with Turbine.
 - **Contract Tests:** Recorded JSON fixtures for every JioSaavn endpoint (§4.4 Step 9), scrubbed of signed links and lyrics text.
 - **Live Tests:** Only behind `-PliveTests`; never part of CI or `./gradlew check`.
 - **Playback Tests:** Robolectric / instrumented tests ensuring `MediaController` correctly drives `PlaybackService`.
@@ -358,5 +358,5 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 8. Immediate Next Steps
 
-1. Phase 0: permissions, backup rules, dependencies in `gradle/libs.versions.toml`, Hilt and Navigation 3 shell.
+1. Phase 0: permissions, backup rules, dependencies in `gradle/libs.versions.toml`, `AppContainer` and Navigation 3 shell.
 2. Phase 1: start §4.4 Step 1 (package skeleton) and Step 2 (HTTP layer), then record fixtures for the 7 v1 endpoints.
