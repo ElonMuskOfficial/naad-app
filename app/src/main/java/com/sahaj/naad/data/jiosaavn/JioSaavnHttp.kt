@@ -1,0 +1,123 @@
+package com.sahaj.naad.data.jiosaavn
+
+import com.sahaj.naad.data.SourceError
+import com.sahaj.naad.data.SourceResult
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import kotlin.coroutines.resume
+
+/**
+ * One GET against `api.php` that returns the decoded body as a [JsonObject], or a [SourceError].
+ *
+ * - Every call sends `__call`, `_format=json`, `_marker=0`, `ctx=android`, `api_version=4`.
+ * - Errors arrive as HTTP 200, so the body is inspected before anything decodes it.
+ * - Network errors and 5xx are retried (1 s, then 2 s); API errors and 4xx never are;
+ *   403/429 map to [SourceError.Unavailable].
+ */
+class JioSaavnHttp(
+    private val client: OkHttpClient,
+    private val json: Json,
+    private val userAgent: String,
+    private val baseUrl: HttpUrl = DEFAULT_BASE_URL.toHttpUrl(),
+    private val retryDelaysMs: List<Long> = listOf(1_000L, 2_000L),
+    private val sleep: suspend (Long) -> Unit = { delay(it) },
+) {
+    suspend fun get(call: String, params: Map<String, String> = emptyMap()): SourceResult<JsonObject> {
+        val request = buildRequest(call, params)
+        var attempt = 0
+        while (true) {
+            val result = execute(request)
+            val retryable = result is SourceResult.Failure && result.error.isRetryable()
+            if (!retryable || attempt >= retryDelaysMs.size) return result
+            sleep(retryDelaysMs[attempt])
+            attempt++
+        }
+    }
+
+    private fun buildRequest(call: String, params: Map<String, String>): Request {
+        val url = baseUrl.newBuilder().apply {
+            addQueryParameter("__call", call)
+            addQueryParameter("_format", "json")
+            addQueryParameter("_marker", "0")
+            addQueryParameter("ctx", "android")
+            addQueryParameter("api_version", "4")
+            params.forEach { (k, v) -> addQueryParameter(k, v) }
+        }.build()
+        return Request.Builder().url(url).header("User-Agent", userAgent).get().build()
+    }
+
+    private suspend fun execute(request: Request): SourceResult<JsonObject> {
+        val response = try {
+            client.newCall(request).await()
+        } catch (_: IOException) {
+            return SourceResult.Failure(SourceError.Network)
+        }
+        return response.use { parse(it) }
+    }
+
+    private fun parse(response: Response): SourceResult<JsonObject> {
+        val code = response.code
+        if (code == 403 || code == 429) return SourceResult.Failure(SourceError.Unavailable)
+        if (!response.isSuccessful) return SourceResult.Failure(SourceError.Http(code))
+
+        val text = try {
+            response.body.string()
+        } catch (_: IOException) {
+            return SourceResult.Failure(SourceError.Network)
+        }
+        val obj = parseObject(text) ?: return SourceResult.Failure(SourceError.BadPayload)
+        detectApiError(obj)?.let { return SourceResult.Failure(it) }
+        return SourceResult.Success(obj)
+    }
+
+    /** Parses [text] as a JSON object; tolerates junk before the first `{`. */
+    private fun parseObject(text: String): JsonObject? {
+        val start = text.indexOf('{')
+        if (start < 0) return null
+        return try {
+            json.parseToJsonElement(text.substring(start)) as? JsonObject
+        } catch (_: SerializationException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun detectApiError(obj: JsonObject): SourceError.Api? {
+        val status = (obj["status"] as? JsonPrimitive)?.contentOrNull
+        val error = obj["error"] as? JsonObject
+        if (status != "failure" && error == null) return null
+        fun field(vararg names: String): String? = names.firstNotNullOfOrNull { name ->
+            ((error?.get(name) ?: obj[name]) as? JsonPrimitive)?.contentOrNull
+        }
+        return SourceError.Api(code = field("code"), message = field("msg", "message"))
+    }
+
+    private fun SourceError.isRetryable() =
+        this is SourceError.Network || (this is SourceError.Http && code >= 500)
+
+    companion object {
+        const val DEFAULT_BASE_URL = "https://www.saavn.com/api.php"
+    }
+}
+
+private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) = cont.resume(response)
+        override fun onFailure(call: Call, e: IOException) = cont.resumeWith(Result.failure(e))
+    })
+}

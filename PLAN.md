@@ -6,7 +6,7 @@ A simple, fast music streaming app for Android built with official Google/Androi
 
 | # | Feature | Phase |
 |---|---|---|
-| 1 | **Home feed:** JioSaavn's homepage sections | 3 |
+| 1 | **Home feed:** JioSaavn's homepage sections (charts, trending, new releases, top playlists) | 3 |
 | 2 | **Search:** songs, albums, artists, playlists (first page of results, no autocomplete) | 3 |
 | 3 | **Album page:** artwork, tracklist, play / shuffle | 3 |
 | 4 | **Artist page:** top songs and albums | 3 |
@@ -191,14 +191,14 @@ No separate `JioSaavnApi` class: with 7 calls, the client calls `JioSaavnHttp` d
 |---|---|---|---|
 | `autocomplete(q)` | `autocomplete.get` | `query` | 200 OK |
 | `searchSongs(q, p, n)` | `search.getResults` | `q`, `p`, `n` | 200 OK |
-| `searchMore(q, type, p, n)` | `search.getMoreResults` | `query`, `p`, `n`, `params` = JSON string e.g. `{"type":"albums"}` | unverified |
+| `searchMore(q, type, p, n)` | `search.getMoreResults` | `query`, `p`, `n`, `params` = JSON string e.g. `{"type":"albums"}` (`albums`, `artists`, `playlists` verified) | 200 OK |
 | `songDetails(ids)` | `song.getDetails` | `pids` (comma-separated) | 200 OK |
 | `album(id)` | `content.getAlbumDetails` | `albumid` | 200 OK |
 | `artist(id)` | `artist.getArtistPageDetails` | `artistId` | 200 OK |
 | `artistSongs(id, page, category)` | `artist.getArtistMoreSong` | `artistId`, `page` (0-based), `category` (`latest`) | 200 OK |
 | `artistAlbums(id, page, category)` | `artist.getArtistMoreAlbum` | `artistId`, `page` (0-based), `category` | unverified |
 | `similarArtists(id)` | `artist.getSimilarArtists` | `artistId` | unverified |
-| `playlist(id, p, n)` | `playlist.getDetails` | `listid`, `p`, `n` | unverified |
+| `playlist(id, p, n)` | `playlist.getDetails` | `listid`, `p`, `n` (`n=20` truncates a 50-song list; `n=100` returns all 50, so v1 sends `n=100`) | 200 OK |
 | `charts(p, n)` | `content.getCharts` | `p`, `n` | 200 OK |
 | `featuredPlaylists(p, n)` | `content.getFeaturedPlaylists` | `p`, `n` | 200 OK |
 | `launchData()` | `app.getLaunchData` | `user_stage=0`, `p=1`, `n=10` | 200 OK (~136 KB) |
@@ -216,8 +216,9 @@ No separate `JioSaavnApi` class: with 7 calls, the client calls `JioSaavnHttp` d
 - `Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }`; every field nullable with a default.
 - Numbers often arrive as strings (`duration`, `year`, `play_count`): declare `String?`, convert in the mapper.
 - Booleans arrive as `"true"`/`"false"`/`"1"`/`"0"`: declare `String?`, convert in the mapper.
+- **Implemented shape (Phase 1):** one lenient `ItemDto` covers every song/album/playlist/artist row (artist rows use `name`, not `title`); `ListDetailsDto` (album/playlist), `ArtistPageDto`, `SearchResponseDto`. `song.getDetails` returns an object keyed by id (the `songs[]` shape is also accepted). `artist.getArtistPageDetails` returns `topSongs` and `topAlbums` as **objects** (`{songs, total}` / `{albums, total}`), not arrays. Image URLs can be `http://` (e.g. `top_searches`); the mapper upgrades them to `https://`.
 - Song DTO: `id`, `title`, `subtitle`, `type`, `image`, `perma_url`, `year`, `language`, `more_info { album, album_id, album_url, duration, label, has_lyrics, release_date, copyright_text, artistMap { primary_artists[], featured_artists[], artists[] { id, name, role, image } } }`. Stream-related fields: see §4.2.
-- Response wrappers: search → `results[]`, `total`, `start`; album/playlist → `list[]` + header fields; artist → `topSongs[]`, `topAlbums[]`, `similarArtists[]`; artist more-songs → `topSongs { songs[], total, last_page }`; `song.getDetails` → the APK suggests either `songs[]` or an object keyed by id; v1 always sends one `pids` value, so record the fixture and decode only the shape it shows.
+- Response wrappers: search → `results[]`, `total`, `start`; album/playlist → `list[]` + header fields; artist → `topSongs{songs[]}`, `topAlbums{albums[]}`, `similarArtists[]`; artist more-songs → `topSongs { songs[], total, last_page }`; `song.getDetails` → the APK suggests either `songs[]` or an object keyed by id; v1 always sends one `pids` value, so record the fixture and decode only the shape it shows.
 - *(Future)* Lyrics DTO: `snippet`, `lyrics_copyright`, `lyrics_cdn_uri`, `subtitles_cdn_uri` *(smoke test)*.
 
 *Test:* every fixture decodes without exceptions.
@@ -281,8 +282,10 @@ Total: roughly 5–6 weeks.
 - [x] **Verification:** App opens cleanly to scaffold tabs on `Medium_Phone_API_37.0`; `./gradlew check` passes.
 
 ### Phase 1: JioSaavn Data Layer & Crypto Engine (~1–2 weeks)
-- [ ] Follow **§4.4 Integration Steps 1–9** in order (HTTP layer, endpoints, DTOs, mapper with HTML entity decoding and image sizes, stream resolver with DES decryption and the `_320` URL, wire-up, tests).
-- [ ] **Verification:** Unit tests verifying decryption against test vectors from `10_media_decryption.js`; fixture-based tests for every v1 endpoint pass in `./gradlew check`; a manual live check fetches search and metadata successfully.
+- [x] Follow **§4.4 Integration Steps 1–9** in order (HTTP layer, endpoints, DTOs, mapper with HTML entity decoding and image sizes, stream resolver with DES decryption and the `_320` URL, wire-up, tests).
+- [x] **Verification:** Unit tests verifying decryption against test vectors from `10_media_decryption.js`; fixture-based tests for every v1 endpoint pass in `./gradlew check`; a manual live check fetches search and metadata successfully.
+  - Done 2026-11-28: 42 unit tests pass in `./gradlew check`; `JioSaavnLiveCheck` (`NAAD_LIVE=1 ./gradlew testDebugUnitTest --tests '*JioSaavnLiveCheck*' -i`, skipped by default) fetched search, album, home, playlist and artist through the Kotlin client, and a range request on the resolved `_320.mp4` URL returned HTTP 206 `audio/mp4`.
+  - `AppContainer` has the shared `OkHttpClient`, `Json` and `JioSaavnClient`; the Media3 `OkHttpDataSource.Factory` is added in Phase 2, where it is first used.
 
 ### Phase 2: Playback Engine & Streaming Core (~2 weeks)
 - [ ] Implement `PlaybackService` (`MediaSessionService`) and `MediaSession`.
@@ -294,7 +297,7 @@ Total: roughly 5–6 weeks.
 - [ ] **Verification:** A 320kbps JioSaavn stream plays; audio survives backgrounding and screen lock; after a network drop, buffered audio continues and playback resumes after reconnect.
 
 ### Phase 3: Catalog Browsing & Search UI (~1–2 weeks)
-- [ ] **Home Feed Screen:** sections from `app.getLaunchData`, in the server's order and titles.
+- [ ] **Home Feed Screen:** sections from `JioSaavnClient.home()`. `app.getLaunchData` is a flat object with no titles, so the client keeps the server's key order (currently Charts, Trending now, New releases, Top playlists) and attaches fixed titles; channels, radio and shows are dropped. Rows can be songs, albums or playlists, so the row UI handles all three.
 - [ ] **Search Screen:** search box (runs on submit), chips for Songs / Albums / Artists / Playlists, first page of results (`n=20`).
 - [ ] **Detail Screens:**
   - `AlbumScreen`: header artwork, tracklist, release year, Play and Shuffle buttons.
@@ -354,5 +357,5 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 8. Immediate Next Steps
 
-1. Phase 1: start §4.4 Step 1 (package skeleton) and Step 2 (HTTP layer), then record fixtures for the 7 v1 endpoints.
+1. Phase 2: `PlaybackService`, ExoPlayer with `OkHttpDataSource.Factory` → `ResolvingDataSource.Factory`, `QueueBuilder`, `MiniPlayer`.
 2. Before Phase 2, confirm Media3 1.11.1 works with OkHttp 5.5.1 (`media3-datasource-okhttp` may target OkHttp 4).
