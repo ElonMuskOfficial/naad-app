@@ -314,7 +314,8 @@ flowchart TD
 - [ ] **Verification:** Seamless transition between mini and full player; queue mutations update playback immediately.
 
 ### Phase 5: Library & Integrations (~2 weeks; Cast, Auto and widget are stretch goals)
-- [ ] **User Library:** Liked songs, saved albums/playlists, and playback history in DataStore (`LibraryState`, `HistoryState`).- [ ] **System Integrations:**
+- [ ] **User Library:** Liked songs, saved albums/playlists, and playback history in DataStore (`LibraryState`, `HistoryState`).
+- [ ] **System Integrations:**
   - Google Cast via Media3 `CastPlayer` (needs a Cast `OptionsProvider`).
   - Android Auto browse tree (needs `automotive_app_desc` meta-data).
   - Glance homescreen widget.
