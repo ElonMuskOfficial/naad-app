@@ -1,6 +1,22 @@
 # Naad — Development Plan
 
-A modern, high-performance music streaming app for Android built with official Google/AndroidX libraries and powered by JioSaavn as its primary audio and catalog source.
+A simple, fast music streaming app for Android built with official Google/AndroidX libraries and powered by JioSaavn as its only audio and catalog source.
+
+## v1 Scope (9 features)
+
+| # | Feature | Phase |
+|---|---|---|
+| 1 | **Home feed:** JioSaavn's homepage sections | 3 |
+| 2 | **Search:** songs, albums, artists, playlists (first page of results, no autocomplete) | 3 |
+| 3 | **Album page:** artwork, tracklist, play / shuffle | 3 |
+| 4 | **Artist page:** top songs and albums | 3 |
+| 5 | **Playlist page:** tracks and description | 3 |
+| 6 | **Streaming playback:** background audio, notification, lock screen, Bluetooth buttons, audio focus | 2 |
+| 7 | **Player:** mini player, then a full player (artwork, seek, play/pause, next/previous) | 2, 4 |
+| 8 | **Basic queue:** tapping a song plays the rest of its album/playlist/list; next/previous, shuffle, repeat | 2 |
+| 9 | **Liked songs:** like/unlike, a Liked songs screen | 4 |
+
+Everything else is listed under **Future** at the end of §5.
 
 **Starting point:** Android Studio "Empty Activity" Compose template (`com.sahaj.naad`, AGP 9.4.1, Gradle 9.6.0, Kotlin 2.2.10, Compose BOM 2026.02.01, minSdk 24, targetSdk/compileSdk 37) running on `Medium_Phone_API_37.0`.
 
@@ -15,8 +31,8 @@ A modern, high-performance music streaming app for Android built with official G
 - **JioSaavn as Primary Source:** All music discovery, search, catalog metadata, and audio streams are powered by the JioSaavn API. `D:\projects\personal\jiosaavn-client-archive` is the reference for request parameters and response fields; the Kotlin implementation follows its own design (§4.4).
 - **Official Libraries First:** Jetpack (AndroidX), Media3, Compose, Google Cast. External libraries are limited to justified exceptions: image loading (Coil), JSON serialization (`kotlinx.serialization`), and HTTP client (OkHttp).
 - **Unified Playback Engine:** Media3 `MediaLibraryService` manages all playback. The UI communicates strictly through `MediaController`. Lockscreen, notification, Bluetooth, Android Auto, and Wear OS share the same engine.
-- **No Caching (for now) & Lightweight Persistence:** Audio streams straight from the CDN with no disk cache; catalog data is not cached either. No database: liked songs, playlists, history, the play queue and settings live in DataStore (§2). Catalog screens (home, search, album, artist, playlist) load from the network each time, held in memory by their `ViewModel`.
-- **Pluggable Architecture:** All music operations sit behind a `MusicSource` interface (§3). IDs are namespaced (`saavn:<id>`, `local:<id>`) so one queue can mix sources, and local device files (MediaStore) work without any network source.
+- **No Caching & Minimal Persistence:** Audio streams straight from the CDN with no disk cache; catalog data is not cached either. No database: the only stored data is the Liked songs list (DataStore, §2). Catalog screens load from the network each time, held in memory by their `ViewModel`.
+- **One Source, Behind an Interface:** JioSaavn is the only source. It still sits behind a small `MusicSource` interface (§3) so the UI and player never depend on JioSaavn details. Track ids use the `saavn:<id>` form, which is also the URI scheme the player resolves at play time.
 
 ---
 
@@ -26,38 +42,35 @@ A modern, high-performance music streaming app for Android built with official G
 |---|---|---|
 | **Language & UI** | Kotlin 2.2.10, Jetpack Compose, Material 3 | Dynamic color, adaptive layouts, edge-to-edge support (targetSdk 37) |
 | **Playback** | Media3 ExoPlayer, `MediaLibraryService`, `MediaSession` | `foregroundServiceType="mediaPlayback"`, Media3 + legacy `MediaBrowserService` actions, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` **[docs]** |
-| **Streaming** | Media3 `OkHttpDataSource.Factory` + `ResolvingDataSource.Factory` | No streaming cache for now: audio is fetched from the CDN on every play (ExoPlayer's in-memory buffer only). A `CacheDataSource` can be added later without changing other code || **Resume & State** | `MediaSession.Callback.onPlaybackResumption` | Restores last queue and playback position from DataStore without network delay **[docs]** |
-| **Cast & External** | Media3 `CastPlayer` wrapping ExoPlayer | Unified session supporting seamless Cast handover **[docs]** |
+| **Streaming** | Media3 `OkHttpDataSource.Factory` + `ResolvingDataSource.Factory` | No streaming cache for now: audio is fetched from the CDN on every play (ExoPlayer's in-memory buffer only). A `CacheDataSource` can be added later without changing other code |
 | **Navigation** | Navigation 3 (`navigation3-runtime/ui`) | Current Android recommendation for Compose apps **[docs]** |
 | **Architecture** | UI (Compose + ViewModel + StateFlow) → Repositories → Data Sources | Google layered architecture; state collection via `collectAsStateWithLifecycle()` **[docs]** |
 | **Dependency Injection** | Hilt (+ KSP) | `@HiltViewModel`. Before scaffolding, confirm the Hilt and KSP versions support AGP 9's built-in Kotlin **[docs]** |
-| **Local Storage** | DataStore only (no Room) | Preferences DataStore for settings and source on/off flags. Typed DataStore with a `kotlinx.serialization` `Serializer` for: `LibraryState` (liked tracks, playlists, search history), `HistoryState` (recently played, capped at 500 entries) and `QueueState` (queue + position). Store track **snapshots** (id, title, artists, album, duration, artwork URL) so library screens work offline; never store stream URLs or signed links. DataStore rewrites the whole file on each change, so keep each file small (cap history) |
-| **Lists & Work** | Paging 3, WorkManager | `PagingSource` per paged endpoint; background sync and maintenance |
+| **Local Storage** | DataStore only (no Room) | One typed DataStore file, `LikedSongs`, with a `kotlinx.serialization` `Serializer`: a list of track **snapshots** (id, title, artists, album, duration, artwork URL) so the Liked songs screen opens without the network. Never store stream URLs or signed links |
 | **Networking** | OkHttp | One shared `OkHttpClient` for API calls and audio (Media3 `media3-datasource-okhttp` / `OkHttpDataSource.Factory`), so both share one connection pool |
 | **Serialization** | `kotlinx.serialization` (JSON) + its Gradle plugin | Strongly-typed DTOs with `ignoreUnknownKeys = true` and explicit nullability. Plugin `version.ref = "kotlin"` |
 | **Cryptography** | Standard Java `javax.crypto.Cipher` (DES/ECB/PKCS5Padding) | Pure platform crypto (zero third-party dependencies) for decrypting media URLs |
 | **Images** | Coil 3 (Compose) + `coil-network-okhttp` | `150x150` for lists, `500x500` for player and headers (`50x50` also available) |
-| **Quality & Tests** | JUnit, Turbine, Compose UI tests, Macrobenchmark + Baseline Profiles | Contract tests with recorded fixtures. Baseline Profiles and Macrobenchmark need their own modules (`:baselineprofile`, `:benchmark`), added in Phase 5 |
+| **Quality & Tests** | JUnit, Turbine, Compose UI tests | Contract tests with recorded fixtures. Baseline Profiles / Macrobenchmark are Future |
 
 ---
 
 ## 3. Architecture
 
-Single `:app` module with clean package separation (plus the test-only `:baselineprofile` / `:benchmark` modules in Phase 5):
+Single `:app` module with clean package separation:
 
 ```
 com.sahaj.naad
-├── model/                 Domain models: Track, Album, Artist, Playlist, Section, Lyrics, StreamQuality, RadioSeed
+├── model/                 Domain models: Track, Album, Artist, Playlist, Section, SearchPage, StreamQuality
 ├── data/
 │   ├── source/            MusicSource, StreamResolver, SourceResult, SourceError
-│   │   ├── jiosaavn/      JioSaavn source (file layout in §4.4 Step 1)
-│   │   └── local/         MediaStore local audio source
-│   ├── store/             DataStore files + serializers (LibraryState, HistoryState, QueueState, Settings)
-│   └── repo/              MusicRepository, LibraryRepository, SettingsRepository
-├── playback/              PlaybackService (MediaLibraryService), QueueManager
+│   │   └── jiosaavn/      JioSaavn source (file layout in §4.4 Step 1)
+│   ├── store/             LikedSongs DataStore file + serializer
+│   └── repo/              MusicRepository, LikedSongsRepository
+├── playback/              PlaybackService (MediaLibraryService), QueueBuilder
 ├── ui/
 │   ├── designsystem/      Theme, typography, shared components (MiniPlayer, TrackRow, Artwork)
-│   └── feature/           Screens: home, search, album, artist, playlist, player, lyrics, library, settings
+│   └── feature/           Screens: home, search, album, artist, playlist, player, liked
 └── di/                    Hilt modules (NetworkModule, StorageModule, PlaybackModule)
 ```
 
@@ -68,7 +81,7 @@ sealed interface SourceError {
     data class Http(val code: Int) : SourceError
     data class Api(val code: String?, val message: String?) : SourceError  // error in a 200 body
     data object BadPayload : SourceError
-    data object Unavailable : SourceError                                  // refused / switched off
+    data object Unavailable : SourceError                                  // refused (kill switch)
 }
 
 sealed interface SourceResult<out T> {
@@ -82,21 +95,16 @@ interface StreamResolver {
 }
 
 interface MusicSource {
-    val id: String                                   // "saavn", "local" — prefix of every item id
     val streamResolver: StreamResolver
     suspend fun home(): SourceResult<List<Section>>
-    suspend fun autocomplete(query: String): SourceResult<AutocompleteResult>
-    fun search(query: String, type: SearchType): PagingSource<Int, SearchItem>
+    suspend fun search(query: String, type: SearchType): SourceResult<SearchPage>  // first page only
     suspend fun track(trackId: String): SourceResult<Track>
     suspend fun album(albumId: String): SourceResult<AlbumDetails>
     suspend fun artist(artistId: String): SourceResult<ArtistDetails>
-    fun artistSongs(artistId: String): PagingSource<Int, Track>
     suspend fun playlist(playlistId: String): SourceResult<PlaylistDetails>
-    suspend fun lyrics(trackId: String): SourceResult<Lyrics?>   // null = no lyrics, not an error
-    suspend fun radio(seed: RadioSeed): SourceResult<List<Track>>
 }
 ```
-Each source hides its own paging rules (0- vs 1-based, fixed page sizes) inside its `PagingSource`s. A source that doesn't support a capability returns `Failure(Unavailable)`.
+No paging in v1: search returns one page (`n=20`), artist pages show what `artist.getArtistPageDetails` returns. Autocomplete, lyrics, radio and paging are Future.
 
 ---
 
@@ -110,18 +118,14 @@ Host: `https://www.saavn.com/api.php` (worked in the smoke test). `https://www.j
 
 | Capability | JioSaavn `__call` | Archive Example Reference | Description |
 |---|---|---|---|
-| **Autocomplete** | `autocomplete.get` | `01_autocomplete.js` | Fast global lookup across songs, albums, artists, playlists, top results |
-| **Search** | `search.getResults`, `search.getMoreResults` | `02_search_songs.js` | Paginated song search; typed search for albums/artists/playlists |
+| **Home** | `app.getLaunchData` | `08_content_discovery.js` | Homepage feed modules |
+| **Search** | `search.getResults`, `search.getMoreResults` | `02_search_songs.js` | First page of songs; typed search for albums/artists/playlists |
 | **Track Details** | `song.getDetails` | `03_song_details.js` | Track metadata, artwork resolutions, artists map |
 | **Album Details** | `content.getAlbumDetails` | `04_album_details.js` | Full album tracklists, primary artists, release metadata |
-| **Artist Details** | `artist.getArtistPageDetails`, `artist.getArtistMoreSong`, `artist.getArtistMoreAlbum`, `artist.getSimilarArtists` | `05_artist_details.js` | Artist biography, top tracks, 0-indexed discography, related artists |
+| **Artist Details** | `artist.getArtistPageDetails` | `05_artist_details.js` | Top tracks and albums |
 | **Playlists** | `playlist.getDetails` | `06_playlist_details.js` | Editorial/public playlist contents |
-| **Lyrics** | `lyrics.getLyrics` | `07_lyrics.js` | Lyrics text with copyright metadata (only when `has_lyrics` is true) |
-| **Discovery / Home** | `app.getLaunchData`, `content.getCharts`, `content.getFeaturedPlaylists` | `08_content_discovery.js` | Homepage feed modules, top charts, curated editorial sections |
-| **Token Resolver** | `content.decodeTokenAndFetchResults` | `09_token_resolver.js` | Resolves JioSaavn perma-urls and share links into entity objects |
-| **Radio / Stations** | `webradio.getStation` (the call that returns the next station track is still unknown) | `12_channels_shows_radio.js` | Endless algorithmic radio generated from artist or track seeds |
 
-Optional, add later if needed: `song.getAuxillarySongDetails`, `content.getAlbums`, `playlist.getSuggestedSongs` (all unverified).
+Future (not in v1): `autocomplete.get`, `artist.getArtistMoreSong` / `getArtistMoreAlbum` / `getSimilarArtists`, `lyrics.getLyrics`, `content.getCharts`, `content.getFeaturedPlaylists`, `content.decodeTokenAndFetchResults`, radio (`webradio.*`), `song.getAuxillarySongDetails`, `content.getAlbums`, `playlist.getSuggestedSongs`.
 
 ### 4.2 Stream Resolution & Media Decryption
 
@@ -165,11 +169,9 @@ data/source/jiosaavn/
 ├── JioSaavnHttp.kt           request builder, pacing, retries, error detection (Step 2)
 ├── dto/                      @Serializable DTOs (Step 4)
 ├── JioSaavnMapper.kt         DTO → model.*, HTML entity decoding (Step 5)
-├── JioSaavnPagingSources.kt  PagingSource per paged endpoint (Step 6)
 ├── JioSaavnStreamResolver.kt implements StreamResolver, per §4.2 (Step 7)
 └── JioSaavnMusicSource.kt    implements MusicSource (Step 8)
 ```
-Add a DataStore flag `jiosaavnEnabled` so the whole source can be switched off without a rebuild.
 *Test:* project compiles with empty classes.
 
 **Step 2 — HTTP layer (`JioSaavnHttp`)**
@@ -180,11 +182,12 @@ Add a DataStore flag `jiosaavnEnabled` so the whole source can be switched off w
 - Body sanitising: if decoding fails, strip anything before the first `{` or `[` and retry once.
 - **Error detection — errors arrive as HTTP 200** *(smoke test)*. Parse to `JsonObject` first and fail if it contains `"status":"failure"` or an `error` object (e.g. `{"error":{"code":"INPUT_INVALID","msg":"..."}}`). Map to `SourceError` (§3).
 - Pacing: max 1 request/second (a `Mutex` + last-call timestamp). Retry at most twice on network errors/5xx with backoff 1 s → 2 s; never retry `Api` errors.
-- Kill switch: HTTP 403/429, or 3 consecutive unexpected `Api` errors → return `Unavailable` for the rest of the session; the UI hides JioSaavn content.
+- Kill switch: HTTP 403/429, or 3 consecutive unexpected `Api` errors → return `Unavailable` for the rest of the session; screens show a "JioSaavn is unavailable right now" error state.
 
 *Test:* unit tests with a fake HTTP response for success, `status: failure`, `error` object, prefixed JSON, 500 then 200 (retry), 429 (kill switch).
 
-**Step 3 — Endpoints (`JioSaavnApi`)** — params from *(APK)*, status from *(smoke test)*:
+**Step 3 — Endpoints (`JioSaavnApi`)** — params from *(APK)*, status from *(smoke test)*.
+**v1 implements only:** `launchData`, `searchSongs`, `searchMore`, `songDetails`, `album`, `artist`, `playlist`. The other rows are kept as reference for Future features.
 
 | Function | `__call` | Params | Status |
 |---|---|---|---|
@@ -217,7 +220,7 @@ Add a DataStore flag `jiosaavnEnabled` so the whole source can be switched off w
 - Booleans arrive as `"true"`/`"false"`/`"1"`/`"0"`: declare `String?`, convert in the mapper.
 - Song DTO: `id`, `title`, `subtitle`, `type`, `image`, `perma_url`, `year`, `language`, `more_info { album, album_id, album_url, duration, label, has_lyrics, release_date, copyright_text, artistMap { primary_artists[], featured_artists[], artists[] { id, name, role, image } } }`. Stream-related fields: see §4.2.
 - Response wrappers: search → `results[]`, `total`, `start`; album/playlist → `list[]` + header fields; artist → `topSongs[]`, `topAlbums[]`, `similarArtists[]`; artist more-songs → `topSongs { songs[], total, last_page }`; `song.getDetails` → either `songs[]` or an object keyed by id (handle both with a `JsonTransformingSerializer`).
-- Lyrics DTO: `snippet`, `lyrics_copyright`, `lyrics_cdn_uri`, `subtitles_cdn_uri` *(smoke test)*.
+- *(Future)* Lyrics DTO: `snippet`, `lyrics_copyright`, `lyrics_cdn_uri`, `subtitles_cdn_uri` *(smoke test)*.
 
 *Test:* every fixture decodes without exceptions.
 
@@ -225,16 +228,13 @@ Add a DataStore flag `jiosaavnEnabled` so the whole source can be switched off w
 - Single-pass HTML entity decode on every display string (named, `&#123;`, `&#x1F;`); `&quot;` occurs in real titles *(smoke test)*.
 - Image URLs: replace the `NNNxNNN` size token with `150x150` (lists) or `500x500` (player/headers).
 - Prefix every id: `saavn:<id>`.
-- Lyrics: fetch `lyrics_cdn_uri` **immediately** after the call (signed link, expires ~5 min) *(smoke test)*; never persist the link, only the text shown. `"Invalid CDN Signature"` = no lyrics → `Success(null)`. Show `lyrics_copyright`. `subtitles_cdn_uri` (`.lrc`, possibly timed) is unchecked; verify before promising synced lyrics.
+- *(Future)* Lyrics: fetch `lyrics_cdn_uri` **immediately** after the call (signed link, expires ~5 min) *(smoke test)*; never persist the link, only the text shown. `"Invalid CDN Signature"` = no lyrics → `Success(null)`. Show `lyrics_copyright`. `subtitles_cdn_uri` (`.lrc`, possibly timed) is unchecked; verify before promising synced lyrics.
 
 *Test:* mapper unit tests for entities, coercion, image sizes, id prefixes.
 
-**Step 6 — Paging (`JioSaavnPagingSources`)**
-- `artist.getArtistMoreSong`: 0-based, fixed page size 10 (`n_song` is ignored); end of list = `last_page == true` or an empty page, not "fewer than requested" *(smoke test)*.
-- `search.getResults`: assume 1-based (`p=1` returns `start: 1`); verify page 0 vs page 1 with fixtures before shipping.
-- All other paged endpoints: unknown until a fixture exists. Each gets its own `PagingSource` that hides the indexing.
-
-*Test:* `PagingSource` tests for first page, next key, end of list.
+**Step 6 — Paging: not in v1**
+- v1 requests one page only: search with `p=1`, `n=20`.
+- Notes for Future paging: `artist.getArtistMoreSong` is 0-based with a fixed page size of 10 (`n_song` is ignored); end of list = `last_page == true` or an empty page *(smoke test)*. `search.getResults` is assumed 1-based (`p=1` returns `start: 1`), unverified.
 
 **Step 7 — Stream resolution (`JioSaavnStreamResolver`, implementation per §4.2)**
 - Implements `StreamResolver` (§3).
@@ -243,15 +243,15 @@ Add a DataStore flag `jiosaavnEnabled` so the whole source can be switched off w
 
 **Step 8 — Wire-up**
 - `JioSaavnMusicSource : MusicSource` delegates to Steps 3–7 and returns `SourceResult`.
-- Hilt `NetworkModule`: provides the shared `OkHttpClient`, the `Json` instance and `OkHttpDataSource.Factory`; binds `JioSaavnMusicSource` and `LocalMusicSource` into a `Set<MusicSource>` (multibinding).
-- Repositories call the source directly; `ViewModel`s hold catalog results in memory (`StateFlow`). Only library, history and queue data are persisted (DataStore, §2).
+- Hilt `NetworkModule`: provides the shared `OkHttpClient`, the `Json` instance and `OkHttpDataSource.Factory`; binds `JioSaavnMusicSource` as the `MusicSource`.
+- Repositories call the source directly; `ViewModel`s hold catalog results in memory (`StateFlow`). Only Liked songs are persisted (DataStore, §2).
 
 **Step 9 — Tests**
 - Fixtures live in `app/src/test/resources/jiosaavn/`. Before committing, strip signed `*_cdn_uri` links and replace lyrics text with a placeholder (copyrighted).
-- Unit tests: error detection (200 + `status: failure`), entity decoding, string→number/bool coercion, both `song.getDetails` shapes, paging end-of-list, id prefixing.
+- Unit tests: error detection (200 + `status: failure`), entity decoding, string→number/bool coercion, both `song.getDetails` shapes, id prefixing.
 - One live smoke test behind a Gradle property (`-PliveTests`), never run in CI.
 
-**Done when:** search → album → tap song shows correct metadata from fixtures and live; lyrics show for a `has_lyrics` song and are hidden otherwise; turning `jiosaavnEnabled` off removes all JioSaavn content without errors.
+**Done when:** home, search, album, artist and playlist calls return correct models from fixtures and live; an API failure or kill switch shows an error state instead of crashing.
 
 ---
 
@@ -262,24 +262,24 @@ flowchart TD
     P0["Phase 0: Foundation & Core Setup"] --> P1["Phase 1: JioSaavn Data Layer & Crypto Engine"]
     P1 --> P2["Phase 2: Playback Engine & Streaming Core"]
     P2 --> P3["Phase 3: Catalog Browsing & Search UI"]
-    P3 --> P4["Phase 4: Full Player, Queue & Lyrics"]
-    P4 --> P5["Phase 5: Library & Integrations"]
+    P3 --> P4["Phase 4: Full Player, Liked Songs & Polish"]
 ```
+Total: roughly 5–6 weeks.
 
-### Phase 0: Foundation & Core Setup (~1 week)
-- [ ] `git init` and commit the template + this plan.
-- [ ] Manifest permissions: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` with `android:maxSdkVersion="32"`.
+### Phase 0: Foundation & Core Setup (~3–4 days)
+- [x] `git init` and commit the template + this plan.
+- [ ] Manifest permissions: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`.
 - [ ] Replace the template backup rules: back up only the DataStore files, or set `allowBackup="false"`. (No `POST_NOTIFICATIONS` needed: the media playback notification is exempt.)
 - [ ] Add to `libs.versions.toml`:
-  - Media3: `exoplayer`, `session`, `datasource-okhttp`, `cast` (Phase 5)
+  - Media3: `exoplayer`, `session`, `datasource-okhttp`
   - Hilt + KSP plugins, `hilt-navigation-compose` / Navigation 3 ViewModel add-on
   - `kotlinx-serialization-json` + `org.jetbrains.kotlin.plugin.serialization` (`version.ref = "kotlin"`)
   - OkHttp, Coil 3 (`coil-compose`, `coil-network-okhttp`)
   - Navigation 3 (`navigation3-runtime`, `navigation3-ui`)
-  - DataStore (Preferences + typed `datastore`), Paging 3 (runtime, compose), WorkManager
+  - DataStore (typed `datastore`)
   - Tests: Turbine, kotlinx-coroutines-test
 - [ ] Establish package architecture (§3) and Hilt skeleton.
-- [ ] Edge-to-edge Material 3 theme and Navigation 3 shell (Home / Search / Library tabs).
+- [ ] Edge-to-edge Material 3 theme and Navigation 3 shell (Home / Search / Liked tabs).
 - [ ] **Verification:** App opens cleanly to scaffold tabs on `Medium_Phone_API_37.0`; `./gradlew check` passes.
 
 ### Phase 1: JioSaavn Data Layer & Crypto Engine (~1–2 weeks)
@@ -289,46 +289,52 @@ flowchart TD
 - [ ] **Verification:** Unit tests verifying decryption against test vectors from `10_media_decryption.js`; fixture-based tests for every endpoint pass in `./gradlew check`; the gated live smoke test (`-PliveTests`) fetches search and metadata successfully.
 
 ### Phase 2: Playback Engine & Streaming Core (~2 weeks)
-- [ ] Implement `LocalMusicSource` (MediaStore) first, so playback can be built and tested without the network.
 - [ ] Implement `PlaybackService` (`MediaLibraryService`) and `MediaSession`.
 - [ ] Configure ExoPlayer with `OkHttpDataSource.Factory` → `ResolvingDataSource.Factory` (§4.4 Step 7). No cache layer.
 - [ ] Notification controls, lockscreen artwork, Bluetooth media buttons, audio focus.
-- [ ] `QueueManager` with persistent playback resumption via `QueueState` in DataStore (`onPlaybackResumption`); save on queue change and every ~10 s of playback, not on every position tick.
-- [ ] Compose `MiniPlayer` docked above bottom navigation with play/pause, track info, and scrub preview.
-- [ ] **Verification:** A local file and a 320kbps JioSaavn stream both play; audio survives backgrounding and screen lock; after a network drop, buffered audio continues and playback resumes after reconnect.
+- [ ] `QueueBuilder`: turns a tapped song plus its list (album, playlist, search results) into `MediaItem`s with `saavn:<id>` URIs and metadata, then `setMediaItems(items, startIndex)`. Next/previous, shuffle and repeat come from ExoPlayer. No queue saving.
+- [ ] Until Phase 3 screens exist, test with a debug button that plays a hard-coded album id.
+- [ ] Compose `MiniPlayer` docked above bottom navigation with play/pause, track info, and next.
+- [ ] **Verification:** A 320kbps JioSaavn stream plays; audio survives backgrounding and screen lock; after a network drop, buffered audio continues and playback resumes after reconnect.
 
-### Phase 3: Catalog Browsing & Search UI (~2 weeks)
-- [ ] **Home Feed Screen:** Dynamic sections parsed from `app.getLaunchData` and `content.getCharts` (Trending, Top Playlists, New Releases, Charts).
-- [ ] **Search Screen:** Debounced autocomplete suggestions, instant search with Paging 3, filtering by songs/albums/artists/playlists.
+### Phase 3: Catalog Browsing & Search UI (~1–2 weeks)
+- [ ] **Home Feed Screen:** sections from `app.getLaunchData`, in the server's order and titles.
+- [ ] **Search Screen:** search box (runs on submit), chips for Songs / Albums / Artists / Playlists, first page of results (`n=20`).
 - [ ] **Detail Screens:**
-  - `AlbumScreen`: Header artwork, tracklist, release info, quick play/shuffle buttons.
-  - `ArtistScreen`: Top songs, full discography (paged via `artistSongs`), similar artists.
-  - `PlaylistScreen`: Curated playlist tracks, description, song count.
-- [ ] **Verification:** User can search, browse albums/artists, and tap any song to start playback.
+  - `AlbumScreen`: header artwork, tracklist, release year, Play and Shuffle buttons.
+  - `ArtistScreen`: top songs and albums from `artist.getArtistPageDetails`.
+  - `PlaylistScreen`: tracks, description, song count.
+- [ ] Every screen has loading, error (with Retry) and empty states.
+- [ ] **Verification:** User can search, browse albums/artists/playlists, and tap any song to start playback.
 
-### Phase 4: Full Player, Queue & Lyrics (~1–2 weeks)
-- [ ] **Full Player Screen:** Expandable from MiniPlayer; large artwork, progress bar with scrubbing, quality indicator (320k/160k).
-- [ ] **Queue Management:** Up-next queue with drag-and-drop reordering, swipe-to-dismiss, shuffle, and repeat modes.
-- [ ] **Audio Quality Selector:** Default streaming bitrate (320kbps, 160kbps, 96kbps) for Wi-Fi vs mobile data, stored in DataStore.
-- [ ] **Lyrics Display:** Static lyrics from `lyrics.getLyrics` with copyright attribution; synced lyrics only if `subtitles_cdn_uri` proves to be timed (§4.4 Step 5).
-- [ ] **Verification:** Seamless transition between mini and full player; queue mutations update playback immediately.
-
-### Phase 5: Library & Integrations (~2 weeks; Cast and widget are stretch goals)
-- [ ] **User Library:** Liked songs, saved albums/playlists, and playback history in DataStore (`LibraryState`, `HistoryState`).
-- [ ] **System Integrations:**
-  - Google Cast via Media3 `CastPlayer` (needs a Cast `OptionsProvider`).
-  - Glance homescreen widget.
-- [ ] **Polish & Optimization:** `:baselineprofile` + `:benchmark` modules (cold startup < 1 s), gapless playback, R8 optimization.
-- [ ] **Verification:** Liked songs, playlists and history survive an app restart; in airplane mode the library lists still open and local files still play (JioSaavn tracks need the network); Google Cast connection works cleanly.
+### Phase 4: Full Player, Liked Songs & Polish (~1 week)
+- [ ] **Full Player Screen:** expands from the MiniPlayer; large artwork, seek bar, play/pause, next/previous, shuffle and repeat toggles, like button.
+- [ ] **Liked Songs:** heart on track rows and in the player; `LikedSongs` DataStore file; Liked tab lists them (tap plays the list).
+- [ ] **Polish:** R8 release build, error message when a song can't play (skip to next).
+- [ ] **Verification:** Mini ↔ full player transition works; liked songs survive an app restart and the Liked tab opens in airplane mode.
 
 ### Future (not scheduled)
-- **Android Auto:** car dashboard support. Needs a browse tree in `PlaybackService` (`MediaLibraryService.onGetChildren`: Liked songs, Recently played, Playlists, Local files), `automotive_app_desc` meta-data in the manifest, and testing with the Desktop Head Unit. Playback itself already works through the shared `MediaSession`.
+Design notes for each item are kept here so nothing has to be rediscovered.
+- **Autocomplete:** `autocomplete.get` with `query`; debounce ~300 ms.
+- **Search & artist paging:** "Load more" via Paging 3 (notes in §4.4 Step 6); similar artists via `artist.getSimilarArtists`.
+- **Queue editing:** up-next list with drag to reorder and swipe to remove (`moveMediaItem` / `removeMediaItem`), "Play next" / "Add to queue".
+- **Queue resume after restart:** save queue + position to a `QueueState` DataStore file on queue change and every ~10 s; restore in `MediaSession.Callback.onPlaybackResumption`.
+- **Audio quality setting:** pick bitrate per Wi-Fi / mobile data, stored in DataStore.
+- **Lyrics:** `lyrics.getLyrics` (notes in §4.4 Steps 4–5), or LRCLIB for time-synced lyrics.
+- **Radio:** JioSaavn stations (`content.getBrowseModules` → `webradio.createFeaturedStation` → `webradio.getSong`, as used in `D:\projects\personal\naad`); refill when fewer than 3 songs remain.
+- **Play history, saved albums/playlists, own playlists:** more DataStore files, same snapshot approach as Liked songs.
+- **Local music files:** a `LocalMusicSource` via MediaStore (`READ_MEDIA_AUDIO`, `READ_EXTERNAL_STORAGE` ≤ API 32), ids `local:<id>`.
+- **Google Cast:** Media3 `CastPlayer` + Cast `OptionsProvider`.
+- **Home-screen widget:** Glance.
+- **Android Auto:** browse tree in `PlaybackService` (`onGetChildren`), `automotive_app_desc` meta-data, test with the Desktop Head Unit.
+- **Performance:** `:baselineprofile` + `:benchmark` modules (cold start < 1 s).
+- **Not planned:** audio caching, offline downloads, Room.
 
 ---
 
 ## 6. Quality Gates & Testing Strategy
 
-- **Unit Tests:** `JioSaavnDesCipherTest` (validates against known encryption vectors), HTTP error detection, DTO deserialization, mapper, paging, queue logic, repository flows with Turbine.
+- **Unit Tests:** `JioSaavnDesCipherTest` (validates against known encryption vectors), HTTP error detection, DTO deserialization, mapper, `QueueBuilder`, repository flows with Turbine.
 - **Contract Tests:** Recorded JSON fixtures for every JioSaavn endpoint (§4.4 Step 9), scrubbed of signed links and lyrics text.
 - **Live Tests:** Only behind `-PliveTests`; never part of CI or `./gradlew check`.
 - **Playback Tests:** Robolectric / instrumented tests ensuring `MediaController` correctly drives `PlaybackService`.
@@ -340,10 +346,10 @@ flowchart TD
 
 | Risk | Mitigation |
 |---|---|
-| **API parameter or endpoint changes** | All networking isolated in `data/source/jiosaavn`; fixture tests catch schema changes; `jiosaavnEnabled` flag and kill switch let the app keep working (local files) if the API breaks. |
-| **Rate limiting / blocking (403, 429)** | 1 request/second pacing, limited backoff retries, debounced search, kill switch for the session (§4.3). |
-| **Unofficial API / terms of service** | The API is private and undocumented; it can change, be blocked by region or IP, or be withdrawn at any time. Keep the app fully usable with `LocalMusicSource` alone. |
-| **Expiring URLs** | Stream URLs resolved at play time (§4.4 Step 7); signed lyrics links fetched immediately and never stored (§4.4 Step 5). |
+| **API parameter or endpoint changes** | All networking isolated in `data/source/jiosaavn`; fixture tests catch schema changes; the kill switch turns failures into a clear error state instead of crashes. |
+| **Rate limiting / blocking (403, 429)** | 1 request/second pacing, limited backoff retries, search only on submit, kill switch for the session (§4.3). |
+| **Unofficial API / terms of service** | The API is private and undocumented; it can change, be blocked by region or IP, or be withdrawn at any time. JioSaavn is the only source, so if it stops working the app has no music until it is fixed; Liked songs still open. A second source (e.g. local files) is listed under Future. |
+| **Expiring URLs** | Stream URLs resolved at play time (§4.4 Step 7), never stored. |
 | **Network loss during streaming** | Only ExoPlayer's in-memory buffer (tens of seconds) keeps playing; replaying a song streams it again. There is no offline playback of JioSaavn tracks (no cache, no downloads). Playback resumes after reconnect. Add a `CacheDataSource` later if data use or gaps become a problem. |
 | **Memory pressure from bitmaps** | `150x150` for lists, `500x500` only for the full player. Coil's built-in memory/disk image cache is left at its defaults (turning it off would re-download artwork on every scroll). |
 | **Background service termination** | Follow Media3 foreground service guidelines and notification requirements to survive aggressive OEM battery managers. |
@@ -352,6 +358,5 @@ flowchart TD
 
 ## 8. Immediate Next Steps
 
-1. `git init` and commit.
-2. Phase 0: permissions, backup rules, dependencies in `gradle/libs.versions.toml`, Hilt and Navigation 3 shell.
-3. Phase 1: start §4.4 Step 1 (package skeleton) and Step 2 (HTTP layer), then record fixtures for the "200 OK" endpoints.
+1. Phase 0: permissions, backup rules, dependencies in `gradle/libs.versions.toml`, Hilt and Navigation 3 shell.
+2. Phase 1: start §4.4 Step 1 (package skeleton) and Step 2 (HTTP layer), then record fixtures for the 7 v1 endpoints.
