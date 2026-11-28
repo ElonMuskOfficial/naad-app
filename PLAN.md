@@ -29,7 +29,7 @@ Everything else is listed under **Future** at the end of §5.
 ## 1. Principles
 
 - **JioSaavn as Primary Source:** All music discovery, search, catalog metadata, and audio streams are powered by the JioSaavn API. `D:\projects\personal\jiosaavn-client-archive` is the reference for request parameters and response fields; the Kotlin implementation follows its own design (§4.4).
-- **Official Libraries First:** Jetpack (AndroidX), Media3, Compose, Google Cast. External libraries are limited to justified exceptions: image loading (Coil), JSON serialization (`kotlinx.serialization`), and HTTP client (OkHttp).
+- **Official Libraries First:** Jetpack (AndroidX), Media3, Compose. External libraries are limited to justified exceptions: image loading (Coil), JSON serialization (`kotlinx.serialization`), and HTTP client (OkHttp).
 - **Unified Playback Engine:** Media3 `MediaSessionService` manages all playback. The UI communicates strictly through `MediaController`. Lockscreen, notification and Bluetooth controls share the same engine.
 - **No Caching & Minimal Persistence:** Audio streams straight from the CDN with no disk cache; catalog data is not cached either. No database: the only stored data is the Liked songs list (DataStore, §2). Catalog screens load from the network each time, held in memory by their `ViewModel`.
 - **One Source, No Extra Layers:** JioSaavn is the only source. ViewModels call `JioSaavnClient` directly (§3); DTOs stay inside `data/jiosaavn`, so screens only see the domain models. Track ids use the `saavn:<id>` form, which is also the URI scheme the player resolves at play time.
@@ -40,7 +40,7 @@ Everything else is listed under **Future** at the end of §5.
 
 | Area | Choice | Notes |
 |---|---|---|
-| **Language & UI** | Kotlin 2.2.10, Jetpack Compose, Material 3 | Dynamic color, adaptive layouts, edge-to-edge support (targetSdk 37) |
+| **Language & UI** | Kotlin 2.2.10, Jetpack Compose, Material 3 | Dynamic color, edge-to-edge (targetSdk 37); phone layout only |
 | **Playback** | Media3 ExoPlayer, `MediaSessionService`, `MediaSession` | Service declared with `foregroundServiceType="mediaPlayback"` and the `androidx.media3.session.MediaSessionService` intent action; `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permissions **[docs]** |
 | **Streaming** | Media3 `OkHttpDataSource.Factory` + `ResolvingDataSource.Factory` | No streaming cache for now: audio is fetched from the CDN on every play (ExoPlayer's in-memory buffer only). A `CacheDataSource` can be added later without changing other code |
 | **Navigation** | Navigation 3 (`navigation3-runtime/ui`) | Current Android recommendation for Compose apps **[docs]** |
@@ -51,7 +51,7 @@ Everything else is listed under **Future** at the end of §5.
 | **Serialization** | `kotlinx.serialization` (JSON) + its Gradle plugin | Strongly-typed DTOs with `ignoreUnknownKeys = true` and explicit nullability. Plugin `version.ref = "kotlin"` |
 | **Cryptography** | Standard Java `javax.crypto.Cipher` (DES/ECB/PKCS5Padding) | Pure platform crypto (zero third-party dependencies) for decrypting media URLs |
 | **Images** | Coil 3 (Compose) + `coil-network-okhttp` | `150x150` for lists, `500x500` for player and headers (`50x50` also available) |
-| **Quality & Tests** | JUnit, Turbine, Compose UI tests | Contract tests with recorded fixtures. Baseline Profiles / Macrobenchmark are Future |
+| **Quality & Tests** | JUnit, Turbine, kotlinx-coroutines-test | Unit tests against recorded fixtures; UI and playback checked manually on the emulator. Baseline Profiles / Macrobenchmark are Future |
 
 ---
 
@@ -61,7 +61,7 @@ Single `:app` module with clean package separation:
 
 ```
 com.sahaj.naad
-├── model/                 Domain models: Track, Album, Artist, Playlist, Section, SearchPage, StreamQuality
+├── model/                 Domain models: Track, Album, Artist, Playlist, Section, SearchPage
 ├── data/
 │   ├── SourceResult.kt    SourceResult, SourceError
 │   ├── jiosaavn/          JioSaavnClient and helpers (file layout in §4.4 Step 1)
@@ -85,7 +85,7 @@ sealed interface SourceError {
     data class Http(val code: Int) : SourceError
     data class Api(val code: String?, val message: String?) : SourceError  // error in a 200 body
     data object BadPayload : SourceError
-    data object Unavailable : SourceError                                  // refused (kill switch)
+    data object Unavailable : SourceError                                  // HTTP 403/429
 }
 
 sealed interface SourceResult<out T> {
@@ -95,26 +95,25 @@ sealed interface SourceResult<out T> {
 
 class JioSaavnClient(/* OkHttpClient, Json */) {
     /** Called at play time from Media3's ResolvingDataSource (§4.4 Step 7). */
-    suspend fun resolveStream(trackId: String, quality: StreamQuality): SourceResult<Uri>
+    suspend fun resolveStream(trackId: String): SourceResult<Uri>  // always the 320 kbps URL in v1
     suspend fun home(): SourceResult<List<Section>>
     suspend fun search(query: String, type: SearchType): SourceResult<SearchPage>  // first page only
-    suspend fun track(trackId: String): SourceResult<Track>
     suspend fun album(albumId: String): SourceResult<AlbumDetails>
     suspend fun artist(artistId: String): SourceResult<ArtistDetails>
     suspend fun playlist(playlistId: String): SourceResult<PlaylistDetails>
 }
 ```
-No paging in v1: search returns one page (`n=20`), artist pages show what `artist.getArtistPageDetails` returns. Autocomplete, lyrics, radio and paging are Future.
+No paging in v1: search returns one page (`n=20`), artist pages show what `artist.getArtistPageDetails` returns. Autocomplete, lyrics, radio, paging and a quality setting are Future. `song.getDetails` is used only inside `resolveStream` (no screen needs a single-track call).
 
 ---
 
-## 4. Primary Content Source: JioSaavn (`data/source/jiosaavn`)
+## 4. Primary Content Source: JioSaavn (`data/jiosaavn`)
 
 The archive at `D:\projects\personal\jiosaavn-client-archive` is the reference for which calls exist and what they return. The Kotlin implementation is built step by step in §4.4.
 
 ### 4.1 Endpoints to Implement
 
-Host: `https://www.saavn.com/api.php` (worked in the smoke test). `https://www.jiosaavn.com/api.php` is added as a fallback only after a recorded fixture shows it returns the same payloads. Exact parameters and verification status per call are in §4.4 Step 3.
+Host: `https://www.saavn.com/api.php` (worked in the smoke test). One host only; no fallback host. Exact parameters and verification status per call are in §4.4 Step 3.
 
 | Capability | JioSaavn `__call` | Archive Example Reference | Description |
 |---|---|---|---|
@@ -133,7 +132,7 @@ JioSaavn songs return an `encrypted_media_url` field. We resolve playable CDN UR
 - **Cipher:** `DES/ECB/PKCS5Padding` via `javax.crypto.Cipher`.
 - **Decryption Key:** `"38346591"` (constant).
 - **Process:** Base64 decode string → decrypt with DES key → UTF-8 string output.
-- **Bitrate Derivation:** The decrypted direct link (e.g. `..._96.mp4`) maps to all available qualities by replacing the suffix:
+- **Bitrate Derivation:** The decrypted direct link (e.g. `..._96.mp4`) maps to other qualities by replacing the suffix. **v1 always swaps in `_320.mp4`**; the other values are reference for the Future quality setting:
   - `_12.mp4` (12 kbps, Data Saver)
   - `_48.mp4` (48 kbps, Low)
   - `_96.mp4` (96 kbps, Normal)
@@ -143,12 +142,10 @@ JioSaavn songs return an `encrypted_media_url` field. We resolve playable CDN UR
 
 ### 4.3 Network Transport & Resilience
 - **Direct Connection:** Android calls `www.saavn.com` directly. No intermediate proxy is required.
-- **Single host first:** no host rotation until `www.jiosaavn.com` is verified (§4.1). After that, fail over to it only on network errors or timeouts, never on API errors.
 - **Standard Parameters:** Every request sends `__call`, `_format=json`, `_marker=0`, `ctx=android`, `api_version=4`. Do not use `ctx=web6dot0`: it returned empty bodies for lyrics *(smoke test)*.
-- **Pacing:** at most 1 request/second; up to 2 retries on network errors/5xx (1 s, then 2 s); no retries on API errors; kill switch on 403/429 (§4.4 Step 2).
+- **Request volume:** calls are user-driven (one per screen open, search on submit, one per track played), so there is no client-side rate limiter. Up to 2 retries on network errors/5xx (1 s, then 2 s); no retries on API errors; 403/429 → `Unavailable` (§4.4 Step 2).
 - **Response Handling:**
   - Single-pass HTML entity decoding (`&quot;` → `"`, `&amp;` → `&`, etc.) for titles and names.
-  - JSON sanitizer that clips non-JSON prefixes if any HTML/debug text is prepended.
   - Error mapping to `SourceError` without crashing. Failures arrive as **HTTP 200** with `"status":"failure"` or an `error` object in the body, so check the body before decoding.
 
 ### 4.4 Integration Steps (manual implementation guide)
@@ -164,14 +161,14 @@ curl -s -A "Naad/1.0" \
 
 **Step 1 — Package skeleton**
 ```
-data/source/jiosaavn/
-├── JioSaavnApi.kt            one suspend fun per __call (Step 3)
-├── JioSaavnHttp.kt           request builder, pacing, retries, error detection (Step 2)
+data/jiosaavn/
+├── JioSaavnHttp.kt           request builder, retries, error detection (Step 2)
 ├── dto/                      @Serializable DTOs (Step 4)
 ├── JioSaavnMapper.kt         DTO → model.*, HTML entity decoding (Step 5)
-├── JioSaavnStreamResolver.kt stream resolution, per §4.2 (Step 7)
-└── JioSaavnClient.kt         public API used by ViewModels and the player (Step 8)
+├── JioSaavnStreamResolver.kt DES decryption + `_320` URL, per §4.2 (Step 7)
+└── JioSaavnClient.kt         public API (§3); each function makes its __call (Step 3) and maps the result (Step 8)
 ```
+No separate `JioSaavnApi` class: with 7 calls, the client calls `JioSaavnHttp` directly.
 *Test:* project compiles with empty classes.
 
 **Step 2 — HTTP layer (`JioSaavnHttp`)**
@@ -179,14 +176,13 @@ data/source/jiosaavn/
 - Default query params on every call: `__call`, `_format=json`, `_marker=0`, `ctx=android`, `api_version=4`. Device/network fields (`cc`, `v`, `model`, `network_*`) are optional *(smoke test)*.
 - Header: `User-Agent: Naad/<versionName>` (worked; no browser UA needed) *(smoke test)*.
 - Method: GET worked for every endpoint tested *(smoke test)*; the APK sends `song.getDetails` as POST *(APK)*. Start with GET and switch per endpoint only if a call fails.
-- Body sanitising: if decoding fails, strip anything before the first `{` or `[` and retry once.
 - **Error detection — errors arrive as HTTP 200** *(smoke test)*. Parse to `JsonObject` first and fail if it contains `"status":"failure"` or an `error` object (e.g. `{"error":{"code":"INPUT_INVALID","msg":"..."}}`). Map to `SourceError` (§3).
-- Pacing: max 1 request/second (a `Mutex` + last-call timestamp). Retry at most twice on network errors/5xx with backoff 1 s → 2 s; never retry `Api` errors.
-- Kill switch: HTTP 403/429, or 3 consecutive unexpected `Api` errors → return `Unavailable` for the rest of the session; screens show a "JioSaavn is unavailable right now" error state.
+- Retry at most twice on network errors/5xx with backoff 1 s → 2 s; never retry `Api` errors.
+- HTTP 403/429 → `Unavailable` (no retry); screens show a "JioSaavn is unavailable right now" error state with Retry. No session-wide latch: the next user action tries again.
 
-*Test:* unit tests with a fake HTTP response for success, `status: failure`, `error` object, prefixed JSON, 500 then 200 (retry), 429 (kill switch).
+*Test:* unit tests with a fake HTTP response for success, `status: failure`, `error` object, 500 then 200 (retry), 429 (`Unavailable`).
 
-**Step 3 — Endpoints (`JioSaavnApi`)** — params from *(APK)*, status from *(smoke test)*.
+**Step 3 — Endpoints (inside `JioSaavnClient`)** — params from *(APK)*, status from *(smoke test)*.
 **v1 implements only:** `launchData`, `searchSongs`, `searchMore`, `songDetails`, `album`, `artist`, `playlist`. The other rows are kept as reference for Future features.
 
 | Function | `__call` | Params | Status |
@@ -219,7 +215,7 @@ data/source/jiosaavn/
 - Numbers often arrive as strings (`duration`, `year`, `play_count`): declare `String?`, convert in the mapper.
 - Booleans arrive as `"true"`/`"false"`/`"1"`/`"0"`: declare `String?`, convert in the mapper.
 - Song DTO: `id`, `title`, `subtitle`, `type`, `image`, `perma_url`, `year`, `language`, `more_info { album, album_id, album_url, duration, label, has_lyrics, release_date, copyright_text, artistMap { primary_artists[], featured_artists[], artists[] { id, name, role, image } } }`. Stream-related fields: see §4.2.
-- Response wrappers: search → `results[]`, `total`, `start`; album/playlist → `list[]` + header fields; artist → `topSongs[]`, `topAlbums[]`, `similarArtists[]`; artist more-songs → `topSongs { songs[], total, last_page }`; `song.getDetails` → either `songs[]` or an object keyed by id (handle both with a `JsonTransformingSerializer`).
+- Response wrappers: search → `results[]`, `total`, `start`; album/playlist → `list[]` + header fields; artist → `topSongs[]`, `topAlbums[]`, `similarArtists[]`; artist more-songs → `topSongs { songs[], total, last_page }`; `song.getDetails` → the APK suggests either `songs[]` or an object keyed by id; v1 always sends one `pids` value, so record the fixture and decode only the shape it shows.
 - *(Future)* Lyrics DTO: `snippet`, `lyrics_copyright`, `lyrics_cdn_uri`, `subtitles_cdn_uri` *(smoke test)*.
 
 *Test:* every fixture decodes without exceptions.
@@ -248,10 +244,10 @@ data/source/jiosaavn/
 
 **Step 9 — Tests**
 - Fixtures live in `app/src/test/resources/jiosaavn/`. Before committing, strip signed `*_cdn_uri` links and replace lyrics text with a placeholder (copyrighted).
-- Unit tests: error detection (200 + `status: failure`), entity decoding, string→number/bool coercion, both `song.getDetails` shapes, id prefixing.
-- One live smoke test behind a Gradle property (`-PliveTests`), never run in CI.
+- Unit tests: error detection (200 + `status: failure`), entity decoding, string→number/bool coercion, id prefixing, DES decryption.
+- Live check: re-run the example `curl` requests (or an `@Ignore`d test run by hand from the IDE). Nothing live runs in `./gradlew check`.
 
-**Done when:** home, search, album, artist and playlist calls return correct models from fixtures and live; an API failure or kill switch shows an error state instead of crashing.
+**Done when:** home, search, album, artist and playlist calls return correct models from fixtures and live; an API failure or 403/429 shows an error state instead of crashing.
 
 ---
 
@@ -269,7 +265,7 @@ Total: roughly 5–6 weeks.
 ### Phase 0: Foundation & Core Setup (~3–4 days)
 - [x] `git init` and commit the template + this plan.
 - [ ] Manifest permissions: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`.
-- [ ] Replace the template backup rules: back up only the DataStore files, or set `allowBackup="false"`. (No `POST_NOTIFICATIONS` needed: the media playback notification is exempt.)
+- [ ] Keep the template's default backup rules: the only app data is the `LikedSongs` DataStore, which is worth backing up. (No `POST_NOTIFICATIONS` needed: the media playback notification is exempt.)
 - [ ] Add to `libs.versions.toml`:
   - Media3: `exoplayer`, `session`, `datasource-okhttp`
   - `lifecycle-viewmodel-compose`, `lifecycle-runtime-compose`, Navigation 3 ViewModel add-on
@@ -283,10 +279,8 @@ Total: roughly 5–6 weeks.
 - [ ] **Verification:** App opens cleanly to scaffold tabs on `Medium_Phone_API_37.0`; `./gradlew check` passes.
 
 ### Phase 1: JioSaavn Data Layer & Crypto Engine (~1–2 weeks)
-- [ ] Follow **§4.4 Integration Steps 1–9** in order (HTTP layer, endpoints, DTOs, mapper with HTML entity decoding and image sizes, paging, wire-up, tests).
-- [ ] Implement `JioSaavnDesCipher` using standard `javax.crypto.Cipher` (`DES/ECB/PKCS5Padding`, key `"38346591"`).
-- [ ] Build stream URL quality generator (12k to 320k).
-- [ ] **Verification:** Unit tests verifying decryption against test vectors from `10_media_decryption.js`; fixture-based tests for every endpoint pass in `./gradlew check`; the gated live smoke test (`-PliveTests`) fetches search and metadata successfully.
+- [ ] Follow **§4.4 Integration Steps 1–9** in order (HTTP layer, endpoints, DTOs, mapper with HTML entity decoding and image sizes, stream resolver with DES decryption and the `_320` URL, wire-up, tests).
+- [ ] **Verification:** Unit tests verifying decryption against test vectors from `10_media_decryption.js`; fixture-based tests for every v1 endpoint pass in `./gradlew check`; a manual live check fetches search and metadata successfully.
 
 ### Phase 2: Playback Engine & Streaming Core (~2 weeks)
 - [ ] Implement `PlaybackService` (`MediaSessionService`) and `MediaSession`.
@@ -334,10 +328,10 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 6. Quality Gates & Testing Strategy
 
-- **Unit Tests:** `JioSaavnDesCipherTest` (validates against known encryption vectors), HTTP error detection, DTO deserialization, mapper, `QueueBuilder`, `LikedSongsStore` flows with Turbine.
-- **Contract Tests:** Recorded JSON fixtures for every JioSaavn endpoint (§4.4 Step 9), scrubbed of signed links and lyrics text.
-- **Live Tests:** Only behind `-PliveTests`; never part of CI or `./gradlew check`.
-- **Playback Tests:** Robolectric / instrumented tests ensuring `MediaController` correctly drives `PlaybackService`.
+- **Unit Tests:** `JioSaavnStreamResolverTest` (decryption against known vectors), HTTP error detection, DTO deserialization, mapper, `QueueBuilder`, `LikedSongsStore` flows with Turbine.
+- **Fixtures:** Recorded JSON for every v1 JioSaavn endpoint (§4.4 Step 9), scrubbed of signed links.
+- **Live checks:** Manual only (§4.4 Step 9); never part of `./gradlew check`.
+- **Playback:** Checked manually on the emulator against each phase's Verification list; no Robolectric or instrumented playback tests in v1.
 - **Lint & CI:** Clean `./gradlew lint` and `./gradlew check` required before completing each phase.
 
 ---
@@ -346,8 +340,8 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 | Risk | Mitigation |
 |---|---|
-| **API parameter or endpoint changes** | All networking isolated in `data/source/jiosaavn`; fixture tests catch schema changes; the kill switch turns failures into a clear error state instead of crashes. |
-| **Rate limiting / blocking (403, 429)** | 1 request/second pacing, limited backoff retries, search only on submit, kill switch for the session (§4.3). |
+| **API parameter or endpoint changes** | All networking isolated in `data/jiosaavn`; fixture tests catch schema changes; failures map to `SourceError` and show an error state instead of crashing. |
+| **Rate limiting / blocking (403, 429)** | Only user-driven calls (no autocomplete, no prefetching), search only on submit, limited backoff retries, 403/429 shown as "unavailable" (§4.3). Add a rate limiter only if 429s are actually seen. |
 | **Unofficial API / terms of service** | The API is private and undocumented; it can change, be blocked by region or IP, or be withdrawn at any time. JioSaavn is the only source, so if it stops working the app has no music until it is fixed; Liked songs still open. A second source (e.g. local files) is listed under Future. |
 | **Expiring URLs** | Stream URLs resolved at play time (§4.4 Step 7), never stored. |
 | **Network loss during streaming** | Only ExoPlayer's in-memory buffer (tens of seconds) keeps playing; replaying a song streams it again. There is no offline playback of JioSaavn tracks (no cache, no downloads). Playback resumes after reconnect. Add a `CacheDataSource` later if data use or gaps become a problem. |
