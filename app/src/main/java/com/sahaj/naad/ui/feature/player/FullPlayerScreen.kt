@@ -19,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +62,13 @@ fun FullPlayerScreen(container: AppContainer, onCollapse: () -> Unit, modifier: 
     var dragging by remember { mutableStateOf<Float?>(null) }
     val durationMs = position.durationMs.coerceAtLeast(0L)
     val shownMs = dragging ?: position.positionMs.coerceIn(0L, durationMs.coerceAtLeast(1L)).toFloat()
+
+    // The slider state owns the thumb. rememberSliderState only reads its start value once, so the
+    // player's position has to be pushed into it (except while the user is dragging).
+    val sliderState = rememberSliderState(trackRange = 0f..durationMs.coerceAtLeast(1L).toFloat())
+    LaunchedEffect(shownMs, dragging == null) {
+        if (dragging == null) sliderState.value = shownMs
+    }
 
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 24.dp),
@@ -106,13 +114,15 @@ fun FullPlayerScreen(container: AppContainer, onCollapse: () -> Unit, modifier: 
         Spacer(Modifier.height(8.dp))
 
         Slider(
-            value = shownMs,
-            onValueChange = { dragging = it },
+            state = sliderState,
+            onValueChange = {
+                sliderState.value = it
+                dragging = it
+            },
             onValueChangeFinished = {
                 dragging?.let { player.seekTo(it.toLong()) }
                 dragging = null
             },
-            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
             enabled = durationMs > 0,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

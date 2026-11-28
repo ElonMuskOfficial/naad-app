@@ -7,7 +7,10 @@ plugins {
 android {
     namespace = "com.sahaj.naad"
     compileSdk {
-        version = release(37)
+        // 37.1: Compose 1.13 (BOM 2026.11.01) requires it. targetSdk stays 37.
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
