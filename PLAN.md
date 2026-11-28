@@ -15,7 +15,7 @@ A modern, high-performance music streaming app for Android built with official G
 - **JioSaavn as Primary Source:** All music discovery, search, catalog metadata, and audio streams are powered by the JioSaavn API. `D:\projects\personal\jiosaavn-client-archive` is the reference for request parameters and response fields; the Kotlin implementation follows its own design (§4.4).
 - **Official Libraries First:** Jetpack (AndroidX), Media3, Compose, Google Cast. External libraries are limited to justified exceptions: image loading (Coil), JSON serialization (`kotlinx.serialization`), and HTTP client (OkHttp).
 - **Unified Playback Engine:** Media3 `MediaLibraryService` manages all playback. The UI communicates strictly through `MediaController`. Lockscreen, notification, Bluetooth, Android Auto, and Wear OS share the same engine.
-- **Transparent Caching & Offline-First:** Audio streams cache to local disk via Media3's `CacheDataSource`. Repositories store catalog metadata, history, and user playlists in Room; screens observe Room `Flow`s and sources only refresh them.
+- **Transparent Caching & Lightweight Persistence:** Audio streams cache to local disk via Media3's `CacheDataSource`. No database: liked songs, playlists, history, the play queue and settings live in DataStore (§2). Catalog screens (home, search, album, artist, playlist) load from the network each time, held in memory by their `ViewModel`.
 - **Pluggable Architecture:** All music operations sit behind a `MusicSource` interface (§3). IDs are namespaced (`saavn:<id>`, `local:<id>`) so one queue can mix sources, and local device files (MediaStore) work without any network source.
 
 ---
@@ -27,12 +27,12 @@ A modern, high-performance music streaming app for Android built with official G
 | **Language & UI** | Kotlin 2.2.10, Jetpack Compose, Material 3 | Dynamic color, adaptive layouts, edge-to-edge support (targetSdk 37) |
 | **Playback** | Media3 ExoPlayer, `MediaLibraryService`, `MediaSession` | `foregroundServiceType="mediaPlayback"`, Media3 + legacy `MediaBrowserService` actions, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` **[docs]** |
 | **Streaming Cache & Downloads** | Media3 `CacheDataSource.Factory`, `SimpleCache`, `DownloadService` | LRU cache for streaming, separate cache with `NoOpCacheEvictor` for explicit offline downloads. `DownloadService` needs `foregroundServiceType="dataSync"` and `FOREGROUND_SERVICE_DATA_SYNC` **[docs]** |
-| **Resume & State** | `MediaSession.Callback.onPlaybackResumption` | Restores last queue and playback position from Room without network delay **[docs]** |
+| **Resume & State** | `MediaSession.Callback.onPlaybackResumption` | Restores last queue and playback position from DataStore without network delay **[docs]** |
 | **Cast & External** | Media3 `CastPlayer` wrapping ExoPlayer | Unified session supporting seamless Cast handover **[docs]** |
 | **Navigation** | Navigation 3 (`navigation3-runtime/ui`) | Current Android recommendation for Compose apps **[docs]** |
 | **Architecture** | UI (Compose + ViewModel + StateFlow) → Repositories → Data Sources | Google layered architecture; state collection via `collectAsStateWithLifecycle()` **[docs]** |
 | **Dependency Injection** | Hilt (+ KSP) | `@HiltViewModel`. Before scaffolding, confirm the Hilt and KSP versions support AGP 9's built-in Kotlin **[docs]** |
-| **Local Storage** | Room (latest stable; use 3.x only if stable at scaffold time, otherwise 2.x), DataStore | Offline metadata, search history, favorites, settings, source on/off flags. Export Room schemas for migrations |
+| **Local Storage** | DataStore only (no Room) | Preferences DataStore for settings and source on/off flags. Typed DataStore with a `kotlinx.serialization` `Serializer` for: `LibraryState` (liked tracks, playlists, search history), `HistoryState` (recently played, capped at 500 entries) and `QueueState` (queue + position). Store track **snapshots** (id, title, artists, album, duration, artwork URL) so library screens work offline; never store stream URLs or signed links. DataStore rewrites the whole file on each change, so keep each file small (cap history) |
 | **Lists & Work** | Paging 3, WorkManager | `PagingSource` per paged endpoint; background sync and maintenance |
 | **Networking** | OkHttp | One shared `OkHttpClient` for API calls and audio (Media3 `media3-datasource-okhttp` / `OkHttpDataSource.Factory`), so both share one connection pool |
 | **Serialization** | `kotlinx.serialization` (JSON) + its Gradle plugin | Strongly-typed DTOs with `ignoreUnknownKeys = true` and explicit nullability. Plugin `version.ref = "kotlin"` |
@@ -53,13 +53,13 @@ com.sahaj.naad
 │   ├── source/            MusicSource, StreamResolver, SourceResult, SourceError
 │   │   ├── jiosaavn/      JioSaavn source (file layout in §4.4 Step 1)
 │   │   └── local/         MediaStore local audio source
-│   ├── db/                Room database, DAOs, entities (TrackEntity, PlaylistEntity, HistoryEntity, QueueEntity)
+│   ├── store/             DataStore files + serializers (LibraryState, HistoryState, QueueState, Settings)
 │   └── repo/              MusicRepository, LibraryRepository, SettingsRepository
 ├── playback/              PlaybackService (MediaLibraryService), QueueManager, CacheModule
 ├── ui/
 │   ├── designsystem/      Theme, typography, shared components (MiniPlayer, TrackRow, Artwork)
 │   └── feature/           Screens: home, search, album, artist, playlist, player, lyrics, library, settings
-└── di/                    Hilt modules (NetworkModule, DatabaseModule, PlaybackModule)
+└── di/                    Hilt modules (NetworkModule, StorageModule, PlaybackModule)
 ```
 
 ### `MusicSource` Contract
@@ -247,7 +247,7 @@ Add a DataStore flag `jiosaavnEnabled` so the whole source can be switched off w
 **Step 8 — Wire-up**
 - `JioSaavnMusicSource : MusicSource` delegates to Steps 3–7 and returns `SourceResult`.
 - Hilt `NetworkModule`: provides the shared `OkHttpClient`, the `Json` instance and `OkHttpDataSource.Factory`; binds `JioSaavnMusicSource` and `LocalMusicSource` into a `Set<MusicSource>` (multibinding).
-- Repositories cache album/artist/playlist results in Room; screens observe Room `Flow`s and the source only refreshes.
+- Repositories call the source directly; `ViewModel`s hold catalog results in memory (`StateFlow`). Only library, history and queue data are persisted (DataStore, §2).
 
 **Step 9 — Tests**
 - Fixtures live in `app/src/test/resources/jiosaavn/`. Before committing, strip signed `*_cdn_uri` links and replace lyrics text with a placeholder (copyrighted).
@@ -272,14 +272,14 @@ flowchart TD
 ### Phase 0: Foundation & Core Setup (~1 week)
 - [ ] `git init` and commit the template + this plan.
 - [ ] Manifest permissions: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_DATA_SYNC` (downloads), `POST_NOTIFICATIONS` (download notifications; runtime request on API 33+), `READ_MEDIA_AUDIO` (API 33+) and `READ_EXTERNAL_STORAGE` with `android:maxSdkVersion="32"`.
-- [ ] Replace the template backup rules: exclude the audio cache, download cache and Room DB from backup (or set `allowBackup="false"`).
+- [ ] Replace the template backup rules: exclude the audio cache and download cache from backup (DataStore files may be backed up) (or set `allowBackup="false"`).
 - [ ] Add to `libs.versions.toml`:
   - Media3: `exoplayer`, `session`, `datasource-okhttp`, `cast` (Phase 5)
   - Hilt + KSP plugins, `hilt-navigation-compose` / Navigation 3 ViewModel add-on
   - `kotlinx-serialization-json` + `org.jetbrains.kotlin.plugin.serialization` (`version.ref = "kotlin"`)
   - OkHttp, Coil 3 (`coil-compose`, `coil-network-okhttp`)
   - Navigation 3 (`navigation3-runtime`, `navigation3-ui`)
-  - Room (runtime, ktx, compiler via KSP, paging), DataStore Preferences, Paging 3 (runtime, compose), WorkManager
+  - DataStore (Preferences + typed `datastore`), Paging 3 (runtime, compose), WorkManager
   - Tests: Turbine, kotlinx-coroutines-test
 - [ ] Establish package architecture (§3) and Hilt skeleton.
 - [ ] Edge-to-edge Material 3 theme and Navigation 3 shell (Home / Search / Library tabs).
@@ -296,7 +296,7 @@ flowchart TD
 - [ ] Implement `PlaybackService` (`MediaLibraryService`) and `MediaSession`.
 - [ ] Configure ExoPlayer with `OkHttpDataSource.Factory` → `ResolvingDataSource.Factory` (§4.4 Step 7) → `CacheDataSource.Factory` over a `SimpleCache` (LRU).
 - [ ] Notification controls, lockscreen artwork, Bluetooth media buttons, audio focus.
-- [ ] `QueueManager` with persistent playback resumption via Room (`onPlaybackResumption`).
+- [ ] `QueueManager` with persistent playback resumption via `QueueState` in DataStore (`onPlaybackResumption`); save on queue change and every ~10 s of playback, not on every position tick.
 - [ ] Compose `MiniPlayer` docked above bottom navigation with play/pause, track info, and scrub preview.
 - [ ] **Verification:** A local file and a 320kbps JioSaavn stream both play; audio survives backgrounding and screen lock; after a network drop, buffered audio continues and playback resumes after reconnect.
 
@@ -317,7 +317,7 @@ flowchart TD
 - [ ] **Verification:** Seamless transition between mini and full player; queue mutations update playback immediately.
 
 ### Phase 5: Library, Offline Downloads & Integrations (~2 weeks; Cast, Auto and widget are stretch goals)
-- [ ] **User Library:** Liked songs, saved albums/playlists, and playback history in Room.
+- [ ] **User Library:** Liked songs, saved albums/playlists, and playback history in DataStore (`LibraryState`, `HistoryState`).
 - [ ] **Offline Downloads:** Media3 `DownloadService` (separate `NoOpCacheEvictor` cache) for true offline playback.
 - [ ] **System Integrations:**
   - Google Cast via Media3 `CastPlayer` (needs a Cast `OptionsProvider`).
