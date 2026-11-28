@@ -313,14 +313,16 @@ flowchart TD
 - [ ] **Lyrics Display:** Static lyrics from `lyrics.getLyrics` with copyright attribution; synced lyrics only if `subtitles_cdn_uri` proves to be timed (§4.4 Step 5).
 - [ ] **Verification:** Seamless transition between mini and full player; queue mutations update playback immediately.
 
-### Phase 5: Library & Integrations (~2 weeks; Cast, Auto and widget are stretch goals)
+### Phase 5: Library & Integrations (~2 weeks; Cast and widget are stretch goals)
 - [ ] **User Library:** Liked songs, saved albums/playlists, and playback history in DataStore (`LibraryState`, `HistoryState`).
 - [ ] **System Integrations:**
   - Google Cast via Media3 `CastPlayer` (needs a Cast `OptionsProvider`).
-  - Android Auto browse tree (needs `automotive_app_desc` meta-data).
   - Glance homescreen widget.
 - [ ] **Polish & Optimization:** `:baselineprofile` + `:benchmark` modules (cold startup < 1 s), gapless playback, R8 optimization.
 - [ ] **Verification:** Liked songs, playlists and history survive an app restart; in airplane mode the library lists still open and local files still play (JioSaavn tracks need the network); Google Cast connection works cleanly.
+
+### Future (not scheduled)
+- **Android Auto:** car dashboard support. Needs a browse tree in `PlaybackService` (`MediaLibraryService.onGetChildren`: Liked songs, Recently played, Playlists, Local files), `automotive_app_desc` meta-data in the manifest, and testing with the Desktop Head Unit. Playback itself already works through the shared `MediaSession`.
 
 ---
 
