@@ -18,7 +18,9 @@ A simple, fast music streaming app for Android built with official Google/Androi
 
 Everything else is listed under **Future** at the end of §5.
 
-**Starting point:** Android Studio "Empty Activity" Compose template (`com.sahaj.naad`, AGP 9.4.1, Gradle 9.6.0, Kotlin 2.2.10, Compose BOM 2026.02.01, minSdk 24, targetSdk/compileSdk 37) running on `Medium_Phone_API_37.0`.
+**Starting point:** Android Studio "Empty Activity" Compose template (`com.sahaj.naad`, AGP 9.4.1, Gradle 9.6.0, Kotlin 2.4.10, Compose BOM 2026.09.00, minSdk 24, targetSdk/compileSdk 37) running on `Medium_Phone_API_37.0`.
+
+**Version notes (Phase 0):** Kotlin was bumped from the template's 2.2.10 to 2.4.10 because current Coil and kotlinx-serialization are built with Kotlin 2.4. The Compose BOM is pinned to 2026.09.00 (Compose 1.12.1): BOM 2026.11.01 (Compose 1.13.0) needs `compileSdk` 37.1 and only SDK 37.0 is installed. Move to 37.1 and the newer BOM together later.
 
 **[docs]** = checked against developer.android.com on 2026-11-28. Library versions live in `gradle/libs.versions.toml`; use stable releases only, and re-check versions (including the Compose BOM) when scaffolding.
 
@@ -40,7 +42,7 @@ Everything else is listed under **Future** at the end of §5.
 
 | Area | Choice | Notes |
 |---|---|---|
-| **Language & UI** | Kotlin 2.2.10, Jetpack Compose, Material 3 | Dynamic color, edge-to-edge (targetSdk 37); phone layout only |
+| **Language & UI** | Kotlin 2.4.10, Jetpack Compose, Material 3 | Dynamic color, edge-to-edge (targetSdk 37); phone layout only |
 | **Playback** | Media3 ExoPlayer, `MediaSessionService`, `MediaSession` | Service declared with `foregroundServiceType="mediaPlayback"` and the `androidx.media3.session.MediaSessionService` intent action; `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permissions **[docs]** |
 | **Streaming** | Media3 `OkHttpDataSource.Factory` + `ResolvingDataSource.Factory` | No streaming cache for now: audio is fetched from the CDN on every play (ExoPlayer's in-memory buffer only). A `CacheDataSource` can be added later without changing other code |
 | **Navigation** | Navigation 3 (`navigation3-runtime/ui`) | Current Android recommendation for Compose apps **[docs]** |
@@ -264,9 +266,9 @@ Total: roughly 5–6 weeks.
 
 ### Phase 0: Foundation & Core Setup (~3–4 days)
 - [x] `git init` and commit the template + this plan.
-- [ ] Manifest permissions: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`.
-- [ ] Keep the template's default backup rules: the only app data is the `LikedSongs` DataStore, which is worth backing up. (No `POST_NOTIFICATIONS` needed: the media playback notification is exempt.)
-- [ ] Add to `libs.versions.toml`:
+- [x] Manifest permissions: `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`.
+- [x] Keep the template's default backup rules: the only app data is the `LikedSongs` DataStore, which is worth backing up. (No `POST_NOTIFICATIONS` needed: the media playback notification is exempt.)
+- [x] Add to `libs.versions.toml`:
   - Media3: `exoplayer`, `session`, `datasource-okhttp`
   - `lifecycle-viewmodel-compose`, `lifecycle-runtime-compose`, Navigation 3 ViewModel add-on
   - `kotlinx-serialization-json` + `org.jetbrains.kotlin.plugin.serialization` (`version.ref = "kotlin"`)
@@ -274,9 +276,9 @@ Total: roughly 5–6 weeks.
   - Navigation 3 (`navigation3-runtime`, `navigation3-ui`)
   - DataStore (typed `datastore`)
   - Tests: Turbine, kotlinx-coroutines-test
-- [ ] Establish package architecture (§3): `NaadApplication` (registered in the manifest) and an empty `AppContainer`.
-- [ ] Edge-to-edge Material 3 theme and Navigation 3 shell (Home / Search / Liked tabs).
-- [ ] **Verification:** App opens cleanly to scaffold tabs on `Medium_Phone_API_37.0`; `./gradlew check` passes.
+- [x] Establish package architecture (§3): `NaadApplication` (registered in the manifest) and an empty `AppContainer`.
+- [x] Edge-to-edge Material 3 theme and Navigation 3 shell (Home / Search / Liked tabs).
+- [x] **Verification:** App opens cleanly to scaffold tabs on `Medium_Phone_API_37.0`; `./gradlew check` passes.
 
 ### Phase 1: JioSaavn Data Layer & Crypto Engine (~1–2 weeks)
 - [ ] Follow **§4.4 Integration Steps 1–9** in order (HTTP layer, endpoints, DTOs, mapper with HTML entity decoding and image sizes, stream resolver with DES decryption and the `_320` URL, wire-up, tests).
@@ -352,5 +354,5 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 8. Immediate Next Steps
 
-1. Phase 0: permissions, backup rules, dependencies in `gradle/libs.versions.toml`, `AppContainer` and Navigation 3 shell.
-2. Phase 1: start §4.4 Step 1 (package skeleton) and Step 2 (HTTP layer), then record fixtures for the 7 v1 endpoints.
+1. Phase 1: start §4.4 Step 1 (package skeleton) and Step 2 (HTTP layer), then record fixtures for the 7 v1 endpoints.
+2. Before Phase 2, confirm Media3 1.11.1 works with OkHttp 5.5.1 (`media3-datasource-okhttp` may target OkHttp 4).
