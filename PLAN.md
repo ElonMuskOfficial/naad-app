@@ -70,7 +70,8 @@ com.sahaj.naad
 │   └── LikedSongsStore.kt LikedSongs DataStore file + serializer
 ├── playback/              PlaybackService (MediaSessionService), QueueBuilder
 ├── ui/
-│   ├── designsystem/      Theme, typography, shared components (MiniPlayer, TrackRow, Artwork)
+│   ├── common/            LoadState, ResourceViewModel, LoadStateContent (loading / error + Retry / empty)
+│   ├── designsystem/      Theme, typography, shared components (MiniPlayer, TrackRow, EntityCard, Artwork, DetailHeader)
 │   └── feature/           Screens: home, search, album, artist, playlist, player, liked
 ├── AppContainer.kt        Manual DI: creates OkHttpClient, Json, JioSaavnClient, LikedSongsStore once
 └── NaadApplication.kt     Holds the AppContainer
@@ -301,14 +302,18 @@ Total: roughly 5–6 weeks.
   - Media3 1.11.1 works with OkHttp 5.5.1 (confirmed by playback).
 
 ### Phase 3: Catalog Browsing & Search UI (~1–2 weeks)
-- [ ] **Home Feed Screen:** sections from `JioSaavnClient.home()`. `app.getLaunchData` is a flat object with no titles, so the client keeps the server's key order (currently Charts, Trending now, New releases, Top playlists) and attaches fixed titles; channels, radio and shows are dropped. Rows can be songs, albums or playlists, so the row UI handles all three.
-- [ ] **Search Screen:** search box (runs on submit), chips for Songs / Albums / Artists / Playlists, first page of results (`n=20`).
-- [ ] **Detail Screens:**
+- [x] **Home Feed Screen:** sections from `JioSaavnClient.home()`. `app.getLaunchData` is a flat object with no titles, and the server returns its keys in a *different order on every call*, so the client uses a fixed order and fixed titles (Trending now, New releases, Top playlists, Charts); channels, radio and shows are dropped. Rows mix songs, albums and playlists, so a card opens the right screen and a song plays the rest of its row.
+- [x] **Search Screen:** search box (runs on submit), chips for Songs / Albums / Artists / Playlists, first page of results (`n=20`). Changing the chip re-runs the last *submitted* query.
+- [x] **Detail Screens:**
   - `AlbumScreen`: header artwork, tracklist, release year, Play and Shuffle buttons.
   - `ArtistScreen`: top songs and albums from `artist.getArtistPageDetails`.
   - `PlaylistScreen`: tracks, description, song count.
-- [ ] Every screen has loading, error (with Retry) and empty states.
-- [ ] **Verification:** User can search, browse albums/artists/playlists, and tap any song to start playback.
+- [x] Every screen has loading, error (with Retry) and empty states (shared `LoadState` / `ResourceViewModel` / `LoadStateContent` in `ui/common`; search has its own ViewModel).
+- [x] **Verification:** User can search, browse albums/artists/playlists, and tap any song to start playback.
+  - Done 2026-11-28 on `Medium_Phone_API_37.0` with live data: home rows load; an album, an artist and a playlist open from home/search and show header, description, tracks and (artist) albums; tapping a track plays it with the rest of the list as the queue; Play/Shuffle buttons are in place; system back returns to the previous results; re-tapping the selected tab pops to its root.
+  - Error state: with airplane mode on, Home showed "No connection…" with Retry, and Retry loaded the feed after reconnect.
+  - Not verified live: the "No results" state. JioSaavn search is fuzzy enough that every query I tried returned results, so that branch is only covered by reading the code.
+  - Tests added: 63 unit tests pass in total (`ResourceViewModel`, `SearchViewModel` with the fixture-backed fake server, `formatDuration`, entity text, home order independent of key order).
 
 ### Phase 4: Full Player, Liked Songs & Polish (~1 week)
 - [ ] **Full Player Screen:** expands from the MiniPlayer; large artwork, seek bar, play/pause, next/previous, shuffle and repeat toggles, like button.
@@ -361,4 +366,4 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 8. Immediate Next Steps
 
-1. Phase 3: home feed, search, album/artist/playlist screens (remove the Phase 2 test button on `HomeScreen`).
+1. Phase 4: full player screen (expands from the mini player), Liked songs (`LikedSongsStore` + heart buttons), R8 release build, skip to the next track when one can't play.

@@ -15,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -27,7 +28,11 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.sahaj.naad.AppContainer
 import com.sahaj.naad.ui.designsystem.MiniPlayer
+import com.sahaj.naad.ui.feature.album.AlbumScreen
+import com.sahaj.naad.ui.feature.artist.ArtistScreen
 import com.sahaj.naad.ui.feature.home.HomeScreen
+import com.sahaj.naad.ui.feature.playlist.PlaylistScreen
+import com.sahaj.naad.ui.feature.search.SearchScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -39,6 +44,16 @@ data object SearchKey : NavKey
 @Serializable
 data object LikedKey : NavKey
 
+/** Detail screens. The ids are the prefixed `saavn:<id>` form used everywhere in the app. */
+@Serializable
+data class AlbumKey(val id: String) : NavKey
+
+@Serializable
+data class ArtistKey(val id: String) : NavKey
+
+@Serializable
+data class PlaylistKey(val id: String) : NavKey
+
 private data class TopLevelTab(val key: NavKey, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
@@ -49,13 +64,22 @@ private val tabs = listOf(
 
 /**
  * App shell: bottom tabs plus a Navigation 3 back stack.
- * Selecting a tab resets the stack to that tab; detail screens (Phase 3) push on top of it.
+ * Selecting a tab resets the stack to that tab (or pops back to its root if it's already selected);
+ * album, artist and playlist screens push on top of it.
  */
 @Composable
 fun NaadApp(container: AppContainer) {
     val backStack = rememberNavBackStack(HomeKey)
     val playerState by container.playerConnection.state.collectAsStateWithLifecycle()
     val currentTopLevel = backStack.firstOrNull() ?: HomeKey
+    val destinations = remember(backStack) {
+        Destinations(
+            openAlbum = { backStack.add(AlbumKey(it)) },
+            openArtist = { backStack.add(ArtistKey(it)) },
+            openPlaylist = { backStack.add(PlaylistKey(it)) },
+            back = { backStack.removeLastOrNull() },
+        )
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -74,6 +98,8 @@ fun NaadApp(container: AppContainer) {
                                 if (currentTopLevel != tab.key) {
                                     backStack.clear()
                                     backStack.add(tab.key)
+                                } else {
+                                    while (backStack.size > 1) backStack.removeLastOrNull()
                                 }
                             },
                             icon = { Icon(tab.icon, contentDescription = null) },
@@ -93,9 +119,12 @@ fun NaadApp(container: AppContainer) {
                 rememberViewModelStoreNavEntryDecorator(),
             ),
             entryProvider = entryProvider {
-                entry<HomeKey> { HomeScreen(container) }
-                entry<SearchKey> { Placeholder("Search") }
+                entry<HomeKey> { HomeScreen(container, destinations) }
+                entry<SearchKey> { SearchScreen(container, destinations) }
                 entry<LikedKey> { Placeholder("Liked songs") }
+                entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
+                entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
+                entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
             },
         )
     }

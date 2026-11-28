@@ -2,51 +2,63 @@ package com.sahaj.naad.ui.feature.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sahaj.naad.AppContainer
-import com.sahaj.naad.data.SourceResult
-import kotlinx.coroutines.launch
+import com.sahaj.naad.model.Section
+import com.sahaj.naad.model.Track
+import com.sahaj.naad.ui.Destinations
+import com.sahaj.naad.ui.common.EmptyMessage
+import com.sahaj.naad.ui.common.LoadStateContent
+import com.sahaj.naad.ui.common.ResourceViewModel
+import com.sahaj.naad.ui.designsystem.EntityCard
+import com.sahaj.naad.ui.designsystem.SectionTitle
 
-/**
- * Placeholder until the real home feed (Phase 3). The button is a Phase 2 test hook: it plays a
- * hard-coded album so playback can be checked before any browse screen exists. Remove in Phase 3.
- */
+/** JioSaavn's home feed: rows of songs, albums and playlists. A song plays the rest of its row. */
 @Composable
-fun HomeScreen(container: AppContainer) {
-    val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf<String?>(null) }
+fun HomeScreen(container: AppContainer, destinations: Destinations) {
+    val vm = viewModel<ResourceViewModel<List<Section>>>(
+        factory = ResourceViewModel.factory { container.jioSaavn.home() },
+    )
+    val state by vm.state.collectAsStateWithLifecycle()
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Home")
-        Button(onClick = {
-            scope.launch {
-                status = "Loading…"
-                when (val result = container.jioSaavn.album(TEST_ALBUM_ID)) {
-                    is SourceResult.Success -> {
-                        container.playerConnection.play(result.value.tracks)
-                        status = null
+    LoadStateContent(state, onRetry = vm::reload) { sections ->
+        if (sections.isEmpty()) {
+            EmptyMessage("Nothing to show right now.")
+            return@LoadStateContent
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(sections.size) { index ->
+                val section = sections[index]
+                val tracks = section.items.filterIsInstance<Track>()
+                Column {
+                    SectionTitle(section.title)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(section.items) { _, entity ->
+                            EntityCard(entity, onClick = {
+                                if (entity is Track) {
+                                    container.playerConnection.play(tracks, tracks.indexOf(entity))
+                                } else {
+                                    destinations.open(entity)
+                                }
+                            })
+                        }
                     }
-                    is SourceResult.Failure -> status = "Failed: ${result.error}"
                 }
             }
-        }) { Text("Play test album") }
-        status?.let { Text(it) }
+        }
     }
 }
-
-private const val TEST_ALBUM_ID = "saavn:38845390" // Brahmastra, the album recorded as a fixture

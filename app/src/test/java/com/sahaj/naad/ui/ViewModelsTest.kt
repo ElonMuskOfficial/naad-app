@@ -1,0 +1,177 @@
+package com.sahaj.naad.ui
+
+import app.cash.turbine.test
+import com.sahaj.naad.data.SourceError
+import com.sahaj.naad.data.SourceResult
+import com.sahaj.naad.data.jiosaavn.FakeServer
+import com.sahaj.naad.data.jiosaavn.textResponse
+import com.sahaj.naad.model.Album
+import com.sahaj.naad.model.SearchType
+import com.sahaj.naad.model.Track
+import com.sahaj.naad.ui.common.LoadState
+import com.sahaj.naad.ui.common.ResourceViewModel
+import com.sahaj.naad.ui.feature.search.SearchViewModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ViewModelsTest {
+    @Before
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    // --- ResourceViewModel -------------------------------------------------------------
+
+    @Test
+    fun `resource loads on creation and reload goes through Loading again`() = runTest {
+        var calls = 0
+        val vm = ResourceViewModel { SourceResult.Success(++calls) }
+
+        vm.state.test {
+            assertEquals(LoadState.Loaded(1), awaitItem())
+            vm.reload()
+            assertEquals(LoadState.Loaded(2), expectMostRecentItem())
+        }
+    }
+
+    @Test
+    fun `resource shows Loading until the call finishes`() = runTest {
+        val gate = CompletableDeferred<SourceResult<String>>()
+        val vm = ResourceViewModel { gate.await() }
+
+        vm.state.test {
+            assertEquals(LoadState.Loading, awaitItem())
+            gate.complete(SourceResult.Success("done"))
+            assertEquals(LoadState.Loaded("done"), awaitItem())
+        }
+    }
+
+    @Test
+    fun `resource failure can be retried`() = runTest {
+        var fail = true
+        val vm = ResourceViewModel<String> {
+            if (fail) SourceResult.Failure(SourceError.Network) else SourceResult.Success("ok")
+        }
+
+        vm.state.test {
+            assertEquals(LoadState.Failed(SourceError.Network), awaitItem())
+            fail = false
+            vm.reload()
+            assertEquals(LoadState.Loaded("ok"), expectMostRecentItem())
+        }
+    }
+
+    // --- SearchViewModel ---------------------------------------------------------------
+
+    private fun searchVm(server: FakeServer = FakeServer.fixtures()) = SearchViewModel(server.jioSaavn()) to server
+
+    @Test
+    fun `search does nothing for a blank query`() = runTest {
+        val (vm, server) = searchVm()
+
+        vm.onQueryChange("   ")
+        vm.submit()
+
+        assertNull(vm.results.value)
+        assertEquals(0, server.requests.size)
+    }
+
+    @Test
+    fun `submit searches songs and publishes Loading then the page`() = runTest {
+        val (vm, server) = searchVm()
+
+        vm.results.test {
+            assertNull(awaitItem())
+            vm.onQueryChange("  kesariya ")
+            vm.submit()
+            assertEquals(LoadState.Loading, awaitItem())
+            val loaded = awaitItem() as LoadState.Loaded
+            assertEquals(SearchType.Songs, loaded.value.type)
+            assertEquals(20, loaded.value.items.size)
+            assertTrue(loaded.value.items.all { it is Track })
+        }
+        assertEquals("kesariya", server.requests.single().url.queryParameter("q"))
+        assertEquals("kesariya", vm.submittedQuery)
+    }
+
+    @Test
+    fun `changing the type re-runs the submitted query, not the edited text`() = runTest {
+        val (vm, server) = searchVm()
+
+        vm.results.test {
+            assertNull(awaitItem())
+            vm.onQueryChange("kesariya")
+            vm.submit()
+            assertEquals(LoadState.Loading, awaitItem())
+            assertEquals(SearchType.Songs, (awaitItem() as LoadState.Loaded).value.type)
+
+            vm.onQueryChange("something else, typed but not submitted")
+            vm.selectType(SearchType.Albums)
+            assertEquals(LoadState.Loading, awaitItem())
+            val loaded = awaitItem() as LoadState.Loaded
+            assertEquals(SearchType.Albums, loaded.value.type)
+            assertTrue(loaded.value.items.all { it is Album })
+        }
+        assertEquals("kesariya", server.requests.last().url.queryParameter("query"))
+        assertEquals("""{"type":"albums"}""", server.requests.last().url.queryParameter("params"))
+    }
+
+    @Test
+    fun `changing the type before any search makes no request`() = runTest {
+        val (vm, server) = searchVm()
+
+        vm.selectType(SearchType.Artists)
+
+        assertEquals(SearchType.Artists, vm.type)
+        assertNull(vm.results.value)
+        assertEquals(0, server.requests.size)
+    }
+
+    @Test
+    fun `a failed search is a Failed state and retry runs it again`() = runTest {
+        var ok = false
+        val server = FakeServer { request ->
+            if (ok) textResponse(request, """{"total":"0","results":[]}""")
+            else textResponse(request, """{"status":"failure","msg":"down"}""")
+        }
+        val vm = SearchViewModel(server.jioSaavn())
+        vm.onQueryChange("x")
+
+        vm.results.test {
+            assertNull(awaitItem())
+            vm.submit()
+            assertEquals(LoadState.Loading, awaitItem())
+            assertTrue((awaitItem() as LoadState.Failed).error is SourceError.Api)
+            ok = true
+            vm.retry()
+            assertEquals(LoadState.Loading, awaitItem())
+            assertEquals(0, (awaitItem() as LoadState.Loaded).value.items.size)
+        }
+    }
+
+    @Test
+    fun `clear resets the query and results`() = runTest {
+        val (vm, _) = searchVm()
+        vm.onQueryChange("kesariya")
+        vm.submit()
+
+        vm.clear()
+
+        assertEquals("", vm.query)
+        assertNull(vm.submittedQuery)
+        assertNull(vm.results.value)
+    }
+}

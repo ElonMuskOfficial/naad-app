@@ -167,11 +167,12 @@ class JioSaavnClient internal constructor(
     }
 
     /**
-     * `app.getLaunchData` is a flat object of rows with no titles; the server's key order is kept and
-     * titles are fixed here. Keys without an entry (channels, radio, shows, config) are dropped.
+     * `app.getLaunchData` is a flat object of rows with no titles, and the server returns its keys in a
+     * different order from one call to the next. So the order and titles are fixed here
+     * ([HOME_SECTIONS]); keys without an entry (channels, radio, shows, config) are dropped.
      */
-    private fun launchSections(body: JsonObject): List<Section> = body.mapNotNull { (key, value) ->
-        val title = HOME_SECTION_TITLES[key] ?: return@mapNotNull null
+    private fun launchSections(body: JsonObject): List<Section> = HOME_SECTIONS.mapNotNull { (key, title) ->
+        val value = body[key] ?: return@mapNotNull null
         val items = try {
             json.decodeFromJsonElement(ListSerializer(ItemDto.serializer()), value)
         } catch (_: SerializationException) {
@@ -184,7 +185,7 @@ class JioSaavnClient internal constructor(
 
     private companion object {
         const val PAGE_SIZE = "20"
-        val HOME_SECTION_TITLES = mapOf(
+        val HOME_SECTIONS = listOf(
             "new_trending" to "Trending now",
             "new_albums" to "New releases",
             "top_playlists" to "Top playlists",

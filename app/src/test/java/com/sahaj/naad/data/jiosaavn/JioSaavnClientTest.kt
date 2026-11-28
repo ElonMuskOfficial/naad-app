@@ -8,6 +8,8 @@ import com.sahaj.naad.model.Playlist
 import com.sahaj.naad.model.SearchType
 import com.sahaj.naad.model.Track
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,14 +23,26 @@ class JioSaavnClientTest {
     private fun SourceResult<*>.error(): SourceError = (this as SourceResult.Failure).error
 
     @Test
-    fun `home returns the known sections in server order with fixed titles`() = runTest {
+    fun `home returns the known sections in a fixed order with fixed titles`() = runTest {
         val sections = client.home().value()
 
-        assertEquals(listOf("Charts", "Trending now", "New releases", "Top playlists"), sections.map { it.title })
+        assertEquals(listOf("Trending now", "New releases", "Top playlists", "Charts"), sections.map { it.title })
         assertTrue(sections.all { it.items.isNotEmpty() })
         assertTrue(sections.single { it.title == "Top playlists" }.items.all { it is Playlist })
         assertTrue(sections.flatMap { it.items }.all { it.id.startsWith(ID_PREFIX) })
         assertTrue(sections.flatMap { it.items }.all { it.imageUrl?.startsWith("https://") != false })
+    }
+
+    @Test
+    fun `home order does not depend on the order of keys in the response`() = runTest {
+        val original = JioSaavnJson.parseToJsonElement(fixture("app_getLaunchData.json")).jsonObject
+        val reversed = JsonObject(original.entries.reversed().associate { it.key to it.value })
+        val c = FakeServer { textResponse(it, reversed.toString()) }.jioSaavn()
+
+        assertEquals(
+            listOf("Trending now", "New releases", "Top playlists", "Charts"),
+            c.home().value().map { it.title },
+        )
     }
 
     @Test
