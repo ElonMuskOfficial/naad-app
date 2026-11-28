@@ -2,28 +2,42 @@ package com.sahaj.naad.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.sahaj.naad.model.Track
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import java.util.concurrent.ExecutionException
 
-/** What the mini player (and later the full player) needs to draw. */
+/** What the mini player and the full player need to draw. */
 data class PlayerState(
-    val mediaId: String? = null,
-    val title: String? = null,
-    val artist: String? = null,
-    val artworkUrl: String? = null,
+    /** The track in the player, or null when nothing is loaded. */
+    val track: Track? = null,
     /** True while playing or about to play (buffering with play requested). */
     val isPlaying: Boolean = false,
     val hasNext: Boolean = false,
-)
+    val hasPrevious: Boolean = false,
+    val shuffle: Boolean = false,
+    /** One of [Player.REPEAT_MODE_OFF], [Player.REPEAT_MODE_ALL], [Player.REPEAT_MODE_ONE]. */
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+) {
+    val mediaId: String? get() = track?.id
+}
+
+data class PlaybackPosition(val positionMs: Long, val durationMs: Long)
 
 /**
  * The UI's only way to the player: a [MediaController] bound to [PlaybackService].
@@ -40,14 +54,33 @@ class PlayerConnection(context: Context) {
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
+    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** One-line messages for playback errors, for a snackbar. The service skips ahead on its own. */
+    val errors: SharedFlow<String> = _errors.asSharedFlow()
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish(player)
+    }
+
+    /** The newest playback-error sequence number already handled (or already present when we connected). */
+    private var lastErrorSeq = 0
+
+    private val controllerListener = object : MediaController.Listener {
+        override fun onExtrasChanged(controller: MediaController, extras: Bundle) = handleExtras(extras)
+    }
+
+    private fun handleExtras(extras: Bundle) {
+        val seq = extras.getInt(PlaybackErrors.EXTRA_SEQ, 0)
+        if (seq <= lastErrorSeq) return
+        lastErrorSeq = seq
+        extras.getString(PlaybackErrors.EXTRA_MESSAGE)?.let(_errors::tryEmit)
     }
 
     fun connect() {
         if (future != null) return
         val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
-        val pending = MediaController.Builder(appContext, token).buildAsync()
+        val pending = MediaController.Builder(appContext, token).setListener(controllerListener).buildAsync()
         future = pending
         pending.addListener({
             val connected = try {
@@ -57,6 +90,8 @@ class PlayerConnection(context: Context) {
                 return@addListener
             }
             controller = connected
+            // Whatever error is already in the extras happened before we connected: don't replay it.
+            lastErrorSeq = connected.sessionExtras.getInt(PlaybackErrors.EXTRA_SEQ, 0)
             connected.addListener(listener)
             publish(connected)
         }, mainExecutor)
@@ -87,7 +122,36 @@ class PlayerConnection(context: Context) {
 
     fun next() = withController { it.seekToNextMediaItem() }
 
-    fun previous() = withController { it.seekToPreviousMediaItem() }
+    /** Restarts the song if it has played a few seconds, otherwise goes back (standard player behaviour). */
+    fun previous() = withController { it.seekToPrevious() }
+
+    fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs.coerceAtLeast(0L)) }
+
+    fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+
+    /** Off -> all -> one -> off. */
+    fun cycleRepeat() = withController {
+        it.repeatMode = when (it.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    /**
+     * Position and duration while collected. The controller is only touched from the collector's
+     * (main) thread; the full player collects this only while it is on screen.
+     */
+    fun positionUpdates(intervalMs: Long = 500L): Flow<PlaybackPosition> = flow {
+        while (true) {
+            controller?.let { c ->
+                val metadataDuration = c.mediaMetadata.durationMs ?: 0L
+                val duration = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: metadataDuration
+                emit(PlaybackPosition(c.currentPosition.coerceAtLeast(0L), duration))
+            }
+            delay(intervalMs)
+        }
+    }
 
     /** Runs [block] on the controller now, or as soon as it has connected. */
     private fun withController(block: (MediaController) -> Unit) {
@@ -104,15 +168,14 @@ class PlayerConnection(context: Context) {
 
     private fun publish(player: Player) {
         val item: MediaItem? = player.currentMediaItem
-        val metadata = player.mediaMetadata
         val buffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         _state.value = PlayerState(
-            mediaId = item?.mediaId,
-            title = metadata.title?.toString(),
-            artist = metadata.artist?.toString(),
-            artworkUrl = metadata.artworkUri?.toString(),
+            track = item?.let(QueueBuilder::track),
             isPlaying = player.isPlaying || buffering,
             hasNext = player.hasNextMediaItem(),
+            hasPrevious = player.hasPreviousMediaItem(),
+            shuffle = player.shuffleModeEnabled,
+            repeatMode = player.repeatMode,
         )
     }
 }

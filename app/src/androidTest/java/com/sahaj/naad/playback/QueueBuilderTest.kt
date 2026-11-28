@@ -52,6 +52,23 @@ class QueueBuilderTest {
     }
 
     @Test
+    fun trackRoundTripsThroughAMediaItem() {
+        val original = track("saavn:abc")
+
+        val restored = QueueBuilder.track(QueueBuilder.mediaItem(original))
+
+        // Everything survives; the artwork comes back as the 500px URL it was requested at.
+        assertEquals(original.copy(imageUrl = "https://c.saavncdn.com/871/x-500x500.webp"), restored)
+    }
+
+    @Test
+    fun trackRoundTripKeepsMissingFieldsMissing() {
+        val original = track("saavn:abc", image = null, duration = 0).copy(album = null, albumId = null)
+
+        assertEquals(original, QueueBuilder.track(QueueBuilder.mediaItem(original)))
+    }
+
+    @Test
     fun buildKeepsOrderAndSize() {
         val items = QueueBuilder.build(listOf(track("saavn:1"), track("saavn:2"), track("saavn:3")))
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.sahaj.naad.model.sized
@@ -28,7 +29,7 @@ fun Artwork(
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier
-            .size(size)
+            .then(if (size.isSpecified) Modifier.size(size) else Modifier)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant, shape),
     )

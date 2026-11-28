@@ -34,6 +34,7 @@ import com.sahaj.naad.model.Track
 import com.sahaj.naad.ui.Destinations
 import com.sahaj.naad.ui.common.EmptyMessage
 import com.sahaj.naad.ui.common.LoadStateContent
+import com.sahaj.naad.ui.common.rememberLikes
 import com.sahaj.naad.ui.designsystem.EntityRow
 
 @Composable
@@ -41,6 +42,7 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
     val vm = viewModel<SearchViewModel>(factory = SearchViewModel.factory(container.jioSaavn))
     val results by vm.results.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
+    val likes = rememberLikes(container)
 
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
@@ -88,7 +90,7 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                     val tracks = page.items.filterIsInstance<Track>()
                     LazyColumn(Modifier.fillMaxSize()) {
                         itemsIndexed(page.items) { _, entity ->
-                            EntityRow(entity, onClick = {
+                            EntityRow(entity, likes = likes, onClick = {
                                 if (entity is Track) {
                                     container.playerConnection.play(tracks, tracks.indexOf(entity))
                                 } else {

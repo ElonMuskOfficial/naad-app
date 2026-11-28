@@ -6,17 +6,21 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.sahaj.naad.data.LikedSongsStore
 import com.sahaj.naad.data.jiosaavn.JioSaavnClient
 import com.sahaj.naad.data.jiosaavn.JioSaavnJson
+import com.sahaj.naad.model.Track
 import com.sahaj.naad.playback.PlayerConnection
 import com.sahaj.naad.playback.SaavnUriResolver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 
 /**
  * Manual DI container, created once by [NaadApplication].
- *
- * Phase 4 adds LikedSongsStore.
  */
 @OptIn(UnstableApi::class)
 class AppContainer(context: Context) {
@@ -40,6 +44,15 @@ class AppContainer(context: Context) {
     )
 
     val playerConnection = PlayerConnection(context)
+
+    /** Lives as long as the process; owns the liked-songs DataStore and fire-and-forget writes to it. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val likedSongs: LikedSongsStore = LikedSongsStore.create(context, appScope)
+
+    fun toggleLike(track: Track) {
+        appScope.launch { likedSongs.toggle(track) }
+    }
 
     private fun versionName(context: Context): String? = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName

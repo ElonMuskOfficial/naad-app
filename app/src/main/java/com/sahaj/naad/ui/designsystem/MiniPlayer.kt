@@ -1,5 +1,6 @@
 package com.sahaj.naad.ui.designsystem
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,31 +19,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sahaj.naad.playback.PlayerState
 
-/** Docked above the bottom navigation while something is loaded in the player. */
+/** Docked above the bottom navigation while something is loaded in the player. Tap to expand. */
 @Composable
 fun MiniPlayer(
     state: PlayerState,
+    onClick: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (state.mediaId == null) return
-    Surface(modifier = modifier.fillMaxWidth(), tonalElevation = 3.dp) {
+    val track = state.track ?: return
+    Surface(modifier = modifier.fillMaxWidth().clickable(onClick = onClick), tonalElevation = 3.dp) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Artwork(url = state.artworkUrl)
+            Artwork(url = track.imageUrl)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = state.title.orEmpty(),
+                    text = track.title,
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = state.artist.orEmpty(),
+                    text = track.artists,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

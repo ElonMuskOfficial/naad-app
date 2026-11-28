@@ -1,9 +1,14 @@
 package com.sahaj.naad.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
@@ -12,11 +17,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +41,8 @@ import com.sahaj.naad.ui.designsystem.MiniPlayer
 import com.sahaj.naad.ui.feature.album.AlbumScreen
 import com.sahaj.naad.ui.feature.artist.ArtistScreen
 import com.sahaj.naad.ui.feature.home.HomeScreen
+import com.sahaj.naad.ui.feature.liked.LikedScreen
+import com.sahaj.naad.ui.feature.player.FullPlayerScreen
 import com.sahaj.naad.ui.feature.playlist.PlaylistScreen
 import com.sahaj.naad.ui.feature.search.SearchScreen
 import kotlinx.serialization.Serializable
@@ -65,7 +77,8 @@ private val tabs = listOf(
 /**
  * App shell: bottom tabs plus a Navigation 3 back stack.
  * Selecting a tab resets the stack to that tab (or pops back to its root if it's already selected);
- * album, artist and playlist screens push on top of it.
+ * album, artist and playlist screens push on top of it. The full player is an overlay that slides
+ * up over everything from the mini player and closes with back.
  */
 @Composable
 fun NaadApp(container: AppContainer) {
@@ -81,58 +94,88 @@ fun NaadApp(container: AppContainer) {
         )
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        bottomBar = {
-            Column {
-                MiniPlayer(
-                    state = playerState,
-                    onTogglePlayPause = container.playerConnection::togglePlayPause,
-                    onNext = container.playerConnection::next,
-                )
-                NavigationBar {
-                    tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentTopLevel == tab.key,
-                            onClick = {
-                                if (currentTopLevel != tab.key) {
-                                    backStack.clear()
-                                    backStack.add(tab.key)
-                                } else {
-                                    while (backStack.size > 1) backStack.removeLastOrNull()
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
-                        )
+    var playerExpanded by remember { mutableStateOf(false) }
+    val hasTrack = playerState.track != null
+    // Don't let the player pop open on its own the next time something starts playing.
+    LaunchedEffect(hasTrack) { if (!hasTrack) playerExpanded = false }
+
+    val snackbarHost = remember { SnackbarHostState() }
+    LaunchedEffect(container) {
+        container.playerConnection.errors.collect { message ->
+            snackbarHost.currentSnackbarData?.dismiss()
+            snackbarHost.showSnackbar(message)
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            snackbarHost = { SnackbarHost(snackbarHost) },
+            bottomBar = {
+                Column {
+                    MiniPlayer(
+                        state = playerState,
+                        onClick = { playerExpanded = true },
+                        onTogglePlayPause = container.playerConnection::togglePlayPause,
+                        onNext = container.playerConnection::next,
+                    )
+                    NavigationBar {
+                        tabs.forEach { tab ->
+                            NavigationBarItem(
+                                selected = currentTopLevel == tab.key,
+                                onClick = {
+                                    if (currentTopLevel != tab.key) {
+                                        backStack.clear()
+                                        backStack.add(tab.key)
+                                    } else {
+                                        while (backStack.size > 1) backStack.removeLastOrNull()
+                                    }
+                                },
+                                icon = { Icon(tab.icon, contentDescription = null) },
+                                label = { Text(tab.label) },
+                            )
+                        }
                     }
                 }
-            }
-        },
-    ) { innerPadding ->
-        NavDisplay(
-            backStack = backStack,
-            modifier = Modifier.padding(innerPadding),
-            onBack = { backStack.removeLastOrNull() },
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
-            entryProvider = entryProvider {
-                entry<HomeKey> { HomeScreen(container, destinations) }
-                entry<SearchKey> { SearchScreen(container, destinations) }
-                entry<LikedKey> { Placeholder("Liked songs") }
-                entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
-                entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
-                entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
             },
-        )
-    }
-}
+        ) { innerPadding ->
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.padding(innerPadding),
+                // NavDisplay's back handler outranks ours whenever there is something to pop, so it has
+                // to know about the player: back closes the expanded player before popping a screen.
+                onBack = { if (playerExpanded) playerExpanded = false else backStack.removeLastOrNull() },
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+                entryProvider = entryProvider {
+                    entry<HomeKey> { HomeScreen(container, destinations) }
+                    entry<SearchKey> { SearchScreen(container, destinations) }
+                    entry<LikedKey> { LikedScreen(container) }
+                    entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
+                    entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
+                    entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
+                },
+            )
+        }
 
-@Composable
-private fun Placeholder(title: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(title)
+        // Covers the case NavDisplay's handler is inactive (only one screen on the stack).
+        BackHandler(enabled = playerExpanded) { playerExpanded = false }
+
+        AnimatedVisibility(
+            visible = playerExpanded && hasTrack,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+        ) {
+            Surface(Modifier.fillMaxSize()) {
+                FullPlayerScreen(
+                    container = container,
+                    onCollapse = { playerExpanded = false },
+                    modifier = Modifier.systemBarsPadding(),
+                )
+            }
+        }
     }
 }

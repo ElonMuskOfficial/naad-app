@@ -316,10 +316,14 @@ Total: roughly 5–6 weeks.
   - Tests added: 63 unit tests pass in total (`ResourceViewModel`, `SearchViewModel` with the fixture-backed fake server, `formatDuration`, entity text, home order independent of key order).
 
 ### Phase 4: Full Player, Liked Songs & Polish (~1 week)
-- [ ] **Full Player Screen:** expands from the MiniPlayer; large artwork, seek bar, play/pause, next/previous, shuffle and repeat toggles, like button.
-- [ ] **Liked Songs:** heart on track rows and in the player; `LikedSongs` DataStore file; Liked tab lists them (tap plays the list).
-- [ ] **Polish:** R8 release build, error message when a song can't play (skip to next).
-- [ ] **Verification:** Mini ↔ full player transition works; liked songs survive an app restart and the Liked tab opens in airplane mode.
+- [x] **Full Player Screen:** expands from the MiniPlayer; large artwork, seek bar, play/pause, next/previous, shuffle and repeat toggles, like button. It is an overlay in `NaadApp` (slides up over the tabs), not a navigation destination. `NavDisplay`'s back handler outranks any other, so its `onBack` closes the player first; a plain `BackHandler` alone popped the screen hidden underneath.
+- [x] **Liked Songs:** heart on track rows and in the player; `LikedSongs` DataStore file (`liked_songs.json`, a snapshot per track, newest first, separate storage model from `Track`, corrupt file replaced by an empty list); Liked tab lists them (tap plays the list; Play and Shuffle buttons). `albumId` travels in `MediaMetadata` extras so a like made from the player stores the same snapshot as one made from a list.
+- [x] **Polish:** R8 release build, error message when a song can't play (skip to next). The service skips to the next song on a playback error (works with the screen off) and reports it to the UI through the session extras with a sequence number, because the controller never sees the error state: the service skips inside the same callback. The UI shows a snackbar.
+- [x] **Verification:** Mini ↔ full player transition works; liked songs survive an app restart and the Liked tab opens in airplane mode.
+  - Done 2026-11-29 on `Medium_Phone_API_37.0`: tapping the mini player slides the full player up; seek, like, shuffle, repeat and play/pause work; back closes the player first, then pops screens. Liked songs (liked from a list and from the player) listed newest first, survived killing and relaunching the app, and the Liked tab opened with airplane mode on. Unlike works from the Liked tab and is persisted.
+  - Unplayable song: a fake `saavn:ZZZZZZZZ` entry placed first in `liked_songs.json` (via `adb run-as`, removed afterwards by unliking it) failed to resolve, the player moved on to the next song, and the snackbar named the song.
+  - R8: `./gradlew assembleRelease` builds with no warnings (4.4 MB, no extra keep rules needed). Signed with the local debug key for testing only, the release build browsed, played, seeked and restored its screen state after the activity was destroyed ("Don't keep activities"), with no crashes or class/serialization errors in logcat. A true process kill was not reproduced: the media service keeps the process alive.
+  - 74 unit tests pass in `./gradlew check` (1 skipped live check); `QueueBuilderTest` (6 instrumented tests) passes with `./gradlew connectedDebugAndroidTest`. Note that task uninstalls the app from the emulator when it finishes.
 
 ### Future (not scheduled)
 Design notes for each item are kept here so nothing has to be rediscovered.
@@ -366,4 +370,7 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 8. Immediate Next Steps
 
-1. Phase 4: full player screen (expands from the mini player), Liked songs (`LikedSongsStore` + heart buttons), R8 release build, skip to the next track when one can't play.
+v1 is feature-complete (all four phases done). Before calling it shippable:
+1. Create a real release signing config (the release APK above was signed with the debug key for local testing only).
+2. Install SDK 37.1 and move `compileSdk` plus the Compose BOM to 2026.11.01 together (see Version notes).
+3. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).

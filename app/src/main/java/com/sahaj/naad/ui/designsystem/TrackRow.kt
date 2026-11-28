@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sahaj.naad.model.Track
+import com.sahaj.naad.ui.common.Likes
 import com.sahaj.naad.ui.common.formatDuration
 
 /** One song. Pass [number] for tracklists (album) to show a track number instead of artwork. */
@@ -25,6 +26,7 @@ fun TrackRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     number: Int? = null,
+    likes: Likes? = null,
 ) {
     Row(
         modifier = modifier
@@ -68,6 +70,9 @@ fun TrackRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (likes != null) {
+            LikeButton(liked = likes.isLiked(track), onToggle = { likes.toggle(track) })
         }
     }
 }

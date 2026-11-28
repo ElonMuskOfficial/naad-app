@@ -16,6 +16,7 @@ import com.sahaj.naad.model.AlbumDetails
 import com.sahaj.naad.ui.Destinations
 import com.sahaj.naad.ui.common.LoadStateContent
 import com.sahaj.naad.ui.common.ResourceViewModel
+import com.sahaj.naad.ui.common.rememberLikes
 import com.sahaj.naad.ui.designsystem.BackBar
 import com.sahaj.naad.ui.designsystem.DetailHeader
 import com.sahaj.naad.ui.designsystem.PlayActions
@@ -30,6 +31,7 @@ fun AlbumScreen(albumId: String, container: AppContainer, destinations: Destinat
     )
     val state by vm.state.collectAsStateWithLifecycle()
     val player = container.playerConnection
+    val likes = rememberLikes(container)
 
     Column(Modifier.fillMaxSize()) {
         BackBar(destinations.back)
@@ -53,7 +55,7 @@ fun AlbumScreen(albumId: String, container: AppContainer, destinations: Destinat
                         )
                     }
                     itemsIndexed(tracks) { index, track ->
-                        TrackRow(track, number = index + 1, onClick = { player.play(tracks, index) })
+                        TrackRow(track, number = index + 1, likes = likes, onClick = { player.play(tracks, index) })
                     }
                 }
             }
