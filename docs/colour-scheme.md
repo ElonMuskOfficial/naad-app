@@ -62,7 +62,7 @@ snackbar were not observed in YouTube Music. The snackbar value below comes from
 | Component | Colours |
 |---|---|
 | Bottom navigation | Bar `#1D1D1D`. **Every** icon and label is white; the selected tab is shown by a **filled icon** (the others are outlines), not by a colour change and not by a pill |
-| Mini player | Rounded card `#232323`; title `#F1F1F1` (scrolls when long); artist `#AAAAAA`; play and cast icons white; progress line 3 px, **white** over `#4A4A4A` |
+| Mini player | Rounded card `#232323` (Naad: the `#212121` container role); title `#F1F1F1` (scrolls when long); artist `#AAAAAA`; play and cast icons white; progress line 3 px, **white** over `#4A4A4A` |
 | Filter chip | Unselected `#1D1D1D` with `#F1F1F1` text (about white at 11% over a coloured backdrop); **selected: `#FFFFFF` with `#0F0F0F` text** |
 | Outline pill ("Play all") | No fill, border about white at 20%, text `#F1F1F1` |
 | Primary button | White, text `#131313` |
@@ -104,5 +104,18 @@ Where Naad deliberately follows a specific rule:
 - **Progress and seek bars are white** (the mini player's track is `#4A4A4A`, the full player's `#1D1D1D`).
 - **Primary buttons are white** with dark text; the secondary one is `#393939`.
 
-Not copied: the dynamic photo backdrop on Home and the rounded floating mini player (a layout choice, not a colour
-one). Naad's mini player is a full-width strip in the same `#232323`. (An earlier YouTube Music variant drew the mini player as a full-width strip in `#1D1D1D`, the same as the navigation bar; the later card variant is the one copied.)
+Not copied: the dynamic photo backdrop on Home. (An earlier YouTube Music variant drew the mini player as a full-width
+strip in `#1D1D1D`, the same as the navigation bar; Naad follows the later floating-card variant.)
+
+## Where Naad uses a theme role instead of the exact measured value
+
+Components take colours from the Material 3 roles in `Theme.kt`, never from raw hex values, so two measured colours are
+mapped to the nearest role:
+
+| Measured | Where | Naad uses |
+|---|---|---|
+| `#232323` | Mini player card | `surfaceContainerHigh` (`#212121`), the same step as the queue sheet |
+| `#BBBBBB` | Search bar hint | `onSurfaceVariant` (`#AAAAAA`), the secondary text colour |
+
+The translucent controls over the player's artwork backdrop are the on-surface colour at the alphas in `BackdropOverlay`
+(9%, 18% and 30%).

@@ -1,5 +1,7 @@
 package com.sahaj.naad.ui.feature.player
 
+import androidx.compose.ui.res.painterResource
+import com.sahaj.naad.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -14,10 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -64,7 +65,7 @@ fun QueueScreen(container: AppContainer, onClose: () -> Unit, modifier: Modifier
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) {
-                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close queue")
+                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Close queue")
             }
             Text("Up next", style = MaterialTheme.typography.titleLarge)
         }
@@ -132,6 +133,16 @@ private fun QueueRow(
         modifier = modifier
             .fillMaxWidth()
             .height(RowHeight)
+            // Dragging the handle is the only way to reorder by touch; give screen readers the same moves.
+            .semantics {
+                customActions = buildList {
+                    if (latestIndex > 0) add(CustomAccessibilityAction("Move up") { onMove(latestIndex, latestIndex - 1); true })
+                    if (latestIndex < latestCount - 1) {
+                        add(CustomAccessibilityAction("Move down") { onMove(latestIndex, latestIndex + 1); true })
+                    }
+                    add(CustomAccessibilityAction("Remove from queue") { onRemove(); true })
+                }
+            }
             .zIndex(if (isDragging) 1f else 0f)
             .graphicsLayer {
                 // The row is laid out at its list position; while dragged it is drawn where the finger
@@ -170,7 +181,7 @@ private fun QueueRow(
         }
         IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
             Icon(
-                Icons.Filled.Close,
+                painterResource(R.drawable.ic_close),
                 contentDescription = "Remove ${item.track.title} from the queue",
                 tint = MaterialTheme.colorScheme.onSurface,
             )
@@ -202,7 +213,7 @@ private fun QueueRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Filled.Menu,
+                painterResource(R.drawable.ic_menu),
                 contentDescription = "Drag to reorder",
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.alpha(0.9f),

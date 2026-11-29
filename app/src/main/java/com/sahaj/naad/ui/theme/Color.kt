@@ -14,8 +14,7 @@ import androidx.compose.ui.graphics.Color
 val Black = Color(0xFF000000)
 val Grey1A = Color(0xFF1A1A1A)   // search bar, browse tiles
 val Grey1D = Color(0xFF1D1D1D)   // navigation bar, chips, pills, menus, the full player's seek track
-val Grey21 = Color(0xFF212121)   // queue sheet, cards
-val Grey23 = Color(0xFF232323)   // mini player
+val Grey21 = Color(0xFF212121)   // queue sheet, cards, the mini player card (measured #232323, indistinguishable)
 val Grey2B = Color(0xFF2B2B2B)   // the current row in the queue
 val Grey34 = Color(0xFF343434)   // dividers, tile buttons
 val Grey39 = Color(0xFF393939)   // secondary button

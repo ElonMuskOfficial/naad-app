@@ -1,5 +1,7 @@
 package com.sahaj.naad.ui.feature.search
 
+import androidx.compose.ui.res.painterResource
+import com.sahaj.naad.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +14,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -56,10 +55,10 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
             onValueChange = vm::onQueryChange,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             placeholder = { Text("Songs, albums, artists, playlists") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
             trailingIcon = {
                 if (vm.query.isNotEmpty()) {
-                    IconButton(onClick = vm::clear) { Icon(Icons.Filled.Close, contentDescription = "Clear") }
+                    IconButton(onClick = vm::clear) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear") }
                 }
             },
             singleLine = true,
@@ -71,8 +70,6 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                 unfocusedIndicatorColor = Color.Transparent,
                 disabledIndicatorColor = Color.Transparent,
                 cursorColor = MaterialTheme.colorScheme.onSurface,
-                focusedPlaceholderColor = Color(0xFFBBBBBB),
-                unfocusedPlaceholderColor = Color(0xFFBBBBBB),
                 focusedLeadingIconColor = MaterialTheme.colorScheme.onSurface,
                 unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurface,
                 focusedTrailingIconColor = MaterialTheme.colorScheme.onSurface,

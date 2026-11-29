@@ -1,5 +1,7 @@
 package com.sahaj.naad.ui.designsystem
 
+import androidx.compose.ui.res.painterResource
+import com.sahaj.naad.R
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -34,19 +36,21 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.sahaj.naad.playback.PlayerState
-import com.sahaj.naad.ui.theme.Grey23
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * YouTube Music's mini player: a rounded #232323 card floating above the navigation bar, with 8 dp on each
+ * YouTube Music's mini player: a rounded card (the surfaceContainerHigh role, measured as #232323) floating above the navigation bar, with 8 dp on each
  * side, a thin progress line along its bottom edge, and a title that scrolls when it doesn't fit.
  * Tap it, or swipe it up, to open the player; swipe it left for the next song and right for the previous one.
  * [progress] returns 0..1 and is read per frame.
@@ -76,6 +80,20 @@ fun MiniPlayer(
         modifier = modifier
             .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
             .fillMaxWidth()
+            // The swipes have no visible control for "previous", so offer both as accessibility actions
+            // (TalkBack's actions menu), merged into the card's own node so they sit next to its click.
+            .semantics(mergeDescendants = true) {
+                customActions = listOf(
+                    CustomAccessibilityAction("Next song") {
+                        if (currentHasNext) currentOnNext()
+                        currentHasNext
+                    },
+                    CustomAccessibilityAction("Previous song") {
+                        currentOnPrevious()
+                        true
+                    },
+                )
+            }
             // Before the graphicsLayer, so the touch coordinates aren't shifted by the card's own movement.
             .pointerInput(Unit) {
                 var totalX = 0f
@@ -105,7 +123,7 @@ fun MiniPlayer(
             }
             .graphicsLayer { translationX = offsetX.value },
         shape = RoundedCornerShape(12.dp),
-        color = Grey23,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column {
             Row(
@@ -134,13 +152,13 @@ fun MiniPlayer(
                 }
                 IconButton(onClick = onTogglePlayPause) {
                     Icon(
-                        imageVector = if (state.isPlaying) PlayerIcons.Pause else PlayerIcons.Play,
+                        painter = painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow),
                         contentDescription = if (state.isPlaying) "Pause" else "Play",
                         modifier = Modifier.size(28.dp),
                     )
                 }
                 IconButton(onClick = onNext, enabled = state.hasNext) {
-                    Icon(PlayerIcons.SkipNext, contentDescription = "Next", modifier = Modifier.size(28.dp))
+                    Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next", modifier = Modifier.size(28.dp))
                 }
             }
             ProgressLine(isPlaying = state.isPlaying, trackId = track.id, readProgress = progress)

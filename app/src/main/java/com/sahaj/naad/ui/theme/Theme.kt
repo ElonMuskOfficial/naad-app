@@ -37,7 +37,7 @@ private val NaadColorScheme = darkColorScheme(
     surfaceContainerLowest = Black,
     surfaceContainerLow = Grey1A,      // search bar, browse tiles
     surfaceContainer = Grey1D,         // navigation bar, chips, pills, menus
-    surfaceContainerHigh = Grey21,     // queue sheet, cards
+    surfaceContainerHigh = Grey21,     // queue sheet, cards, mini player
     surfaceContainerHighest = Grey2B,  // the current row in the queue
     // Tertiary text such as empty-state messages, and the divider colour.
     outline = Grey90,
@@ -49,6 +49,16 @@ private val NaadColorScheme = darkColorScheme(
     surfaceTint = Black,
     scrim = Black,
 )
+
+/**
+ * How much of the on-surface colour is laid over the artwork-tinted player backdrop for each kind of control
+ * (measured on YouTube Music): action buttons 9%, the unplayed part of the seek bar 18%, the drag handle 30%.
+ */
+object BackdropOverlay {
+    const val Chip = 0.09f
+    const val Track = 0.18f
+    const val Handle = 0.30f
+}
 
 @Composable
 fun NaadTheme(content: @Composable () -> Unit) {

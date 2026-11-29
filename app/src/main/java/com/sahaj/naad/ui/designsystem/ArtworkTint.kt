@@ -24,15 +24,15 @@ import kotlinx.coroutines.withContext
 /**
  * The colour behind YouTube Music's player: a dark version of the artwork's dominant colour (measured: a purple
  * cover gives #260B3F at the top, fading to 42% of that at the bottom). Animates when the song changes, and is
- * a neutral dark grey until the artwork has loaded or if it can't be read.
+ * the caller's [neutral] colour until the artwork has loaded or if it can't be read.
  */
 @Composable
-fun rememberArtworkTint(url: String?): Color {
+fun rememberArtworkTint(url: String?, neutral: Color): Color {
     val context = LocalContext.current
-    var tint by remember { mutableStateOf(NeutralTint) }
-    LaunchedEffect(url) {
+    var tint by remember { mutableStateOf(neutral) }
+    LaunchedEffect(url, neutral) {
         tint = if (url == null) {
-            NeutralTint
+            neutral
         } else {
             val request = ImageRequest.Builder(context)
                 .data(url.sized(SAMPLE_SOURCE_PX))
@@ -42,7 +42,7 @@ fun rememberArtworkTint(url: String?): Color {
                 .build()
             val result = SingletonImageLoader.get(context).execute(request)
             val bitmap = (result as? SuccessResult)?.image?.toBitmap()
-            if (bitmap == null) NeutralTint else withContext(Dispatchers.Default) { dominantTint(bitmap) }
+            if (bitmap == null) neutral else withContext(Dispatchers.Default) { dominantTint(bitmap, neutral) }
         }
     }
     return animateColorAsState(tint, tween(durationMillis = 500), label = "artworkTint").value
@@ -54,7 +54,7 @@ fun backdropBrush(tint: Color): Brush = Brush.verticalGradient(
 )
 
 /** Averages the pixels weighted by vividness (saturation x brightness), so a dull border doesn't win. */
-private fun dominantTint(bitmap: Bitmap): Color {
+private fun dominantTint(bitmap: Bitmap, neutral: Color): Color {
     val pixels = IntArray(bitmap.width * bitmap.height)
     bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     val hsv = FloatArray(3)
@@ -70,7 +70,7 @@ private fun dominantTint(bitmap: Bitmap): Color {
         b += android.graphics.Color.blue(pixel) * weight
         total += weight
     }
-    if (total == 0.0) return NeutralTint
+    if (total == 0.0) return neutral
     android.graphics.Color.RGBToHSV((r / total).toInt(), (g / total).toInt(), (b / total).toInt(), hsv)
     val saturation = hsv[1].coerceAtMost(MAX_SATURATION)
     // Brightness stays low so white text and controls stay readable; greyer covers get a darker backdrop.
@@ -78,7 +78,6 @@ private fun dominantTint(bitmap: Bitmap): Color {
     return Color.hsv(hsv[0], saturation, value)
 }
 
-private val NeutralTint = Color(0xFF1A1A1A)
 private const val SAMPLE_PX = 32
 private const val SAMPLE_SOURCE_PX = 150
 private const val MAX_SATURATION = 0.85f

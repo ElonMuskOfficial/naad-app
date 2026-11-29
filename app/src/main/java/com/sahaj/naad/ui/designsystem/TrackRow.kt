@@ -1,5 +1,7 @@
 package com.sahaj.naad.ui.designsystem
 
+import androidx.compose.ui.res.painterResource
+import com.sahaj.naad.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -99,7 +99,7 @@ private fun TrackMenu(track: Track, actions: TrackActions) {
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
             Icon(
-                imageVector = Icons.Filled.MoreVert,
+                painter = painterResource(R.drawable.ic_more_vert),
                 contentDescription = "More options for ${track.title}",
                 tint = MaterialTheme.colorScheme.onSurface,
             )

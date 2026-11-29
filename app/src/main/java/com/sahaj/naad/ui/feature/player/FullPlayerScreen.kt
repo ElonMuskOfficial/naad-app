@@ -1,5 +1,8 @@
 package com.sahaj.naad.ui.feature.player
 
+import androidx.compose.ui.res.painterResource
+import com.sahaj.naad.R
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,10 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,7 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -55,9 +55,9 @@ import com.sahaj.naad.playback.PlaybackPosition
 import com.sahaj.naad.ui.common.formatDuration
 import com.sahaj.naad.ui.common.rememberTrackActions
 import com.sahaj.naad.ui.designsystem.Artwork
-import com.sahaj.naad.ui.designsystem.PlayerIcons
 import com.sahaj.naad.ui.designsystem.backdropBrush
 import com.sahaj.naad.ui.designsystem.rememberArtworkTint
+import com.sahaj.naad.ui.theme.BackdropOverlay
 
 /** The expanded player: big artwork, seek bar, transport, shuffle/repeat and a like button. */
 @Composable
@@ -94,7 +94,7 @@ fun FullPlayerScreen(
 
     // Layout measured from YouTube Music's player: 20 dp side margins, artwork edge to edge inside them, the
     // title and artist left-aligned, a row of pills, a thin seek bar, then the transport row.
-    val tint = rememberArtworkTint(track.imageUrl)
+    val tint = rememberArtworkTint(track.imageUrl, neutral = MaterialTheme.colorScheme.surfaceContainerLow)
     Column(
         // The background comes first so it also fills the area under the system bars.
         modifier = Modifier.fillMaxSize().background(backdropBrush(tint)).then(modifier),
@@ -102,7 +102,7 @@ fun FullPlayerScreen(
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             IconButton(onClick = onCollapse) {
-                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Collapse player")
+                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Collapse player")
             }
         }
 
@@ -186,26 +186,33 @@ fun FullPlayerScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ToggleIcon(PlayerIcons.Shuffle, "Shuffle", active = state.shuffle, onClick = player::toggleShuffle)
+            ToggleIcon(
+                icon = R.drawable.ic_shuffle,
+                description = "Shuffle",
+                stateText = if (state.shuffle) "On" else "Off",
+                active = state.shuffle,
+                onClick = player::toggleShuffle,
+            )
             IconButton(onClick = player::previous, modifier = Modifier.size(56.dp)) {
-                Icon(PlayerIcons.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
+                Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Previous", modifier = Modifier.size(36.dp))
             }
             FilledIconButton(onClick = player::togglePlayPause, modifier = Modifier.size(72.dp)) {
                 Icon(
-                    imageVector = if (state.isPlaying) PlayerIcons.Pause else PlayerIcons.Play,
+                    painter = painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow),
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     modifier = Modifier.size(40.dp),
                 )
             }
             IconButton(onClick = player::next, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
-                Icon(PlayerIcons.SkipNext, contentDescription = "Next", modifier = Modifier.size(36.dp))
+                Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next", modifier = Modifier.size(36.dp))
             }
             ToggleIcon(
-                icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) PlayerIcons.RepeatOne else PlayerIcons.Repeat,
-                description = when (state.repeatMode) {
-                    Player.REPEAT_MODE_ALL -> "Repeat all"
-                    Player.REPEAT_MODE_ONE -> "Repeat one"
-                    else -> "Repeat off"
+                icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+                description = "Repeat",
+                stateText = when (state.repeatMode) {
+                    Player.REPEAT_MODE_ALL -> "All songs"
+                    Player.REPEAT_MODE_ONE -> "One song"
+                    else -> "Off"
                 },
                 active = state.repeatMode != Player.REPEAT_MODE_OFF,
                 onClick = player::cycleRepeat,
@@ -224,7 +231,7 @@ fun FullPlayerScreen(
                 .padding(top = 12.dp, bottom = 20.dp, start = SideMargin, end = SideMargin),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(width = 40.dp, height = 4.dp).background(Color.White.copy(alpha = 0.3f), CircleShape))
+            Box(Modifier.size(width = 40.dp, height = 4.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = BackdropOverlay.Handle), CircleShape))
             Spacer(Modifier.height(16.dp))
             Text(
                 nextTitle ?: "Up next",
@@ -236,19 +243,19 @@ fun FullPlayerScreen(
     }
 }
 
-/** A round, translucent-white button like YouTube Music's pills (white at 9% over the backdrop). */
+/** A round, translucent button like YouTube Music's pills (the on-surface colour at 9% over the backdrop). */
 @Composable
 private fun LikeCircle(liked: Boolean, onToggle: () -> Unit) {
     Surface(
         onClick = onToggle,
         modifier = Modifier.size(44.dp),
         shape = CircleShape,
-        color = Color.White.copy(alpha = 0.09f),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = BackdropOverlay.Chip),
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                painter = painterResource(if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
                 contentDescription = if (liked) "Remove from liked songs" else "Add to liked songs",
                 modifier = Modifier.size(24.dp),
             )
@@ -257,13 +264,26 @@ private fun LikeCircle(liked: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun ToggleIcon(icon: ImageVector, description: String, active: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun ToggleIcon(@DrawableRes icon: Int, description: String, stateText: String, active: Boolean, onClick: () -> Unit) {
+    // The state is announced ("Shuffle, On") and also shown without relying on colour alone: an active icon is
+    // brighter and has a dot under it.
+    IconButton(onClick = onClick, modifier = Modifier.semantics { stateDescription = stateText }) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = description,
+                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (active) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 8.dp)
+                        .size(4.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                )
+            }
+        }
     }
 }
 
@@ -291,7 +311,7 @@ private fun SeekTrack(state: SliderState) {
             .height(SeekTrackHeight)
             .clip(CircleShape)
             // YouTube Music draws the unplayed part as white at about 18% over the backdrop.
-            .background(Color.White.copy(alpha = 0.18f)),
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = BackdropOverlay.Track)),
     ) {
         Box(
             Modifier

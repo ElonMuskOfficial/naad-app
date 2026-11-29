@@ -1,5 +1,8 @@
 package com.sahaj.naad.ui
 
+import androidx.compose.ui.res.painterResource
+import com.sahaj.naad.R
+import androidx.annotation.DrawableRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -9,13 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -78,14 +73,14 @@ data class PlaylistKey(val id: String) : NavKey
 private data class TopLevelTab(
     val key: NavKey,
     val label: String,
-    val icon: ImageVector,
-    val selectedIcon: ImageVector,
+    @DrawableRes val icon: Int,
+    @DrawableRes val selectedIcon: Int,
 )
 
 private val tabs = listOf(
-    TopLevelTab(HomeKey, "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    TopLevelTab(SearchKey, "Search", Icons.Outlined.Search, Icons.Filled.Search),
-    TopLevelTab(LikedKey, "Liked", Icons.Filled.FavoriteBorder, Icons.Filled.Favorite),
+    TopLevelTab(HomeKey, "Home", R.drawable.ic_home, R.drawable.ic_home_filled),
+    TopLevelTab(SearchKey, "Search", R.drawable.ic_search, R.drawable.ic_search),
+    TopLevelTab(LikedKey, "Liked", R.drawable.ic_favorite, R.drawable.ic_favorite_filled),
 )
 
 /**
@@ -164,7 +159,7 @@ fun NaadApp(container: AppContainer) {
                                     }
                                 },
                                 icon = {
-                                    Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null)
+                                    Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
                                 },
                                 label = { Text(tab.label) },
                                 // YouTube Music: every icon and label is the same white; the selected tab is the
