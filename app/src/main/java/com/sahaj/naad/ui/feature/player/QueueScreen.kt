@@ -138,9 +138,16 @@ private fun QueueRow(
                 // is, however far the list has caught up. Correct whatever the lag between the two.
                 translationY = if (isDragging) (drag.startIndex - index) * rowHeightPx + drag.totalDrag else 0f
             }
-            .background(if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
+            // YouTube Music: the playing row is a lighter row (#2B2B2B), not coloured text; a dragged one is lighter still.
+            .background(
+                when {
+                    isDragging -> MaterialTheme.colorScheme.primaryContainer
+                    isCurrent -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    else -> Color.Transparent
+                },
+            )
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 4.dp),
+            .padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -149,7 +156,7 @@ private fun QueueRow(
             Text(
                 item.track.title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (isCurrent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -165,7 +172,7 @@ private fun QueueRow(
             Icon(
                 Icons.Filled.Close,
                 contentDescription = "Remove ${item.track.title} from the queue",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         Box(
@@ -197,7 +204,7 @@ private fun QueueRow(
             Icon(
                 Icons.Filled.Menu,
                 contentDescription = "Drag to reorder",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.alpha(0.9f),
             )
         }

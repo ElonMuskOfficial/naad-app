@@ -44,7 +44,9 @@ fun TrackRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            // With the trailing buttons (40 dp, glyph 24 dp) the menu glyph lands on the same 16 dp margin as
+            // the search bar and the artwork above, instead of 8 dp inside it.
+            .padding(start = 16.dp, end = if (actions != null) 0.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -54,7 +56,7 @@ fun TrackRow(
                 modifier = Modifier.width(48.dp),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         } else {
             Artwork(url = track.imageUrl)
@@ -99,7 +101,7 @@ private fun TrackMenu(track: Track, actions: TrackActions) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
                 contentDescription = "More options for ${track.title}",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

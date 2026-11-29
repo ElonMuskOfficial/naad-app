@@ -18,7 +18,8 @@ fun LikeButton(liked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifi
         Icon(
             imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
             contentDescription = if (liked) "Remove from liked songs" else "Add to liked songs",
-            tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            // YouTube Music draws every icon white: liked is the filled heart, not a colour.
+            tint = MaterialTheme.colorScheme.onSurface,
         )
     }
 }

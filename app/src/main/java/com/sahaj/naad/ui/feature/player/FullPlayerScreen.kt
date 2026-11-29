@@ -3,24 +3,34 @@ package com.sahaj.naad.ui.feature.player
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,10 +40,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.sahaj.naad.AppContainer
@@ -41,8 +55,9 @@ import com.sahaj.naad.playback.PlaybackPosition
 import com.sahaj.naad.ui.common.formatDuration
 import com.sahaj.naad.ui.common.rememberTrackActions
 import com.sahaj.naad.ui.designsystem.Artwork
-import com.sahaj.naad.ui.designsystem.LikeButton
 import com.sahaj.naad.ui.designsystem.PlayerIcons
+import com.sahaj.naad.ui.designsystem.backdropBrush
+import com.sahaj.naad.ui.designsystem.rememberArtworkTint
 
 /** The expanded player: big artwork, seek bar, transport, shuffle/repeat and a like button. */
 @Composable
@@ -77,11 +92,15 @@ fun FullPlayerScreen(
         if (dragging == null) sliderState.value = shownMs
     }
 
+    // Layout measured from YouTube Music's player: 20 dp side margins, artwork edge to edge inside them, the
+    // title and artist left-aligned, a row of pills, a thin seek bar, then the transport row.
+    val tint = rememberArtworkTint(track.imageUrl)
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 24.dp),
+        // The background comes first so it also fills the area under the system bars.
+        modifier = Modifier.fillMaxSize().background(backdropBrush(tint)).then(modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             IconButton(onClick = onCollapse) {
                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Collapse player")
             }
@@ -91,21 +110,29 @@ fun FullPlayerScreen(
 
         Artwork(
             url = track.imageUrl,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SideMargin).aspectRatio(1f),
             size = Dp.Unspecified,
             sourcePx = 500,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(12.dp),
         )
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(28.dp))
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = SideMargin),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
+                // A long title scrolls, as in YouTube Music and our mini player.
                 Text(
                     track.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
                 )
                 Text(
                     track.artists,
@@ -115,10 +142,13 @@ fun FullPlayerScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            LikeButton(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) }, buttonSize = 48.dp)
+            Spacer(Modifier.width(16.dp))
+            // Icon only, at the right end of the title row: the right edge sits on the same 20 dp margin as the
+            // artwork, the seek bar and the repeat button, instead of leaving the right side of the screen empty.
+            LikeCircle(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(32.dp))
 
         Slider(
             state = sliderState,
@@ -131,18 +161,29 @@ fun FullPlayerScreen(
                 dragging = null
             },
             enabled = durationMs > 0,
+            modifier = Modifier.padding(horizontal = SideMargin - SeekDotSize / 2),
+            // YouTube Music's seek bar is a flat 4 dp line, white where played and translucent white after, with no thumb
+            // at rest; a small dot only shows while you drag. Material 3's default is a thick bar and a tall thumb.
+            thumb = { SeekDot(visible = dragging != null) },
+            track = { SeekTrack(it) },
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            // The slider is 48 dp tall for touch, so pull the times up under the thin bar as YouTube Music has them.
+            Modifier.fillMaxWidth().padding(horizontal = SideMargin).offset(y = (-10).dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             val timeStyle = MaterialTheme.typography.bodySmall
-            Text(formatDuration((shownMs / 1000).toInt()), style = timeStyle)
-            Text(formatDuration((durationMs / 1000).toInt()), style = timeStyle)
+            val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(formatDuration((shownMs / 1000).toInt()), style = timeStyle, color = timeColor)
+            Text(formatDuration((durationMs / 1000).toInt()), style = timeStyle, color = timeColor)
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(4.dp))
 
+        // Shuffle and repeat sit at the margins (icon edge on the 20 dp line); the buttons are 48 dp, so 8 dp in.
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ToggleIcon(PlayerIcons.Shuffle, "Shuffle", active = state.shuffle, onClick = player::toggleShuffle)
@@ -173,10 +214,44 @@ fun FullPlayerScreen(
 
         Spacer(Modifier.weight(1f))
 
-        TextButton(onClick = onOpenQueue) {
-            Icon(PlayerIcons.Queue, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Up next")
+        // The bottom of YouTube Music's player: a handle and the next song's title; tap to open Up next.
+        // With shuffle on the list order isn't the play order, so the label stays generic.
+        val nextTitle = if (state.shuffle) null else state.queue.getOrNull(state.currentIndex + 1)?.track?.title
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenQueue)
+                .padding(top = 12.dp, bottom = 20.dp, start = SideMargin, end = SideMargin),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.size(width = 40.dp, height = 4.dp).background(Color.White.copy(alpha = 0.3f), CircleShape))
+            Spacer(Modifier.height(16.dp))
+            Text(
+                nextTitle ?: "Up next",
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** A round, translucent-white button like YouTube Music's pills (white at 9% over the backdrop). */
+@Composable
+private fun LikeCircle(liked: Boolean, onToggle: () -> Unit) {
+    Surface(
+        onClick = onToggle,
+        modifier = Modifier.size(44.dp),
+        shape = CircleShape,
+        color = Color.White.copy(alpha = 0.09f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (liked) "Remove from liked songs" else "Add to liked songs",
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }
@@ -188,6 +263,41 @@ private fun ToggleIcon(icon: ImageVector, description: String, active: Boolean, 
             imageVector = icon,
             contentDescription = description,
             tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private val SideMargin = 20.dp
+private val SeekDotSize = 12.dp
+private val SeekTrackHeight = 4.dp
+
+@Composable
+private fun SeekDot(visible: Boolean) {
+    // Always the same size so the slider's layout doesn't shift when the dot appears.
+    Box(
+        Modifier
+            .size(SeekDotSize)
+            .background(if (visible) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape),
+    )
+}
+
+/** The Slider already insets the track by half the dot, so the dot's centre is on the end of the played part. */
+@Composable
+private fun SeekTrack(state: SliderState) {
+    val fraction = state.coercedValueAsFraction
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(SeekTrackHeight)
+            .clip(CircleShape)
+            // YouTube Music draws the unplayed part as white at about 18% over the backdrop.
+            .background(Color.White.copy(alpha = 0.18f)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.primary),
         )
     }
 }

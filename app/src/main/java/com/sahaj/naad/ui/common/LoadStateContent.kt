@@ -52,7 +52,7 @@ fun EmptyMessage(text: String, modifier: Modifier = Modifier) {
             text,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.outline,
         )
     }
 }

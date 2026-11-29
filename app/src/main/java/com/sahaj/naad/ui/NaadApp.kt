@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +43,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.sahaj.naad.AppContainer
+import com.sahaj.naad.ui.common.sheetSwipe
 import com.sahaj.naad.ui.designsystem.MiniPlayer
 import com.sahaj.naad.ui.feature.album.AlbumScreen
 import com.sahaj.naad.ui.feature.artist.ArtistScreen
@@ -70,12 +74,18 @@ data class ArtistKey(val id: String) : NavKey
 @Serializable
 data class PlaylistKey(val id: String) : NavKey
 
-private data class TopLevelTab(val key: NavKey, val label: String, val icon: ImageVector)
+/** Like YouTube Music, the selected tab is the one with a *filled* icon; the others are outlines. */
+private data class TopLevelTab(
+    val key: NavKey,
+    val label: String,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+)
 
 private val tabs = listOf(
-    TopLevelTab(HomeKey, "Home", Icons.Filled.Home),
-    TopLevelTab(SearchKey, "Search", Icons.Filled.Search),
-    TopLevelTab(LikedKey, "Liked", Icons.Filled.Favorite),
+    TopLevelTab(HomeKey, "Home", Icons.Outlined.Home, Icons.Filled.Home),
+    TopLevelTab(SearchKey, "Search", Icons.Outlined.Search, Icons.Filled.Search),
+    TopLevelTab(LikedKey, "Liked", Icons.Filled.FavoriteBorder, Icons.Filled.Favorite),
 )
 
 /**
@@ -138,11 +148,13 @@ fun NaadApp(container: AppContainer) {
                         onClick = { playerExpanded = true },
                         onTogglePlayPause = container.playerConnection::togglePlayPause,
                         onNext = container.playerConnection::next,
+                        onPrevious = container.playerConnection::previous,
                     )
                     NavigationBar {
                         tabs.forEach { tab ->
+                            val selected = currentTopLevel == tab.key
                             NavigationBarItem(
-                                selected = currentTopLevel == tab.key,
+                                selected = selected,
                                 onClick = {
                                     if (currentTopLevel != tab.key) {
                                         backStack.clear()
@@ -151,14 +163,17 @@ fun NaadApp(container: AppContainer) {
                                         while (backStack.size > 1) backStack.removeLastOrNull()
                                     }
                                 },
-                                icon = { Icon(tab.icon, contentDescription = null) },
+                                icon = {
+                                    Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null)
+                                },
                                 label = { Text(tab.label) },
-                                // YouTube Music has no pill behind the selected tab: white vs grey.
+                                // YouTube Music: every icon and label is the same white; the selected tab is the
+                                // filled icon. No pill, and no grey for the others.
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = MaterialTheme.colorScheme.onSurface,
                                     selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurface,
                                     indicatorColor = Color.Transparent,
                                 ),
                             )
@@ -197,7 +212,10 @@ fun NaadApp(container: AppContainer) {
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {
-            Surface(Modifier.fillMaxSize()) {
+            // Drag down to close, like a bottom sheet; drag up to open Up next.
+            Surface(
+                Modifier.fillMaxSize().sheetSwipe(onDismiss = { playerExpanded = false }, onSwipeUp = { queueOpen = true }),
+            ) {
                 FullPlayerScreen(
                     container = container,
                     onCollapse = { playerExpanded = false },
@@ -213,7 +231,11 @@ fun NaadApp(container: AppContainer) {
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {
-            Surface(Modifier.fillMaxSize()) {
+            // The queue is a #212121 sheet in YouTube Music, a step lighter than the black player.
+            Surface(
+                Modifier.fillMaxSize().sheetSwipe(onDismiss = { queueOpen = false }),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
                 QueueScreen(
                     container = container,
                     onClose = { queueOpen = false },
