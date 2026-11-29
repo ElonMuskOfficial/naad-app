@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -18,6 +19,13 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.sahaj.naad.NaadApplication
+import com.sahaj.naad.data.QueueSnapshot
+import com.sahaj.naad.data.QueueStateStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Owns the ExoPlayer and the MediaSession. The UI only talks to it through a MediaController
@@ -26,6 +34,9 @@ import com.sahaj.naad.NaadApplication
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private fun container() = (application as NaadApplication).container
 
     override fun onCreate() {
         super.onCreate()
@@ -50,7 +61,22 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(SkipOnError(player, ::publishError))
+        player.addListener(QueueSaver(player, container.queueState))
+        restoreQueue(player, container.queueState)
         session = MediaSession.Builder(this, player).setCallback(SessionCallback()).build()
+    }
+
+    /**
+     * After the process was killed the player starts empty. Put the queue it had back, paused on the song and
+     * position it stopped at. It is not prepared, so nothing is fetched from the network until Play is pressed.
+     */
+    private fun restoreQueue(player: ExoPlayer, store: QueueStateStore) {
+        serviceScope.launch {
+            val saved = store.load().forResume() ?: return@launch
+            // A controller may have queued something while the file was being read: that wins.
+            if (player.mediaItemCount > 0) return@launch
+            player.setMediaItems(saved.tracks.map(QueueBuilder::mediaItem), saved.index, saved.positionMs)
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -62,7 +88,12 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
         session?.run {
+            // The last position, in case the last event that saved it was a while ago. Not when the queue is empty:
+            // an emptied queue was already saved by its own change, and an empty player here may just not have
+            // been restored yet, which must not wipe what is on disk.
+            if (player.mediaItemCount > 0) container().queueState.save(queueSnapshot(player))
             player.release()
             release()
         }
@@ -91,6 +122,25 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * Writes the queue and the position down when they change, so a restart can pick up where it left off. It
+     * saves on edits to the queue, song changes, pauses, seeks and the end of the queue; a song that is
+     * playing is not saved every second, so a kill mid-song resumes from the last of those events.
+     */
+    private class QueueSaver(private val player: ExoPlayer, private val store: QueueStateStore) : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) = save()
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = save()
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) save()
+        }
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = save()
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) save()
+        }
+
+        private fun save() = store.save(queueSnapshot(player))
+    }
+
     private var errorSeq = 0
 
     private fun publishError(message: String) {
@@ -114,4 +164,11 @@ class PlaybackService : MediaSessionService() {
             },
         )
     }
+}
+
+/** The player's queue and position as they are now. Once the queue has ended the position is the song's start. */
+internal fun queueSnapshot(player: Player): QueueSnapshot {
+    val tracks = List(player.mediaItemCount) { QueueBuilder.track(player.getMediaItemAt(it)) }
+    val ended = player.playbackState == Player.STATE_ENDED
+    return QueueSnapshot(tracks, player.currentMediaItemIndex, if (ended) 0L else player.currentPosition)
 }

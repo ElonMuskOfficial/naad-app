@@ -7,6 +7,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.sahaj.naad.data.LikedSongsStore
+import com.sahaj.naad.data.QueueStateStore
 import com.sahaj.naad.data.jiosaavn.JioSaavnClient
 import com.sahaj.naad.data.jiosaavn.JioSaavnJson
 import com.sahaj.naad.model.Track
@@ -49,6 +50,9 @@ class AppContainer(context: Context) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val likedSongs: LikedSongsStore = LikedSongsStore.create(context, appScope)
+
+    /** The queue and playing position, written by the playback service and read back when it starts. */
+    val queueState: QueueStateStore = QueueStateStore.create(context, appScope)
 
     fun toggleLike(track: Track) {
         appScope.launch { likedSongs.toggle(track) }
