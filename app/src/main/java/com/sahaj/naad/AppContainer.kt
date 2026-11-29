@@ -3,7 +3,9 @@ package com.sahaj.naad
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.BitmapLoader
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.sahaj.naad.data.LikedSongsStore
@@ -45,6 +47,9 @@ class AppContainer(context: Context) {
     )
 
     val playerConnection = PlayerConnection(context)
+
+    /** Loads the artwork Media3's mini controller shows (it takes the artwork URI from the song's metadata). */
+    val bitmapLoader: BitmapLoader = DataSourceBitmapLoader.Builder(context).build()
 
     /** Lives as long as the process; owns the liked-songs DataStore and fire-and-forget writes to it. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

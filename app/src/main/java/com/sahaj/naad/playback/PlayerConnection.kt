@@ -59,6 +59,11 @@ class PlayerConnection(context: Context) {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
 
+    private val _player = MutableStateFlow<Player?>(null)
+
+    /** The connected controller as a [Player], for Media3's Compose UI; null until the service has connected. */
+    val player: StateFlow<Player?> = _player.asStateFlow()
+
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
@@ -105,6 +110,7 @@ class PlayerConnection(context: Context) {
                 return@addListener
             }
             controller = connected
+            _player.value = connected
             // Whatever error is already in the extras happened before we connected: don't replay it.
             lastErrorSeq = connected.sessionExtras.getInt(PlaybackErrors.EXTRA_SEQ, 0)
             connected.addListener(listener)
@@ -116,6 +122,7 @@ class PlayerConnection(context: Context) {
         controller?.removeListener(listener)
         future?.let { MediaController.releaseFuture(it) }
         controller = null
+        _player.value = null
         future = null
         cachedQueue = emptyList()
     }
@@ -218,12 +225,6 @@ class PlayerConnection(context: Context) {
             delay(intervalMs)
         }
     }
-
-    /**
-     * Playback progress, 0..1, read on demand (main thread). The mini player calls this once per
-     * frame while playing; it's cheap because the controller extrapolates the position locally.
-     */
-    fun progress(): Float = controller?.let { position(it).fraction } ?: 0f
 
     private fun position(c: MediaController): PlaybackPosition {
         val metadataDuration = c.mediaMetadata.durationMs ?: 0L

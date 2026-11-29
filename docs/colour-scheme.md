@@ -62,7 +62,7 @@ snackbar were not observed in YouTube Music. The snackbar value below comes from
 | Component | Colours |
 |---|---|
 | Bottom navigation | Bar `#1D1D1D`. **Every** icon and label is white; the selected tab is shown by a **filled icon** (the others are outlines), not by a colour change and not by a pill |
-| Mini player | Rounded card `#232323` (Naad: the `#212121` container role); title `#F1F1F1` (scrolls when long); artist `#AAAAAA`; play and cast icons white; progress line 3 px, **white** over `#4A4A4A` |
+| Mini player | (Naad now uses Media3's `MiniController`, which takes Material's Card colours, not these.) Rounded card `#232323`; title `#F1F1F1` (scrolls when long); artist `#AAAAAA`; play and cast icons white; progress line 3 px, **white** over `#4A4A4A` |
 | Filter chip | Unselected `#1D1D1D` with `#F1F1F1` text (about white at 11% over a coloured backdrop); **selected: `#FFFFFF` with `#0F0F0F` text** |
 | Outline pill ("Play all") | No fill, border about white at 20%, text `#F1F1F1` |
 | Primary button | White, text `#131313` |

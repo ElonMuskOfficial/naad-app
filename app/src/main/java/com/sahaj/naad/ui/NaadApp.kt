@@ -101,6 +101,7 @@ private val tabs = listOf(
 fun NaadApp(container: AppContainer) {
     val backStack = rememberNavBackStack(HomeKey)
     val playerState by container.playerConnection.state.collectAsStateWithLifecycle()
+    val connectedPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
     val currentTopLevel = backStack.firstOrNull() ?: HomeKey
     val destinations = remember(backStack) {
         Destinations(
@@ -149,14 +150,14 @@ fun NaadApp(container: AppContainer) {
                 modifier = Modifier.fillMaxSize(),
                 bottomBar = {
                     Column {
-                        MiniPlayer(
-                            state = playerState,
-                            progress = container.playerConnection::progress,
-                            onClick = { playerExpanded = true },
-                            onTogglePlayPause = container.playerConnection::togglePlayPause,
-                            onNext = container.playerConnection::next,
-                            onPrevious = container.playerConnection::previous,
-                        )
+                        val mediaPlayer = connectedPlayer
+                        if (mediaPlayer != null && hasTrack) {
+                            MiniPlayer(
+                                player = mediaPlayer,
+                                bitmapLoader = container.bitmapLoader,
+                                onClick = { playerExpanded = true },
+                            )
+                        }
                         NavigationBar {
                             tabs.forEach { tab ->
                                 val selected = currentTopLevel == tab.key
