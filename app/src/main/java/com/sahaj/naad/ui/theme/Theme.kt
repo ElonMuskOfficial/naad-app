@@ -30,7 +30,9 @@ private val NaadColorScheme = darkColorScheme(
     onBackground = GreyF1,
     surface = Black,
     onSurface = GreyF1,
-    surfaceVariant = Grey1D,
+    // Kept different from every container colour below: a component finds its text colour by looking up which
+    // role its container colour equals, and two roles with the same colour would give it the wrong one.
+    surfaceVariant = Grey2E,
     onSurfaceVariant = GreyAA,
     surfaceDim = Black,
     surfaceBright = Grey34,
