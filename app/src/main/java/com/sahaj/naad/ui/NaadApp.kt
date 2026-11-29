@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -187,6 +189,8 @@ fun NaadApp(container: AppContainer) {
         if (hasTrack && playerExpanded) {
             ModalBottomSheet(
                 onDismissRequest = { playerExpanded = false },
+                // Kept below the status bar, with its rounded top corners showing over the dimmed app.
+                modifier = Modifier.sheetBelowStatusBar(),
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MaterialTheme.colorScheme.surface,
                 // The player draws the handle itself, inside its tinted backdrop.
@@ -207,6 +211,7 @@ fun NaadApp(container: AppContainer) {
         if (hasTrack && queueOpen) {
             ModalBottomSheet(
                 onDismissRequest = { queueOpen = false },
+                modifier = Modifier.sheetBelowStatusBar(),
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
@@ -218,3 +223,10 @@ fun NaadApp(container: AppContainer) {
         }
     }
 }
+
+/**
+ * A full-height bottom sheet reaches the top of the window, behind the status bar, with only its content kept
+ * clear. This moves the whole sheet down by the status bar's height and a small gap, so its rounded top corners
+ * are visible and nothing of it sits in the system's safe area.
+ */
+private fun Modifier.sheetBelowStatusBar(): Modifier = this.statusBarsPadding().padding(top = 8.dp)
