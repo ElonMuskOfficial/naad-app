@@ -98,7 +98,9 @@ fun FullPlayerScreen(
         Spacer(Modifier.height(28.dp))
 
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = SideMargin),
+            // The like button's 48 dp touch target holds a 40 dp circle, so the end padding is 4 dp less to put the
+            // circle's edge on the margin.
+            Modifier.fillMaxWidth().padding(start = SideMargin, end = SideMargin - ButtonTargetInset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -127,7 +129,8 @@ fun FullPlayerScreen(
 
         Spacer(Modifier.height(24.dp))
 
-        ProgressSlider(mediaPlayer, Modifier.padding(horizontal = 8.dp))
+        // The slider's track starts about 2 dp inside the slider, so 18 dp puts the track itself on the 20 dp margin.
+        ProgressSlider(mediaPlayer, Modifier.padding(horizontal = SideMargin - SliderTrackInset))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = SideMargin),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -140,7 +143,9 @@ fun FullPlayerScreen(
         Spacer(Modifier.height(8.dp))
 
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            // Shuffle and repeat are 48 dp buttons around 24 dp icons with a little blank edge, so a 4 dp padding puts
+            // the icons' edges close to the 20 dp margin.
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -182,3 +187,5 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
 }
 
 private val SideMargin = 20.dp
+private val SliderTrackInset = 2.dp
+private val ButtonTargetInset = 4.dp
