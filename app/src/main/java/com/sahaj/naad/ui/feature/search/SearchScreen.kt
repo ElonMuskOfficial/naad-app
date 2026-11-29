@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
@@ -26,7 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -44,13 +49,14 @@ import kotlinx.coroutines.launch
 /**
  * Search, built on Material 3's search bar: a collapsed [SearchBar] that expands full screen to type in
  * (as in Material's own sample), then collapses again on Search so the results show on the screen under it.
- * Search runs only on submit, so the expanded bar has no suggestions to list.
+ * While typing, the expanded bar lists autocomplete suggestions; choosing one searches for it on the matching tab.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(container: AppContainer, destinations: Destinations) {
     val vm = viewModel<SearchViewModel>(factory = SearchViewModel.factory(container.jioSaavn))
     val results by vm.results.collectAsStateWithLifecycle()
+    val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     val actions = rememberTrackActions(container)
     val searchBarState = rememberSearchBarState()
     val scope = rememberCoroutineScope()
@@ -92,7 +98,26 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
             ExpandedFullScreenSearchBar(state = searchBarState, inputField = inputField) {
-                EmptyMessage("Type what you want to hear, then press search.")
+                if (suggestions.isEmpty()) {
+                    EmptyMessage("Type what you want to hear, then press search.")
+                } else {
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        items(suggestions) { suggestion ->
+                            ListItem(
+                                onClick = {
+                                    vm.chooseSuggestion(suggestion)
+                                    scope.launch { searchBarState.animateToCollapsed() }
+                                },
+                                leadingContent = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                                supportingContent = {
+                                    Text(listOfNotNull(suggestion.type.singular(), suggestion.detail).joinToString(" · "))
+                                },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                content = { Text(suggestion.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            )
+                        }
+                    }
+                }
             }
         },
         // The screen sits inside the app's own Scaffold, which already pads for the bottom bar.
@@ -139,6 +164,13 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
             }
         }
     }
+}
+
+private fun SearchType.singular() = when (this) {
+    SearchType.Songs -> "Song"
+    SearchType.Albums -> "Album"
+    SearchType.Artists -> "Artist"
+    SearchType.Playlists -> "Playlist"
 }
 
 private fun SearchType.label() = when (this) {

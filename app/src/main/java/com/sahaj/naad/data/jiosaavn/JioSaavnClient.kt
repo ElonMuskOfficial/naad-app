@@ -14,6 +14,7 @@ import com.sahaj.naad.model.ArtistDetails
 import com.sahaj.naad.model.PlaylistDetails
 import com.sahaj.naad.model.SearchPage
 import com.sahaj.naad.model.SearchType
+import com.sahaj.naad.model.Suggestion
 import com.sahaj.naad.model.Section
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
@@ -82,6 +83,10 @@ class JioSaavnClient internal constructor(
             }
         }
     }
+
+    /** Autocomplete for the search bar: songs, artists, albums and playlists that match [query]. */
+    suspend fun autocomplete(query: String): SourceResult<List<Suggestion>> =
+        http.get("autocomplete.get", mapOf("query" to query)).map { autocompleteSuggestions(it) }
 
     suspend fun album(albumId: String): SourceResult<AlbumDetails> =
         http.get("content.getAlbumDetails", mapOf("albumid" to stripIdPrefix(albumId))).flatMap { body ->

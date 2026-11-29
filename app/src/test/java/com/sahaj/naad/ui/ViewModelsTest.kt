@@ -1,6 +1,7 @@
 package com.sahaj.naad.ui
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshots.Snapshot
 import app.cash.turbine.test
 import com.sahaj.naad.data.SourceError
 import com.sahaj.naad.data.SourceResult
@@ -8,6 +9,7 @@ import com.sahaj.naad.data.jiosaavn.FakeServer
 import com.sahaj.naad.data.jiosaavn.textResponse
 import com.sahaj.naad.model.Album
 import com.sahaj.naad.model.SearchType
+import com.sahaj.naad.model.Suggestion
 import com.sahaj.naad.model.Track
 import com.sahaj.naad.ui.common.LoadState
 import com.sahaj.naad.ui.common.ResourceViewModel
@@ -15,7 +17,9 @@ import com.sahaj.naad.ui.feature.search.SearchViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -132,6 +136,79 @@ class ViewModelsTest {
 
         gate.complete(SourceResult.Success(2))
         assertEquals(LoadState.Loaded(2), vm.state.value)
+    }
+
+    // --- SearchViewModel: suggestions ----------------------------------------------------
+
+    private fun FakeServer.autocompleteCalls() = requests.filter { it.url.queryParameter("__call") == "autocomplete.get" }
+
+    /** Types [text] into the bar and lets the debounce run out; compose would do the apply notification. */
+    private fun TestScope.type(vm: SearchViewModel, text: String, forMs: Long = SearchViewModel.SUGGESTION_DEBOUNCE_MS + 1) {
+        vm.queryState.setTextAndPlaceCursorAtEnd(text)
+        Snapshot.sendApplyNotifications()
+        advanceTimeBy(forMs)
+    }
+
+    @Test
+    fun `suggestions come once typing pauses, not per keystroke`() = runTest {
+        val (vm, server) = searchVm()
+        vm.suggestions.test {
+            assertEquals(emptyList<Suggestion>(), awaitItem())
+
+            type(vm, "t", forMs = 100)
+            type(vm, "tu", forMs = 100)
+            type(vm, "tum")
+            val suggestions = awaitItem()
+
+            assertTrue(suggestions.isNotEmpty())
+            assertEquals("tum", server.autocompleteCalls().single().url.queryParameter("query"))
+        }
+    }
+
+    @Test
+    fun `one character is too short for a suggestion call`() = runTest {
+        val (vm, server) = searchVm()
+        vm.suggestions.test {
+            assertEquals(emptyList<Suggestion>(), awaitItem())
+            type(vm, "t")
+            expectNoEvents()
+            assertTrue(server.autocompleteCalls().isEmpty())
+        }
+    }
+
+    @Test
+    fun `choosing a suggestion searches its kind and asks for no more suggestions`() = runTest {
+        val (vm, server) = searchVm()
+        vm.suggestions.test {
+            assertEquals(emptyList<Suggestion>(), awaitItem())
+            type(vm, "tum")
+            val album = awaitItem().first { it.type == SearchType.Albums }
+
+            vm.chooseSuggestion(album)
+            advanceTimeBy(SearchViewModel.SUGGESTION_DEBOUNCE_MS + 1)
+            Snapshot.sendApplyNotifications()
+            advanceTimeBy(SearchViewModel.SUGGESTION_DEBOUNCE_MS + 1)
+
+            assertEquals(album.title, vm.queryState.text.toString())
+            assertEquals(SearchType.Albums, vm.type)
+            assertEquals(album.title, vm.submittedQuery)
+            assertEquals(1, server.autocompleteCalls().size)
+            assertEquals(
+                """{"type":"albums"}""",
+                server.requests.last { it.url.queryParameter("__call") == "search.getMoreResults" }.url.queryParameter("params"),
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a failed suggestion call shows none instead of an error`() = runTest {
+        val vm = SearchViewModel(FakeServer { textResponse(it, "oops", code = 500) }.jioSaavn())
+        vm.suggestions.test {
+            assertEquals(emptyList<Suggestion>(), awaitItem())
+            type(vm, "tum")
+            expectNoEvents()
+        }
     }
 
     // --- SearchViewModel ---------------------------------------------------------------

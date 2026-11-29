@@ -45,6 +45,9 @@ data class Section(val title: String, val items: List<MediaEntity>)
 
 enum class SearchType { Songs, Albums, Artists, Playlists }
 
+/** One autocomplete line: what to show, what kind of thing it is (searching it uses that tab) and a short detail. */
+data class Suggestion(val title: String, val type: SearchType, val detail: String?)
+
 data class SearchPage(val type: SearchType, val total: Int, val items: List<MediaEntity>)
 
 data class AlbumDetails(val album: Album, val copyright: String?, val tracks: List<Track>)

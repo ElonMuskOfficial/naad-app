@@ -6,7 +6,13 @@ import com.sahaj.naad.model.Album
 import com.sahaj.naad.model.Artist
 import com.sahaj.naad.model.MediaEntity
 import com.sahaj.naad.model.Playlist
+import com.sahaj.naad.model.SearchType
+import com.sahaj.naad.model.Suggestion
 import com.sahaj.naad.model.Track
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** DTO -> domain mapping. Pure functions; nothing here touches the network or Android. */
 
@@ -110,3 +116,36 @@ fun cleanDescription(text: String?): String? = text?.let(::decodeHtmlEntities)
     ?.joinToString("\n") { it.replace(Regex("[ \t]+"), " ").trim() }
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
+
+/**
+ * `autocomplete.get` answers with a group per kind (`songs`, `artists`, `albums`, `playlists`, plus a top query and
+ * shows we ignore), each with a `data` array. This flattens the groups we search for into one list, at most
+ * [perGroup] of each and without repeats (the API lists "Tum Hi Ho" and "Tum Hi Ho (From "Aashiqui 2")" separately,
+ * but also the same title twice).
+ */
+fun autocompleteSuggestions(body: JsonObject, perGroup: Int = 3): List<Suggestion> {
+    val groups = listOf(
+        "songs" to SearchType.Songs,
+        "artists" to SearchType.Artists,
+        "albums" to SearchType.Albums,
+        "playlists" to SearchType.Playlists,
+    )
+    return groups.flatMap { (key, type) ->
+        val items = (body[key] as? JsonObject)?.get("data") as? JsonArray ?: return@flatMap emptyList()
+        items.mapNotNull { element ->
+            val item = element as? JsonObject ?: return@mapNotNull null
+            val title = (item["title"] as? JsonPrimitive)?.contentOrNull?.let(::decodeHtmlEntities)?.trim()
+            if (title.isNullOrEmpty()) return@mapNotNull null
+            val info = item["more_info"] as? JsonObject
+            val detail = when (type) {
+                SearchType.Songs -> info?.text("album")
+                SearchType.Albums -> info?.text("music")
+                SearchType.Artists -> (item["extra"] as? JsonPrimitive)?.contentOrNull
+                SearchType.Playlists -> null
+            }?.let(::decodeHtmlEntities)?.takeIf { it.isNotBlank() }
+            Suggestion(title, type, detail)
+        }.distinctBy { it.title.lowercase() }.take(perGroup)
+    }
+}
+
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

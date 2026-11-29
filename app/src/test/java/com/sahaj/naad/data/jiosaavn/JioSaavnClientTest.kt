@@ -34,6 +34,36 @@ class JioSaavnClientTest {
     }
 
     @Test
+    fun `autocomplete flattens the groups in a fixed order, decodes entities and drops repeats`() = runTest {
+        val suggestions = client.autocomplete("tum").value()
+
+        assertEquals(
+            listOf(SearchType.Songs, SearchType.Artists, SearchType.Albums, SearchType.Playlists),
+            suggestions.map { it.type }.distinct(),
+        )
+        assertEquals(
+            listOf("Tum Hi Ho", "Tum Hi Ho (From \"Aashiqui 2\")", "Tum Ho Toh"),
+            suggestions.filter { it.type == SearchType.Songs }.map { it.title },
+        )
+        assertTrue(suggestions.none { "&quot;" in it.title })
+        assertTrue(suggestions.groupBy { it.type }.values.all { it.size <= 3 })
+        assertEquals("Aashiqui 2", suggestions.first { it.type == SearchType.Songs }.detail)
+        assertEquals("singer", suggestions.first { it.type == SearchType.Artists }.detail)
+        assertEquals("Pritam", suggestions.first { it.type == SearchType.Albums }.detail)
+        assertEquals("autocomplete.get", server.requests.last().url.queryParameter("__call"))
+        assertEquals("tum", server.requests.last().url.queryParameter("query"))
+    }
+
+    @Test
+    fun `autocomplete with no groups or odd items is just an empty list`() = runTest {
+        val empty = FakeServer { textResponse(it, "{}") }.jioSaavn()
+        assertEquals(emptyList<Any>(), empty.autocomplete("x").value())
+
+        val odd = FakeServer { textResponse(it, """{"songs":{"data":[{"id":"1"},{"title":"  "},"text",{"title":"Real"}]}}""") }.jioSaavn()
+        assertEquals(listOf("Real"), odd.autocomplete("x").value().map { it.title })
+    }
+
+    @Test
     fun `home order does not depend on the order of keys in the response`() = runTest {
         val original = JioSaavnJson.parseToJsonElement(fixture("app_getLaunchData.json")).jsonObject
         val reversed = JsonObject(original.entries.reversed().associate { it.key to it.value })
