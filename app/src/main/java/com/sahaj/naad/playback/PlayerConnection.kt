@@ -4,22 +4,18 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import androidx.core.content.ContextCompat
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.sahaj.naad.model.Track
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flow
 import java.util.concurrent.ExecutionException
 
 /** What the mini player and the full player need to draw. */
@@ -39,12 +35,6 @@ data class PlayerState(
     val currentIndex: Int = -1,
 ) {
     val mediaId: String? get() = track?.id
-}
-
-data class PlaybackPosition(val positionMs: Long, val durationMs: Long) {
-    /** 0..1; 0 while the duration is unknown. */
-    val fraction: Float
-        get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
 
 /**
@@ -139,28 +129,6 @@ class PlayerConnection(context: Context) {
         }
     }
 
-    fun togglePlayPause() = withController { c ->
-        if (c.playWhenReady && c.playbackState != Player.STATE_ENDED) c.pause() else c.play()
-    }
-
-    fun next() = withController { it.seekToNextMediaItem() }
-
-    /** Restarts the song if it has played a few seconds, otherwise goes back (standard player behaviour). */
-    fun previous() = withController { it.seekToPrevious() }
-
-    fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs.coerceAtLeast(0L)) }
-
-    fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
-
-    /** Off -> all -> one -> off. */
-    fun cycleRepeat() = withController {
-        it.repeatMode = when (it.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
-        }
-    }
-
     /** Queues [track] right after the current song. With shuffle on there is no "next", so it just joins the queue. */
     fun playNext(track: Track) = withController { c ->
         if (c.mediaItemCount == 0) {
@@ -213,23 +181,6 @@ class PlayerConnection(context: Context) {
             c.seekToDefaultPosition(index)
             c.play()
         }
-    }
-
-    /**
-     * Position and duration while collected. The controller is only touched from the collector's
-     * (main) thread; the full player collects this only while it is on screen.
-     */
-    fun positionUpdates(intervalMs: Long = 500L): Flow<PlaybackPosition> = flow {
-        while (true) {
-            controller?.let { emit(position(it)) }
-            delay(intervalMs)
-        }
-    }
-
-    private fun position(c: MediaController): PlaybackPosition {
-        val metadataDuration = c.mediaMetadata.durationMs ?: 0L
-        val duration = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: metadataDuration
-        return PlaybackPosition(c.currentPosition.coerceAtLeast(0L), duration)
     }
 
     /** Runs [block] on the controller now, or as soon as it has connected. */
