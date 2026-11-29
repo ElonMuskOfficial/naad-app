@@ -10,17 +10,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sahaj.naad.AppContainer
 import com.sahaj.naad.model.Section
 import com.sahaj.naad.model.Track
 import com.sahaj.naad.ui.Destinations
 import com.sahaj.naad.ui.common.EmptyMessage
-import com.sahaj.naad.ui.common.LoadStateContent
+import com.sahaj.naad.ui.common.ResourceContent
 import com.sahaj.naad.ui.common.ResourceViewModel
 import com.sahaj.naad.ui.designsystem.EntityCard
 import com.sahaj.naad.ui.designsystem.NaadHeader
@@ -32,16 +30,15 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
     val vm = viewModel<ResourceViewModel<List<Section>>>(
         factory = ResourceViewModel.factory { container.jioSaavn.home() },
     )
-    val state by vm.state.collectAsStateWithLifecycle()
 
     // The logo bar stays put while the feed scrolls under it, and also shows while loading or on error.
     Column(Modifier.fillMaxSize()) {
         NaadHeader()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            LoadStateContent(state, onRetry = vm::reload) { sections ->
+            ResourceContent(vm) { sections ->
                 if (sections.isEmpty()) {
                     EmptyMessage("Nothing to show right now.")
-                    return@LoadStateContent
+                    return@ResourceContent
                 }
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = 16.dp),

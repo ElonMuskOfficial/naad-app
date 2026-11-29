@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Icon
@@ -23,13 +24,18 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -38,6 +44,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.sahaj.naad.AppContainer
+import com.sahaj.naad.ui.common.LocalSnackbars
+import com.sahaj.naad.ui.common.Snackbars
 import com.sahaj.naad.ui.common.sheetSwipe
 import com.sahaj.naad.ui.designsystem.MiniPlayer
 import com.sahaj.naad.ui.feature.album.AlbumScreen
@@ -124,6 +132,10 @@ fun NaadApp(container: AppContainer) {
     }
 
     val snackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val snackbars = remember(snackbarHost, scope) { Snackbars(snackbarHost, scope) }
+    // The height of the mini player and navigation bar, so the snackbar can sit above them when no overlay is open.
+    var bottomBarHeight by remember { mutableStateOf(0.dp) }
     LaunchedEffect(container) {
         container.playerConnection.messages.collect { message ->
             snackbarHost.currentSnackbarData?.dismiss()
@@ -131,112 +143,122 @@ fun NaadApp(container: AppContainer) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            snackbarHost = { SnackbarHost(snackbarHost) },
-            bottomBar = {
-                Column {
-                    MiniPlayer(
-                        state = playerState,
-                        progress = container.playerConnection::progress,
-                        onClick = { playerExpanded = true },
-                        onTogglePlayPause = container.playerConnection::togglePlayPause,
-                        onNext = container.playerConnection::next,
-                        onPrevious = container.playerConnection::previous,
-                    )
-                    NavigationBar {
-                        tabs.forEach { tab ->
-                            val selected = currentTopLevel == tab.key
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    if (currentTopLevel != tab.key) {
-                                        backStack.clear()
-                                        backStack.add(tab.key)
-                                    } else {
-                                        while (backStack.size > 1) backStack.removeLastOrNull()
-                                    }
-                                },
-                                icon = {
-                                    Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
-                                },
-                                label = { Text(tab.label) },
-                                // YouTube Music: every icon and label is the same white; the selected tab is the
-                                // filled icon. No pill, and no grey for the others.
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    indicatorColor = Color.Transparent,
-                                ),
-                            )
+    CompositionLocalProvider(LocalSnackbars provides snackbars) {
+        Box(Modifier.fillMaxSize()) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                bottomBar = {
+                    Column {
+                        MiniPlayer(
+                            state = playerState,
+                            progress = container.playerConnection::progress,
+                            onClick = { playerExpanded = true },
+                            onTogglePlayPause = container.playerConnection::togglePlayPause,
+                            onNext = container.playerConnection::next,
+                            onPrevious = container.playerConnection::previous,
+                        )
+                        NavigationBar {
+                            tabs.forEach { tab ->
+                                val selected = currentTopLevel == tab.key
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        if (currentTopLevel != tab.key) {
+                                            backStack.clear()
+                                            backStack.add(tab.key)
+                                        } else {
+                                            while (backStack.size > 1) backStack.removeLastOrNull()
+                                        }
+                                    },
+                                    icon = {
+                                        Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
+                                    },
+                                    label = { Text(tab.label) },
+                                    // YouTube Music: every icon and label is the same white; the selected tab is the
+                                    // filled icon. No pill, and no grey for the others.
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                        indicatorColor = Color.Transparent,
+                                    ),
+                                )
+                            }
                         }
                     }
-                }
-            },
-        ) { innerPadding ->
-            NavDisplay(
-                backStack = backStack,
-                modifier = Modifier.padding(innerPadding),
-                // NavDisplay's back handler outranks ours whenever there is something to pop, so it has
-                // to know about the overlays: back closes the queue, then the player, before a screen.
-                onBack = { if (!closeOverlay()) backStack.removeLastOrNull() },
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator(),
-                ),
-                entryProvider = entryProvider {
-                    entry<HomeKey> { HomeScreen(container, destinations) }
-                    entry<SearchKey> { SearchScreen(container, destinations) }
-                    entry<LikedKey> { LikedScreen(container) }
-                    entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
-                    entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
-                    entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
                 },
+            ) { innerPadding ->
+                SideEffect { bottomBarHeight = innerPadding.calculateBottomPadding() }
+                NavDisplay(
+                    backStack = backStack,
+                    modifier = Modifier.padding(innerPadding),
+                    // NavDisplay's back handler outranks ours whenever there is something to pop, so it has
+                    // to know about the overlays: back closes the queue, then the player, before a screen.
+                    onBack = { if (!closeOverlay()) backStack.removeLastOrNull() },
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                        rememberViewModelStoreNavEntryDecorator(),
+                    ),
+                    entryProvider = entryProvider {
+                        entry<HomeKey> { HomeScreen(container, destinations) }
+                        entry<SearchKey> { SearchScreen(container, destinations) }
+                        entry<LikedKey> { LikedScreen(container) }
+                        entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
+                        entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
+                        entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
+                    },
+                )
+            }
+
+            // Covers the case NavDisplay's handler is inactive (only one screen on the stack).
+            BackHandler(enabled = playerExpanded || queueOpen) { closeOverlay() }
+
+            AnimatedVisibility(
+                visible = playerExpanded && hasTrack,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                // Drag down to close, like a bottom sheet; drag up to open Up next.
+                Surface(
+                    Modifier.fillMaxSize().sheetSwipe(onDismiss = { playerExpanded = false }, onSwipeUp = { queueOpen = true }),
+                ) {
+                    FullPlayerScreen(
+                        container = container,
+                        onCollapse = { playerExpanded = false },
+                        onOpenQueue = { queueOpen = true },
+                        modifier = Modifier.systemBarsPadding(),
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = queueOpen && hasTrack,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                // The queue is a #212121 sheet in YouTube Music, a step lighter than the black player.
+                Surface(
+                    Modifier.fillMaxSize().sheetSwipe(onDismiss = { queueOpen = false }),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    QueueScreen(
+                        container = container,
+                        onClose = { queueOpen = false },
+                        modifier = Modifier.systemBarsPadding(),
+                    )
+                }
+            }
+
+            // Above the player and queue overlays, so messages (errors, Undo) show while they are open too.
+            SnackbarHost(
+                hostState = snackbarHost,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .then(if (hasTrack && (playerExpanded || queueOpen)) Modifier.navigationBarsPadding() else Modifier.padding(bottom = bottomBarHeight)),
             )
-        }
-
-        // Covers the case NavDisplay's handler is inactive (only one screen on the stack).
-        BackHandler(enabled = playerExpanded || queueOpen) { closeOverlay() }
-
-        AnimatedVisibility(
-            visible = playerExpanded && hasTrack,
-            modifier = Modifier.fillMaxSize(),
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it },
-        ) {
-            // Drag down to close, like a bottom sheet; drag up to open Up next.
-            Surface(
-                Modifier.fillMaxSize().sheetSwipe(onDismiss = { playerExpanded = false }, onSwipeUp = { queueOpen = true }),
-            ) {
-                FullPlayerScreen(
-                    container = container,
-                    onCollapse = { playerExpanded = false },
-                    onOpenQueue = { queueOpen = true },
-                    modifier = Modifier.systemBarsPadding(),
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = queueOpen && hasTrack,
-            modifier = Modifier.fillMaxSize(),
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it },
-        ) {
-            // The queue is a #212121 sheet in YouTube Music, a step lighter than the black player.
-            Surface(
-                Modifier.fillMaxSize().sheetSwipe(onDismiss = { queueOpen = false }),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                QueueScreen(
-                    container = container,
-                    onClose = { queueOpen = false },
-                    modifier = Modifier.systemBarsPadding(),
-                )
-            }
         }
     }
 }

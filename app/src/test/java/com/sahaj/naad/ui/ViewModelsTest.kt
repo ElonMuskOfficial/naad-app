@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -72,6 +73,64 @@ class ViewModelsTest {
             vm.reload()
             assertEquals(LoadState.Loaded("ok"), expectMostRecentItem())
         }
+    }
+
+    @Test
+    fun `refresh keeps the content on screen while it loads again`() = runTest {
+        val gate = CompletableDeferred<SourceResult<Int>>()
+        var calls = 0
+        val vm = ResourceViewModel { if (++calls == 1) SourceResult.Success(1) else gate.await() }
+
+        vm.refresh()
+        assertEquals(LoadState.Loaded(1), vm.state.value)
+        assertTrue(vm.isRefreshing.value)
+
+        gate.complete(SourceResult.Success(2))
+        assertEquals(LoadState.Loaded(2), vm.state.value)
+        assertFalse(vm.isRefreshing.value)
+    }
+
+    @Test
+    fun `a failed refresh keeps the content and reports why`() = runTest {
+        var fail = false
+        val vm = ResourceViewModel<String> {
+            if (fail) SourceResult.Failure(SourceError.Network) else SourceResult.Success("old")
+        }
+
+        vm.refreshFailures.test {
+            fail = true
+            vm.refresh()
+            assertEquals(SourceError.Network, awaitItem())
+            assertEquals(LoadState.Loaded("old"), vm.state.value)
+            assertFalse(vm.isRefreshing.value)
+        }
+    }
+
+    @Test
+    fun `refresh from an error screen reloads like Retry`() = runTest {
+        var fail = true
+        val vm = ResourceViewModel<String> {
+            if (fail) SourceResult.Failure(SourceError.Network) else SourceResult.Success("ok")
+        }
+        assertEquals(LoadState.Failed(SourceError.Network), vm.state.value)
+
+        fail = false
+        vm.refresh()
+        assertEquals(LoadState.Loaded("ok"), vm.state.value)
+    }
+
+    @Test
+    fun `a refresh while one is running is ignored`() = runTest {
+        val gate = CompletableDeferred<SourceResult<Int>>()
+        var calls = 0
+        val vm = ResourceViewModel { if (++calls == 1) SourceResult.Success(1) else gate.await() }
+
+        vm.refresh()
+        vm.refresh()
+        assertEquals(2, calls)
+
+        gate.complete(SourceResult.Success(2))
+        assertEquals(LoadState.Loaded(2), vm.state.value)
     }
 
     // --- SearchViewModel ---------------------------------------------------------------

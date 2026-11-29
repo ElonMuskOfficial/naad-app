@@ -187,6 +187,19 @@ class PlayerConnection(context: Context) {
         if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
     }
 
+    /**
+     * Puts [track] back at [index], which is how a removal is undone. If the queue emptied in the meantime it
+     * starts again, paused.
+     */
+    fun insertQueueItem(index: Int, track: Track) = withController { c ->
+        if (c.mediaItemCount == 0) {
+            c.setMediaItems(listOf(QueueBuilder.mediaItem(track)))
+            c.prepare()
+            return@withController
+        }
+        c.addMediaItem(index.coerceIn(0, c.mediaItemCount), QueueBuilder.mediaItem(track))
+    }
+
     /** Jumps to the song at [index] in the queue and plays it. */
     fun skipTo(index: Int) = withController { c ->
         if (index in 0 until c.mediaItemCount) {
