@@ -100,16 +100,17 @@ fun NaadApp(container: AppContainer) {
     val playerState by container.playerConnection.state.collectAsStateWithLifecycle()
     val connectedPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
     val currentTopLevel = backStack.firstOrNull() ?: HomeKey
+    var playerExpanded by remember { mutableStateOf(false) }
     val destinations = remember(backStack) {
         Destinations(
             openAlbum = { backStack.add(AlbumKey(it)) },
             openArtist = { backStack.add(ArtistKey(it)) },
             openPlaylist = { backStack.add(PlaylistKey(it)) },
             back = { backStack.removeLastOrNull() },
+            openPlayer = { playerExpanded = true },
         )
     }
 
-    var playerExpanded by remember { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
     val hasTrack = playerState.track != null
     // Don't let the player or queue pop open on their own the next time something starts playing.

@@ -12,6 +12,8 @@ class Destinations(
     val openArtist: (String) -> Unit,
     val openPlaylist: (String) -> Unit,
     val back: () -> Unit,
+    /** Opens the full player, for a screen that has just started something. */
+    val openPlayer: () -> Unit,
 ) {
     /** Opens the detail screen for an album, artist or playlist. Songs play instead; callers handle those. */
     fun open(entity: MediaEntity) {

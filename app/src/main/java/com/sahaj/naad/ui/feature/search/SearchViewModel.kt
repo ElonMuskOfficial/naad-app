@@ -29,10 +29,11 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 
 /**
- * Results load only on submit, and switching the type chip re-runs the last submitted query; [results] is null
- * until something has been submitted. While the user types, [suggestions] come from autocomplete: one call after
- * the typing pauses for [SUGGESTION_DEBOUNCE_MS] (the call itself takes 150-300 ms) (so not per keystroke), for two or more characters, and never for
- * the query that was just searched.
+ * The search page has two states under one text field, as in YouTube Music. While the user types it lists
+ * [suggestions] from autocomplete: one call after the typing pauses for [SUGGESTION_DEBOUNCE_MS] (the call itself takes
+ * 150-300 ms, so not per keystroke), for two or more characters. Once a query is submitted it shows [results]
+ * ([showingResults]); switching the type chip re-runs that query, and editing the text or going [backToSuggestions]
+ * returns to the suggestions. [results] is null until something has been submitted.
  */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
@@ -57,16 +58,22 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Suggestion>>) = size > SUGGESTION_CACHE_SIZE
     }
 
+    private var resultsRequested by mutableStateOf(false)
+
+    /** True while the page shows the results of [submittedQuery]; editing the text, or going back, ends it. */
+    val showingResults: Boolean
+        get() = resultsRequested && queryState.text.toString().trim() == submittedQuery
+
     private var job: Job? = null
 
     init {
         viewModelScope.launch {
-            snapshotFlow { queryState.text.toString().trim() }
+            snapshotFlow { queryState.text.toString().trim() to showingResults }
                 .debounce(SUGGESTION_DEBOUNCE_MS)
                 .distinctUntilChanged()
-                .mapLatest { text ->
+                .mapLatest { (text, results) ->
                     when {
-                        text.length < MIN_SUGGESTION_LENGTH || text == submittedQuery -> emptyList()
+                        results || text.length < MIN_SUGGESTION_LENGTH -> emptyList()
                         else -> suggestionCache[text.lowercase()] ?: when (val result = client.autocomplete(text)) {
                             is SourceResult.Success -> result.value.also { suggestionCache[text.lowercase()] = it }
                             // Suggestions are a convenience: a failed call just shows none.
@@ -89,6 +96,7 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
         val q = queryState.text.toString().trim()
         if (q.isEmpty()) return
         submittedQuery = q
+        resultsRequested = true
         run()
     }
 
@@ -100,8 +108,14 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
 
     fun retry() = run()
 
+    /** Back from the results to the suggestions for the same text. */
+    fun backToSuggestions() {
+        resultsRequested = false
+    }
+
     fun clear() {
         job?.cancel()
+        resultsRequested = false
         _suggestions.value = emptyList()
         queryState.clearText()
         submittedQuery = null

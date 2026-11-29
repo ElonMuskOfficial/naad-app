@@ -188,6 +188,55 @@ class ViewModelsTest {
     }
 
     @Test
+    fun `results show after a search and end on back, on an edit and on clear`() = runTest {
+        val (vm, _) = searchVm()
+        vm.queryState.setTextAndPlaceCursorAtEnd("kesariya")
+        Snapshot.sendApplyNotifications()
+        assertFalse(vm.showingResults)
+
+        vm.submit()
+        assertTrue(vm.showingResults)
+
+        vm.backToSuggestions()
+        assertFalse(vm.showingResults)
+
+        vm.submit()
+        assertTrue(vm.showingResults)
+        vm.queryState.setTextAndPlaceCursorAtEnd("kesariya x")
+        Snapshot.sendApplyNotifications()
+        assertFalse(vm.showingResults)
+
+        vm.queryState.setTextAndPlaceCursorAtEnd("kesariya")
+        Snapshot.sendApplyNotifications()
+        assertTrue(vm.showingResults)
+        vm.clear()
+        assertFalse(vm.showingResults)
+    }
+
+    @Test
+    fun `going back from results brings the suggestions for the same text back without another call`() = runTest {
+        val (vm, server) = searchVm()
+        vm.suggestions.test {
+            assertEquals(emptyList<Suggestion>(), awaitItem())
+            type(vm, "tum")
+            val typed = awaitItem()
+            assertTrue(typed.isNotEmpty())
+
+            vm.submit()
+            Snapshot.sendApplyNotifications()
+            advanceTimeBy(SearchViewModel.SUGGESTION_DEBOUNCE_MS + 1)
+            assertEquals(emptyList<Suggestion>(), awaitItem())
+
+            vm.backToSuggestions()
+            Snapshot.sendApplyNotifications()
+            advanceTimeBy(SearchViewModel.SUGGESTION_DEBOUNCE_MS + 1)
+            assertEquals(typed, awaitItem())
+            assertEquals(1, server.autocompleteCalls().size)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `one character is too short for a suggestion call`() = runTest {
         val (vm, server) = searchVm()
         vm.suggestions.test {
