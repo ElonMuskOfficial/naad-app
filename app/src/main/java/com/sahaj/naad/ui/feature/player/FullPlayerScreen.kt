@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,11 +54,10 @@ import com.sahaj.naad.ui.designsystem.rememberArtworkTint
 /**
  * The content of the full player's bottom sheet: artwork, title, a like button, and Media3's own controls
  * (progress slider, times, previous / play-pause / next, shuffle and repeat). Those controls read and drive the
- * player themselves, so there is no seek or button state to keep here. The sheet around it supplies dragging
- * down to close and the back gesture; the drag handle is Material's, drawn here so the backdrop covers it.
+ * player themselves, so there is no seek or button state to keep here. The sheet around it is full screen and
+ * supplies dragging down to close and the back gesture.
  */
 @OptIn(UnstableApi::class)
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullPlayerScreen(
     container: AppContainer,
@@ -83,8 +82,13 @@ fun FullPlayerScreen(
         modifier = Modifier.fillMaxSize().background(backdropBrush(tint, MaterialTheme.colorScheme.surface)).then(modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The sheet's own handle is turned off (see NaadApp) so this one sits inside the tinted backdrop.
-        BottomSheetDefaults.DragHandle()
+        // The sheet is full screen and has no drag handle, so the collapse button is how the player is closed
+        // besides dragging down and Back. The row is padded below the status bar; the backdrop is not.
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp)) {
+            IconButton(onClick = onCollapse) {
+                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Collapse player")
+            }
+        }
         Spacer(Modifier.weight(1f))
 
         Artwork(

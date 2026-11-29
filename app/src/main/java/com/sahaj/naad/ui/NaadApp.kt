@@ -2,6 +2,7 @@ package com.sahaj.naad.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -189,12 +191,13 @@ fun NaadApp(container: AppContainer) {
         if (hasTrack && playerExpanded) {
             ModalBottomSheet(
                 onDismissRequest = { playerExpanded = false },
-                // Kept below the status bar, with its rounded top corners showing over the dimmed app.
-                modifier = Modifier.sheetBelowStatusBar(),
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                // A full-screen player: square corners, no drag handle, and no insets applied to the content, so the
+                // tinted backdrop runs under the status bar. The player pads its own controls clear of the bars.
+                shape = RectangleShape,
                 containerColor = MaterialTheme.colorScheme.surface,
-                // The player draws the handle itself, inside its tinted backdrop.
                 dragHandle = null,
+                contentWindowInsets = { WindowInsets(0) },
             ) {
                 Box {
                     FullPlayerScreen(
