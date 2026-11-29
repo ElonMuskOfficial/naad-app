@@ -1,7 +1,6 @@
 package com.sahaj.naad.ui.feature.player
 
 import androidx.annotation.OptIn
-import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,8 +47,6 @@ import com.sahaj.naad.AppContainer
 import com.sahaj.naad.R
 import com.sahaj.naad.ui.common.rememberTrackActions
 import com.sahaj.naad.ui.designsystem.Artwork
-import com.sahaj.naad.ui.designsystem.backdropBrush
-import com.sahaj.naad.ui.designsystem.rememberArtworkTint
 
 /**
  * The content of the full player's bottom sheet: artwork, title, a like button, and Media3's own controls
@@ -76,10 +73,9 @@ fun FullPlayerScreen(
         return
     }
 
-    val tint = rememberArtworkTint(track.imageUrl, neutral = MaterialTheme.colorScheme.surface)
     Column(
-        // The background comes first so it also fills the area under the system bars.
-        modifier = Modifier.fillMaxSize().background(backdropBrush(tint, MaterialTheme.colorScheme.surface)).then(modifier),
+        // The sheet's own surface is the background, and it runs under the system bars.
+        modifier = Modifier.fillMaxSize().then(modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // The sheet is full screen and has no drag handle, so the collapse button is how the player is closed
