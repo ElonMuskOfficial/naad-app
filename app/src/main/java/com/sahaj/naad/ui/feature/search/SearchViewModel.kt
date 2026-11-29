@@ -1,5 +1,7 @@
 package com.sahaj.naad.ui.feature.search
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,8 +24,8 @@ import kotlinx.coroutines.launch
  * re-runs the last submitted query. [results] is null until something has been submitted.
  */
 class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
-    var query by mutableStateOf("")
-        private set
+    /** The text in the search bar. Material's search bar edits this directly. */
+    val queryState = TextFieldState()
 
     var type by mutableStateOf(SearchType.Songs)
         private set
@@ -37,12 +39,8 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
 
     private var job: Job? = null
 
-    fun onQueryChange(text: String) {
-        query = text
-    }
-
     fun submit() {
-        val q = query.trim()
+        val q = queryState.text.toString().trim()
         if (q.isEmpty()) return
         submittedQuery = q
         run()
@@ -58,7 +56,7 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
 
     fun clear() {
         job?.cancel()
-        query = ""
+        queryState.clearText()
         submittedQuery = null
         _results.value = null
     }

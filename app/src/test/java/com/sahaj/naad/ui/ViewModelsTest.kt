@@ -1,5 +1,6 @@
 package com.sahaj.naad.ui
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import app.cash.turbine.test
 import com.sahaj.naad.data.SourceError
 import com.sahaj.naad.data.SourceResult
@@ -141,7 +142,7 @@ class ViewModelsTest {
     fun `search does nothing for a blank query`() = runTest {
         val (vm, server) = searchVm()
 
-        vm.onQueryChange("   ")
+        vm.queryState.setTextAndPlaceCursorAtEnd("   ")
         vm.submit()
 
         assertNull(vm.results.value)
@@ -154,7 +155,7 @@ class ViewModelsTest {
 
         vm.results.test {
             assertNull(awaitItem())
-            vm.onQueryChange("  kesariya ")
+            vm.queryState.setTextAndPlaceCursorAtEnd("  kesariya ")
             vm.submit()
             assertEquals(LoadState.Loading, awaitItem())
             val loaded = awaitItem() as LoadState.Loaded
@@ -172,12 +173,12 @@ class ViewModelsTest {
 
         vm.results.test {
             assertNull(awaitItem())
-            vm.onQueryChange("kesariya")
+            vm.queryState.setTextAndPlaceCursorAtEnd("kesariya")
             vm.submit()
             assertEquals(LoadState.Loading, awaitItem())
             assertEquals(SearchType.Songs, (awaitItem() as LoadState.Loaded).value.type)
 
-            vm.onQueryChange("something else, typed but not submitted")
+            vm.queryState.setTextAndPlaceCursorAtEnd("something else, typed but not submitted")
             vm.selectType(SearchType.Albums)
             assertEquals(LoadState.Loading, awaitItem())
             val loaded = awaitItem() as LoadState.Loaded
@@ -207,7 +208,7 @@ class ViewModelsTest {
             else textResponse(request, """{"status":"failure","msg":"down"}""")
         }
         val vm = SearchViewModel(server.jioSaavn())
-        vm.onQueryChange("x")
+        vm.queryState.setTextAndPlaceCursorAtEnd("x")
 
         vm.results.test {
             assertNull(awaitItem())
@@ -224,12 +225,12 @@ class ViewModelsTest {
     @Test
     fun `clear resets the query and results`() = runTest {
         val (vm, _) = searchVm()
-        vm.onQueryChange("kesariya")
+        vm.queryState.setTextAndPlaceCursorAtEnd("kesariya")
         vm.submit()
 
         vm.clear()
 
-        assertEquals("", vm.query)
+        assertEquals("", vm.queryState.text.toString())
         assertNull(vm.submittedQuery)
         assertNull(vm.results.value)
     }
