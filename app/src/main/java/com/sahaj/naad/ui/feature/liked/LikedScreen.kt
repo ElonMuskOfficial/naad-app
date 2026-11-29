@@ -11,7 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sahaj.naad.AppContainer
 import com.sahaj.naad.model.Track
 import com.sahaj.naad.ui.common.EmptyMessage
-import com.sahaj.naad.ui.common.rememberLikes
+import com.sahaj.naad.ui.common.rememberTrackActions
 import com.sahaj.naad.ui.designsystem.PlayActions
 import com.sahaj.naad.ui.designsystem.SectionTitle
 import com.sahaj.naad.ui.designsystem.TrackRow
@@ -21,7 +21,7 @@ import kotlin.random.Random
 @Composable
 fun LikedScreen(container: AppContainer) {
     val tracks by container.likedSongs.tracks.collectAsStateWithLifecycle<List<Track>?>(initialValue = null)
-    val likes = rememberLikes(container)
+    val actions = rememberTrackActions(container)
     val player = container.playerConnection
 
     val list = tracks
@@ -37,7 +37,7 @@ fun LikedScreen(container: AppContainer) {
                 )
             }
             itemsIndexed(list, key = { _, track -> track.id }) { index, track ->
-                TrackRow(track, likes = likes, onClick = { player.play(list, index) })
+                TrackRow(track, actions = actions, onClick = { player.play(list, index) })
             }
         }
     }

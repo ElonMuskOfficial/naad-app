@@ -46,6 +46,7 @@ import com.sahaj.naad.ui.feature.artist.ArtistScreen
 import com.sahaj.naad.ui.feature.home.HomeScreen
 import com.sahaj.naad.ui.feature.liked.LikedScreen
 import com.sahaj.naad.ui.feature.player.FullPlayerScreen
+import com.sahaj.naad.ui.feature.player.QueueScreen
 import com.sahaj.naad.ui.feature.playlist.PlaylistScreen
 import com.sahaj.naad.ui.feature.search.SearchScreen
 import kotlinx.serialization.Serializable
@@ -98,13 +99,28 @@ fun NaadApp(container: AppContainer) {
     }
 
     var playerExpanded by remember { mutableStateOf(false) }
+    var queueOpen by remember { mutableStateOf(false) }
     val hasTrack = playerState.track != null
-    // Don't let the player pop open on its own the next time something starts playing.
-    LaunchedEffect(hasTrack) { if (!hasTrack) playerExpanded = false }
+    // Don't let the player or queue pop open on their own the next time something starts playing.
+    LaunchedEffect(hasTrack) {
+        if (!hasTrack) {
+            playerExpanded = false
+            queueOpen = false
+        }
+    }
+
+    /** Back closes the topmost overlay (queue, then player). Returns false if there was none. */
+    val closeOverlay: () -> Boolean = {
+        when {
+            queueOpen -> { queueOpen = false; true }
+            playerExpanded -> { playerExpanded = false; true }
+            else -> false
+        }
+    }
 
     val snackbarHost = remember { SnackbarHostState() }
     LaunchedEffect(container) {
-        container.playerConnection.errors.collect { message ->
+        container.playerConnection.messages.collect { message ->
             snackbarHost.currentSnackbarData?.dismiss()
             snackbarHost.showSnackbar(message)
         }
@@ -155,8 +171,8 @@ fun NaadApp(container: AppContainer) {
                 backStack = backStack,
                 modifier = Modifier.padding(innerPadding),
                 // NavDisplay's back handler outranks ours whenever there is something to pop, so it has
-                // to know about the player: back closes the expanded player before popping a screen.
-                onBack = { if (playerExpanded) playerExpanded = false else backStack.removeLastOrNull() },
+                // to know about the overlays: back closes the queue, then the player, before a screen.
+                onBack = { if (!closeOverlay()) backStack.removeLastOrNull() },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator(),
@@ -173,7 +189,7 @@ fun NaadApp(container: AppContainer) {
         }
 
         // Covers the case NavDisplay's handler is inactive (only one screen on the stack).
-        BackHandler(enabled = playerExpanded) { playerExpanded = false }
+        BackHandler(enabled = playerExpanded || queueOpen) { closeOverlay() }
 
         AnimatedVisibility(
             visible = playerExpanded && hasTrack,
@@ -185,6 +201,22 @@ fun NaadApp(container: AppContainer) {
                 FullPlayerScreen(
                     container = container,
                     onCollapse = { playerExpanded = false },
+                    onOpenQueue = { queueOpen = true },
+                    modifier = Modifier.systemBarsPadding(),
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = queueOpen && hasTrack,
+            modifier = Modifier.fillMaxSize(),
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+        ) {
+            Surface(Modifier.fillMaxSize()) {
+                QueueScreen(
+                    container = container,
+                    onClose = { queueOpen = false },
                     modifier = Modifier.systemBarsPadding(),
                 )
             }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -19,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,17 +39,22 @@ import androidx.media3.common.Player
 import com.sahaj.naad.AppContainer
 import com.sahaj.naad.playback.PlaybackPosition
 import com.sahaj.naad.ui.common.formatDuration
-import com.sahaj.naad.ui.common.rememberLikes
+import com.sahaj.naad.ui.common.rememberTrackActions
 import com.sahaj.naad.ui.designsystem.Artwork
 import com.sahaj.naad.ui.designsystem.LikeButton
 import com.sahaj.naad.ui.designsystem.PlayerIcons
 
 /** The expanded player: big artwork, seek bar, transport, shuffle/repeat and a like button. */
 @Composable
-fun FullPlayerScreen(container: AppContainer, onCollapse: () -> Unit, modifier: Modifier = Modifier) {
+fun FullPlayerScreen(
+    container: AppContainer,
+    onCollapse: () -> Unit,
+    onOpenQueue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val player = container.playerConnection
     val state by player.state.collectAsStateWithLifecycle()
-    val likes = rememberLikes(container)
+    val actions = rememberTrackActions(container)
 
     val track = state.track
     if (track == null) {
@@ -108,7 +115,7 @@ fun FullPlayerScreen(container: AppContainer, onCollapse: () -> Unit, modifier: 
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            LikeButton(liked = likes.isLiked(track), onToggle = { likes.toggle(track) }, buttonSize = 48.dp)
+            LikeButton(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) }, buttonSize = 48.dp)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -165,6 +172,12 @@ fun FullPlayerScreen(container: AppContainer, onCollapse: () -> Unit, modifier: 
         }
 
         Spacer(Modifier.weight(1f))
+
+        TextButton(onClick = onOpenQueue) {
+            Icon(PlayerIcons.Queue, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Up next")
+        }
     }
 }
 

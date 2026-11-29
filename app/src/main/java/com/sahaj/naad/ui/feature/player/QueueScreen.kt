@@ -1,0 +1,205 @@
+package com.sahaj.naad.ui.feature.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sahaj.naad.AppContainer
+import com.sahaj.naad.playback.QueueItem
+import com.sahaj.naad.playback.dragTargetIndex
+import com.sahaj.naad.ui.common.EmptyMessage
+import com.sahaj.naad.ui.designsystem.Artwork
+
+private val RowHeight = 64.dp
+
+/**
+ * The Up next list: tap a song to jump to it, drag the handle to reorder, press the cross to remove.
+ * With shuffle on, the list shows queue order, not the shuffled playback order.
+ */
+@Composable
+fun QueueScreen(container: AppContainer, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val player = container.playerConnection
+    val state by player.state.collectAsStateWithLifecycle()
+    val queue = state.queue
+    val rowHeightPx = with(LocalDensity.current) { RowHeight.toPx() }
+    val drag = remember { DragState() }
+
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close queue")
+            }
+            Text("Up next", style = MaterialTheme.typography.titleLarge)
+        }
+        if (state.shuffle) {
+            Text(
+                "Shuffle is on: songs play in a shuffled order.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        if (queue.isEmpty()) {
+            EmptyMessage("Nothing is queued.")
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            itemsIndexed(queue, key = { _, item -> item.key }) { index, item ->
+                QueueRow(
+                    item = item,
+                    index = index,
+                    count = queue.size,
+                    isCurrent = index == state.currentIndex,
+                    rowHeightPx = rowHeightPx,
+                    drag = drag,
+                    onClick = { player.skipTo(index) },
+                    onRemove = { player.removeQueueItem(index) },
+                    onMove = player::moveQueueItem,
+                    // Other rows slide aside as one is dragged; the dragged row follows the finger
+                    // through its own offset, so it must not also run the placement animation.
+                    modifier = if (drag.key == item.key) Modifier else Modifier.animateItem(),
+                )
+            }
+        }
+    }
+}
+
+/** Which row is being dragged, where it started, and how far the finger has moved. */
+private class DragState {
+    var key by mutableStateOf<String?>(null)
+    var startIndex by mutableIntStateOf(0)
+
+    /** Where the player's queue currently has the dragged song; moves are issued one slot at a time. */
+    var logicalIndex by mutableIntStateOf(0)
+    var totalDrag by mutableFloatStateOf(0f)
+}
+
+@Composable
+private fun QueueRow(
+    item: QueueItem,
+    index: Int,
+    count: Int,
+    isCurrent: Boolean,
+    rowHeightPx: Float,
+    drag: DragState,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    onMove: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDragging = drag.key == item.key
+    val latestIndex by rememberUpdatedState(index)
+    val latestCount by rememberUpdatedState(count)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(RowHeight)
+            .zIndex(if (isDragging) 1f else 0f)
+            .graphicsLayer {
+                // The row is laid out at its list position; while dragged it is drawn where the finger
+                // is, however far the list has caught up. Correct whatever the lag between the two.
+                translationY = if (isDragging) (drag.startIndex - index) * rowHeightPx + drag.totalDrag else 0f
+            }
+            .background(if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Artwork(url = item.track.imageUrl)
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.track.title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isCurrent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                item.track.artists,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = "Remove ${item.track.title} from the queue",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box(
+            Modifier
+                .size(48.dp)
+                .pointerInput(item.key) {
+                    detectDragGestures(
+                        onDragStart = {
+                            drag.key = item.key
+                            drag.startIndex = latestIndex
+                            drag.logicalIndex = latestIndex
+                            drag.totalDrag = 0f
+                        },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            drag.totalDrag += amount.y
+                            val target = dragTargetIndex(drag.startIndex, drag.totalDrag, rowHeightPx, latestCount)
+                            if (target != drag.logicalIndex) {
+                                onMove(drag.logicalIndex, target)
+                                drag.logicalIndex = target
+                            }
+                        },
+                        onDragEnd = { drag.key = null },
+                        onDragCancel = { drag.key = null },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Menu,
+                contentDescription = "Drag to reorder",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alpha(0.9f),
+            )
+        }
+    }
+}

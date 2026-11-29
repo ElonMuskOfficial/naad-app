@@ -33,6 +33,10 @@ data class PlayerState(
     val shuffle: Boolean = false,
     /** One of [Player.REPEAT_MODE_OFF], [Player.REPEAT_MODE_ALL], [Player.REPEAT_MODE_ONE]. */
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    /** The whole queue in list order (with shuffle on, playback order differs). */
+    val queue: List<QueueItem> = emptyList(),
+    /** Index of the current song in [queue], or -1. */
+    val currentIndex: Int = -1,
 ) {
     val mediaId: String? get() = track?.id
 }
@@ -58,14 +62,21 @@ class PlayerConnection(context: Context) {
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
-    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
-    /** One-line messages for playback errors, for a snackbar. The service skips ahead on its own. */
-    val errors: SharedFlow<String> = _errors.asSharedFlow()
+    /**
+     * One-line messages for a snackbar: playback errors (the service skips ahead on its own) and
+     * confirmations like "Added to queue".
+     */
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = publish(player)
+        override fun onEvents(player: Player, events: Player.Events) =
+            publish(player, rebuildQueue = events.contains(Player.EVENT_TIMELINE_CHANGED))
     }
+
+    /** Rebuilt only when the timeline changes, not on every play/pause or position event. */
+    private var cachedQueue: List<QueueItem> = emptyList()
 
     /** The newest playback-error sequence number already handled (or already present when we connected). */
     private var lastErrorSeq = 0
@@ -78,7 +89,7 @@ class PlayerConnection(context: Context) {
         val seq = extras.getInt(PlaybackErrors.EXTRA_SEQ, 0)
         if (seq <= lastErrorSeq) return
         lastErrorSeq = seq
-        extras.getString(PlaybackErrors.EXTRA_MESSAGE)?.let(_errors::tryEmit)
+        extras.getString(PlaybackErrors.EXTRA_MESSAGE)?.let(_messages::tryEmit)
     }
 
     fun connect() {
@@ -97,7 +108,7 @@ class PlayerConnection(context: Context) {
             // Whatever error is already in the extras happened before we connected: don't replay it.
             lastErrorSeq = connected.sessionExtras.getInt(PlaybackErrors.EXTRA_SEQ, 0)
             connected.addListener(listener)
-            publish(connected)
+            publish(connected, rebuildQueue = true)
         }, mainExecutor)
     }
 
@@ -106,6 +117,7 @@ class PlayerConnection(context: Context) {
         future?.let { MediaController.releaseFuture(it) }
         controller = null
         future = null
+        cachedQueue = emptyList()
     }
 
     /** Plays [tracks] starting at [startIndex]; the queue is just that list (album, playlist, results). */
@@ -139,6 +151,47 @@ class PlayerConnection(context: Context) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    /** Queues [track] right after the current song. With shuffle on there is no "next", so it just joins the queue. */
+    fun playNext(track: Track) = withController { c ->
+        if (c.mediaItemCount == 0) {
+            c.setMediaItems(listOf(QueueBuilder.mediaItem(track)))
+            c.prepare()
+            c.play()
+            return@withController
+        }
+        c.addMediaItem(c.currentMediaItemIndex + 1, QueueBuilder.mediaItem(track))
+        _messages.tryEmit(if (c.shuffleModeEnabled) "Added to queue" else "Playing next: “${track.title}”")
+    }
+
+    /** Queues [track] at the end. */
+    fun addToQueue(track: Track) = withController { c ->
+        if (c.mediaItemCount == 0) {
+            c.setMediaItems(listOf(QueueBuilder.mediaItem(track)))
+            c.prepare()
+            c.play()
+            return@withController
+        }
+        c.addMediaItem(QueueBuilder.mediaItem(track))
+        _messages.tryEmit("Added to queue")
+    }
+
+    fun moveQueueItem(from: Int, to: Int) = withController { c ->
+        val last = c.mediaItemCount - 1
+        if (from in 0..last && to in 0..last && from != to) c.moveMediaItem(from, to)
+    }
+
+    fun removeQueueItem(index: Int) = withController { c ->
+        if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
+    }
+
+    /** Jumps to the song at [index] in the queue and plays it. */
+    fun skipTo(index: Int) = withController { c ->
+        if (index in 0 until c.mediaItemCount) {
+            c.seekToDefaultPosition(index)
+            c.play()
         }
     }
 
@@ -178,9 +231,16 @@ class PlayerConnection(context: Context) {
         }, mainExecutor)
     }
 
-    private fun publish(player: Player) {
+    private fun buildQueue(player: Player): List<QueueItem> {
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+        val keys = queueKeys(items.map { it.mediaId })
+        return items.mapIndexed { i, item -> QueueItem(keys[i], QueueBuilder.track(item)) }
+    }
+
+    private fun publish(player: Player, rebuildQueue: Boolean = false) {
         val item: MediaItem? = player.currentMediaItem
         val buffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+        if (rebuildQueue) cachedQueue = buildQueue(player)
         _state.value = PlayerState(
             track = item?.let(QueueBuilder::track),
             isPlaying = player.isPlaying || buffering,
@@ -188,6 +248,8 @@ class PlayerConnection(context: Context) {
             hasPrevious = player.hasPreviousMediaItem(),
             shuffle = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
+            queue = cachedQueue,
+            currentIndex = if (item == null) -1 else player.currentMediaItemIndex,
         )
     }
 }

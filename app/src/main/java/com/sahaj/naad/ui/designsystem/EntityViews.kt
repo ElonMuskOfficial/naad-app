@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.sahaj.naad.model.Artist
 import com.sahaj.naad.model.MediaEntity
 import com.sahaj.naad.model.Track
-import com.sahaj.naad.ui.common.Likes
+import com.sahaj.naad.ui.common.TrackActions
 
 private val CardSize = 128.dp
 
@@ -59,9 +59,9 @@ fun EntityCard(entity: MediaEntity, onClick: () -> Unit, modifier: Modifier = Mo
 
 /** A list row for any entity (search results). Songs use [TrackRow]. */
 @Composable
-fun EntityRow(entity: MediaEntity, onClick: () -> Unit, modifier: Modifier = Modifier, likes: Likes? = null) {
+fun EntityRow(entity: MediaEntity, onClick: () -> Unit, modifier: Modifier = Modifier, actions: TrackActions? = null) {
     if (entity is Track) {
-        TrackRow(entity, onClick, modifier, likes = likes)
+        TrackRow(entity, onClick, modifier, actions = actions)
         return
     }
     Row(

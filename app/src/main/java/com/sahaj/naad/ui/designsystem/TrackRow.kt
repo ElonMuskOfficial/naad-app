@@ -2,21 +2,33 @@ package com.sahaj.naad.ui.designsystem
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sahaj.naad.model.Track
-import com.sahaj.naad.ui.common.Likes
+import com.sahaj.naad.ui.common.TrackActions
 import com.sahaj.naad.ui.common.formatDuration
 
 /** One song. Pass [number] for tracklists (album) to show a track number instead of artwork. */
@@ -26,7 +38,7 @@ fun TrackRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     number: Int? = null,
-    likes: Likes? = null,
+    actions: TrackActions? = null,
 ) {
     Row(
         modifier = modifier
@@ -71,8 +83,40 @@ fun TrackRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (likes != null) {
-            LikeButton(liked = likes.isLiked(track), onToggle = { likes.toggle(track) })
+        if (actions != null) {
+            LikeButton(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
+            TrackMenu(track, actions)
+        }
+    }
+}
+
+/** The ⋮ menu on a song row: queue it next, or at the end. */
+@Composable
+private fun TrackMenu(track: Track, actions: TrackActions) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = "More options for ${track.title}",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Play next") },
+                onClick = {
+                    open = false
+                    actions.playNext(track)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Add to queue") },
+                onClick = {
+                    open = false
+                    actions.addToQueue(track)
+                },
+            )
         }
     }
 }

@@ -22,7 +22,7 @@ import com.sahaj.naad.ui.Destinations
 import com.sahaj.naad.ui.common.EmptyMessage
 import com.sahaj.naad.ui.common.LoadStateContent
 import com.sahaj.naad.ui.common.ResourceViewModel
-import com.sahaj.naad.ui.common.rememberLikes
+import com.sahaj.naad.ui.common.rememberTrackActions
 import com.sahaj.naad.ui.designsystem.BackBar
 import com.sahaj.naad.ui.designsystem.DetailHeader
 import com.sahaj.naad.ui.designsystem.EntityCard
@@ -38,7 +38,7 @@ fun ArtistScreen(artistId: String, container: AppContainer, destinations: Destin
     )
     val state by vm.state.collectAsStateWithLifecycle()
     val player = container.playerConnection
-    val likes = rememberLikes(container)
+    val actions = rememberTrackActions(container)
 
     Column(Modifier.fillMaxSize()) {
         BackBar(destinations.back)
@@ -67,7 +67,7 @@ fun ArtistScreen(artistId: String, container: AppContainer, destinations: Destin
                         }
                         item { SectionTitle("Top songs") }
                         itemsIndexed(songs) { index, track ->
-                            TrackRow(track, likes = likes, onClick = { player.play(songs, index) })
+                            TrackRow(track, actions = actions, onClick = { player.play(songs, index) })
                         }
                     }
                     if (details.topAlbums.isNotEmpty()) {
