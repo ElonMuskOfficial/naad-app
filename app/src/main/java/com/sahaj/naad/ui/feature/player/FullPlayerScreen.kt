@@ -41,8 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -189,7 +187,6 @@ fun FullPlayerScreen(
             ToggleIcon(
                 icon = R.drawable.ic_shuffle,
                 description = "Shuffle",
-                stateText = if (state.shuffle) "On" else "Off",
                 active = state.shuffle,
                 onClick = player::toggleShuffle,
             )
@@ -209,11 +206,6 @@ fun FullPlayerScreen(
             ToggleIcon(
                 icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
                 description = "Repeat",
-                stateText = when (state.repeatMode) {
-                    Player.REPEAT_MODE_ALL -> "All songs"
-                    Player.REPEAT_MODE_ONE -> "One song"
-                    else -> "Off"
-                },
                 active = state.repeatMode != Player.REPEAT_MODE_OFF,
                 onClick = player::cycleRepeat,
             )
@@ -264,10 +256,9 @@ private fun LikeCircle(liked: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun ToggleIcon(@DrawableRes icon: Int, description: String, stateText: String, active: Boolean, onClick: () -> Unit) {
-    // The state is announced ("Shuffle, On") and also shown without relying on colour alone: an active icon is
-    // brighter and has a dot under it.
-    IconButton(onClick = onClick, modifier = Modifier.semantics { stateDescription = stateText }) {
+private fun ToggleIcon(@DrawableRes icon: Int, description: String, active: Boolean, onClick: () -> Unit) {
+    // On is a brighter icon with a dot under it, so the state doesn't rest on a small colour difference.
+    IconButton(onClick = onClick) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(icon),

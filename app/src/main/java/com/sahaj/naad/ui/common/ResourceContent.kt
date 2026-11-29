@@ -7,9 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
@@ -40,10 +37,7 @@ private fun PullToRefresh(vm: ResourceViewModel<*>, content: @Composable () -> U
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = vm::refresh,
-        // The pull gesture has no equivalent for screen-reader users, so offer the same thing as an action.
-        modifier = Modifier.fillMaxSize().semantics {
-            customActions = listOf(CustomAccessibilityAction("Refresh") { vm.refresh(); true })
-        },
+        modifier = Modifier.fillMaxSize(),
     ) {
         content()
     }

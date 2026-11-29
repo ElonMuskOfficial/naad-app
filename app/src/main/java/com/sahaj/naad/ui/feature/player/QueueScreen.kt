@@ -19,15 +19,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,9 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -55,8 +49,8 @@ import com.sahaj.naad.ui.designsystem.Artwork
 private val RowHeight = 64.dp
 
 /**
- * The Up next list: tap a song to jump to it, drag the handle to reorder, swipe a row left or press the cross
- * to remove it (a message offers Undo).
+ * The Up next list: tap a song to jump to it, drag the handle to reorder, press the cross to remove it (a
+ * message offers Undo).
  * With shuffle on, the list shows queue order, not the shuffled playback order.
  */
 @Composable
@@ -67,14 +61,9 @@ fun QueueScreen(container: AppContainer, onClose: () -> Unit, modifier: Modifier
     val rowHeightPx = with(LocalDensity.current) { RowHeight.toPx() }
     val drag = remember { DragState() }
     val snackbars = LocalSnackbars.current
-    // A song put back by Undo needs a fresh list key. It is the same song, so it has the same QueueItem.key, and
-    // the list would give the new row the swipe state the removed one was left in ("dismissed"), which removes it
-    // again at once. Counting the restores per song makes each restored row a new item with a clean state.
-    val restores = remember { mutableStateMapOf<String, Int>() }
     val removeWithUndo: (Int, QueueItem) -> Unit = { index, item ->
         player.removeQueueItem(index)
         snackbars?.showWithAction("Removed \u201c${item.track.title}\u201d", "Undo") {
-            restores[item.key] = (restores[item.key] ?: 0) + 1
             player.insertQueueItem(index, item.track)
         }
     }
@@ -99,48 +88,23 @@ fun QueueScreen(container: AppContainer, onClose: () -> Unit, modifier: Modifier
             return@Column
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(queue, key = { _, item -> "${item.key}~${restores[item.key] ?: 0}" }) { index, item ->
-                val dismissState = rememberSwipeToDismissBoxState()
-                val isDragged = drag.key == item.key
-                SwipeToDismissBox(
-                    state = dismissState,
-                    // Left only, and not while a row is being dragged to reorder.
-                    enableDismissFromStartToEnd = false,
-                    gesturesEnabled = drag.key == null,
-                    backgroundContent = {
-                        if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) SwipeRemoveBackground()
-                    },
-                    onDismiss = { removeWithUndo(index, item) },
+            itemsIndexed(queue, key = { _, item -> item.key }) { index, item ->
+                QueueRow(
+                    item = item,
+                    index = index,
+                    count = queue.size,
+                    isCurrent = index == state.currentIndex,
+                    rowHeightPx = rowHeightPx,
+                    drag = drag,
+                    onClick = { player.skipTo(index) },
+                    onRemove = { removeWithUndo(index, item) },
+                    onMove = player::moveQueueItem,
                     // Other rows slide aside as one is dragged; the dragged row follows the finger
-                    // through its own offset, so it must not also run the placement animation. The lift
-                    // (zIndex) is on the list item itself so the dragged row draws over its neighbours.
-                    modifier = (if (isDragged) Modifier else Modifier.animateItem()).zIndex(if (isDragged) 1f else 0f),
-                ) {
-                    QueueRow(
-                        item = item,
-                        index = index,
-                        count = queue.size,
-                        isCurrent = index == state.currentIndex,
-                        rowHeightPx = rowHeightPx,
-                        drag = drag,
-                        onClick = { player.skipTo(index) },
-                        onRemove = { removeWithUndo(index, item) },
-                        onMove = player::moveQueueItem,
-                    )
-                }
+                    // through its own offset, so it must not also run the placement animation.
+                    modifier = if (drag.key == item.key) Modifier else Modifier.animateItem(),
+                )
             }
         }
-    }
-}
-
-/** What a row reveals as it is swiped away. */
-@Composable
-private fun SwipeRemoveBackground() {
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceBright).padding(end = 24.dp),
-        contentAlignment = Alignment.CenterEnd,
-    ) {
-        Icon(painterResource(R.drawable.ic_close), contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -175,16 +139,7 @@ private fun QueueRow(
         modifier = modifier
             .fillMaxWidth()
             .height(RowHeight)
-            // Dragging the handle is the only way to reorder by touch; give screen readers the same moves.
-            .semantics {
-                customActions = buildList {
-                    if (latestIndex > 0) add(CustomAccessibilityAction("Move up") { onMove(latestIndex, latestIndex - 1); true })
-                    if (latestIndex < latestCount - 1) {
-                        add(CustomAccessibilityAction("Move down") { onMove(latestIndex, latestIndex + 1); true })
-                    }
-                    add(CustomAccessibilityAction("Remove from queue") { onRemove(); true })
-                }
-            }
+            .zIndex(if (isDragging) 1f else 0f)
             .graphicsLayer {
                 // The row is laid out at its list position; while dragged it is drawn where the finger
                 // is, however far the list has caught up. Correct whatever the lag between the two.
@@ -195,8 +150,7 @@ private fun QueueRow(
                 when {
                     isDragging -> MaterialTheme.colorScheme.primaryContainer
                     isCurrent -> MaterialTheme.colorScheme.surfaceContainerHighest
-                    // Opaque, so the swipe background only shows once the row has moved.
-                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    else -> Color.Transparent
                 },
             )
             .clickable(onClick = onClick)

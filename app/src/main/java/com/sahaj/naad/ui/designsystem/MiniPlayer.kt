@@ -36,9 +36,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -80,20 +77,6 @@ fun MiniPlayer(
         modifier = modifier
             .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
             .fillMaxWidth()
-            // The swipes have no visible control for "previous", so offer both as accessibility actions
-            // (TalkBack's actions menu), merged into the card's own node so they sit next to its click.
-            .semantics(mergeDescendants = true) {
-                customActions = listOf(
-                    CustomAccessibilityAction("Next song") {
-                        if (currentHasNext) currentOnNext()
-                        currentHasNext
-                    },
-                    CustomAccessibilityAction("Previous song") {
-                        currentOnPrevious()
-                        true
-                    },
-                )
-            }
             // Before the graphicsLayer, so the touch coordinates aren't shifted by the card's own movement.
             .pointerInput(Unit) {
                 var totalX = 0f
