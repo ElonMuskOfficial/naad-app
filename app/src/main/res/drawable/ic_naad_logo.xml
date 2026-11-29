@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Naad logo: a record. The red disc is the vinyl, its two grooves and two highlights are drawn in,
+    and the white label is the identity of what is playing. Naad (नाद) means "sound as vibration";
+    a record is sound kept as a physical trace of vibration.
+
+    The outer groove is at 67% of the disc's radius, leaving a clear red margin around the details.
+    (History: 83% in the first version, 72% when "a little more margin" was asked for, 63% when that
+    turned out too small; 67% is the middle.) 100 x 100 viewport. Chosen from a researched shortlist (see PLAN.md, Phase 4 notes).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+
+    <!-- The record -->
+    <path
+        android:fillColor="#FFFF0033"
+        android:pathData="M50,50m-46,0a46,46 0 1,1 92,0a46,46 0 1,1 -92,0" />
+
+    <!-- Two grooves -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#47000000"
+        android:strokeWidth="3.3"
+        android:pathData="M50,50m-31,0a31,31 0 1,1 62,0a31,31 0 1,1 -62,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#47000000"
+        android:strokeWidth="3.3"
+        android:pathData="M50,50m-23.5,0a23.5,23.5 0 1,1 47,0a23.5,23.5 0 1,1 -47,0" />
+
+    <!-- Two highlights, opposite each other: the light catching the grooves -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#99FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M23.2,34.5A31,31 0 0 1 34.5,23.2" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#99FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M76.8,65.5A31,31 0 0 1 65.5,76.8" />
+
+    <!-- The label and the spindle hole -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M50,50m-14.1,0a14.1,14.1 0 1,1 28.2,0a14.1,14.1 0 1,1 -28.2,0" />
+    <path
+        android:fillColor="#FFFF0033"
+        android:pathData="M50,50m-3.2,0a3.2,3.2 0 1,1 6.4,0a3.2,3.2 0 1,1 -6.4,0" />
+</vector>

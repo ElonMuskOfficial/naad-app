@@ -5,12 +5,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 /**
- * One theme, always dark, like YouTube Music: black page, grey surfaces, white accent. There is no
- * Material You (dynamic colour) and no light scheme on purpose; the palette is the design.
+ * One theme, always dark, like YouTube Music: black page, grey surfaces, and YouTube Music's red
+ * (#FF0033) as the primary colour: the Play button, seek and progress bars, liked hearts and the
+ * active shuffle/repeat icons. There is no Material You (dynamic colour) and no light scheme on
+ * purpose; the palette is the design.
  */
 private val NaadColorScheme = darkColorScheme(
-    primary = White,
-    onPrimary = Black,
+    primary = Red,
+    onPrimary = White,
     primaryContainer = Grey800,
     onPrimaryContainer = White,
     secondary = Grey300,

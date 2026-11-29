@@ -4,8 +4,8 @@ import androidx.compose.ui.graphics.Color
 
 /*
  * The palette is YouTube Music's, measured from the app on the emulator: a pure black page,
- * neutral dark-grey surfaces (the mini player and the bottom navigation share one grey), white as
- * the accent, and about-70%-white secondary text. Red is kept for the rare accent.
+ * neutral dark-grey surfaces (the mini player and the bottom navigation share one grey), about-70%-
+ * white secondary text, and its red (#FF0033, also the logo's disc) as the primary colour.
  */
 
 val Black = Color(0xFF000000)
@@ -26,4 +26,4 @@ val Grey700 = Color(0xFF4A4A4A)
 val Grey500 = Color(0xFF717171)
 val Grey300 = Color(0xFFB3B3B3)
 
-val Red = Color(0xFFFF0000)
+val Red = Color(0xFFFF0033)
