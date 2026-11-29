@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- Dark from the first frame: the window is black before Compose draws, so there is no white flash. -->
-    <style name="Theme.Naad" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/black</item>
-    </style>
+    <!-- The window (and the Android 12+ splash screen) use the system's own light background, so nothing flashes
+         the wrong colour before Compose draws. values-night has the dark twin. -->
+    <style name="Theme.Naad" parent="android:Theme.DeviceDefault.Light.NoActionBar" />
 </resources>

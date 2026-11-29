@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,14 +79,6 @@ fun PlayActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = 
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
         Button(onClick = onPlay, enabled = enabled) { Text("Play") }
-        // Next to the white primary button, YouTube Music's secondary one is a grey (#393939) fill, no outline.
-        Button(
-            onClick = onShuffle,
-            enabled = enabled,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-        ) { Text("Shuffle") }
+        FilledTonalButton(onClick = onShuffle, enabled = enabled) { Text("Shuffle") }
     }
 }

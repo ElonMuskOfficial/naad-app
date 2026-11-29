@@ -13,17 +13,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +52,6 @@ import com.sahaj.naad.ui.common.rememberTrackActions
 import com.sahaj.naad.ui.designsystem.Artwork
 import com.sahaj.naad.ui.designsystem.backdropBrush
 import com.sahaj.naad.ui.designsystem.rememberArtworkTint
-import com.sahaj.naad.ui.theme.BackdropOverlay
 
 /**
  * The expanded player: artwork, title, a like button, and Media3's own controls (progress slider, times,
@@ -60,6 +59,7 @@ import com.sahaj.naad.ui.theme.BackdropOverlay
  * there is no seek or button state to keep here.
  */
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullPlayerScreen(
     container: AppContainer,
@@ -78,10 +78,10 @@ fun FullPlayerScreen(
         return
     }
 
-    val tint = rememberArtworkTint(track.imageUrl, neutral = MaterialTheme.colorScheme.surfaceContainerLow)
+    val tint = rememberArtworkTint(track.imageUrl, neutral = MaterialTheme.colorScheme.surface)
     Column(
         // The background comes first so it also fills the area under the system bars.
-        modifier = Modifier.fillMaxSize().background(backdropBrush(tint)).then(modifier),
+        modifier = Modifier.fillMaxSize().background(backdropBrush(tint, MaterialTheme.colorScheme.surface)).then(modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
@@ -170,15 +170,10 @@ fun FullPlayerScreen(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpenQueue)
-                .padding(top = 12.dp, bottom = 20.dp, start = SideMargin, end = SideMargin),
+                .padding(bottom = 20.dp, start = SideMargin, end = SideMargin),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier
-                    .size(width = 40.dp, height = 4.dp)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = BackdropOverlay.Handle), CircleShape),
-            )
-            Spacer(Modifier.height(16.dp))
+            BottomSheetDefaults.DragHandle()
             Text(
                 nextTitle ?: "Up next",
                 style = MaterialTheme.typography.bodyLarge,
@@ -189,23 +184,14 @@ fun FullPlayerScreen(
     }
 }
 
-/** A round, translucent button (the on-surface colour at 9% over the backdrop) with the like heart. */
+/** Material's tonal icon toggle for the like heart. */
 @Composable
 private fun LikeCircle(liked: Boolean, onToggle: () -> Unit) {
-    Surface(
-        onClick = onToggle,
-        modifier = Modifier.size(44.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = BackdropOverlay.Chip),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
-                contentDescription = if (liked) "Remove from liked songs" else "Add to liked songs",
-                modifier = Modifier.size(24.dp),
-            )
-        }
+    FilledTonalIconToggleButton(checked = liked, onCheckedChange = { onToggle() }) {
+        Icon(
+            painter = painterResource(if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
+            contentDescription = if (liked) "Remove from liked songs" else "Add to liked songs",
+        )
     }
 }
 
