@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,12 +78,20 @@ fun FullPlayerScreen(
         modifier = Modifier.fillMaxSize().then(modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The sheet is full screen and has no drag handle, so the collapse button is how the player is closed
-        // besides dragging down and Back. The row is padded below the status bar; the backdrop is not.
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp)) {
+        // The top bar: collapse on the left (the sheet is full screen with no drag handle, so this is how the player
+        // is closed besides dragging down and Back) and the like toggle on the right, as a top app bar has its
+        // navigation icon and an action. Padded below the status bar; the sheet's surface still runs under it.
+        Row(
+            // The chevron's glyph is narrow inside its 24 dp icon box, so the start padding is smaller than the end's to
+            // put the glyph (not the box) on the 20 dp margin, level with the heart on the other side.
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 2.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(onClick = onCollapse) {
                 Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Collapse player")
             }
+            LikeToggle(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
         }
         Spacer(Modifier.weight(1f))
 
@@ -97,34 +105,26 @@ fun FullPlayerScreen(
 
         Spacer(Modifier.height(28.dp))
 
-        Row(
-            // The like button's 48 dp touch target holds a 40 dp circle, so the end padding is 4 dp less to put the
-            // circle's edge on the margin.
-            Modifier.fillMaxWidth().padding(start = SideMargin, end = SideMargin - ButtonTargetInset),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                // A long title scrolls instead of being cut off.
-                Text(
-                    track.title,
-                    modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
-                )
-                Text(
-                    track.artists,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(16.dp))
-            LikeToggle(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
+        // The title and artist have the whole width now that the like button moved to the top bar.
+        Column(Modifier.fillMaxWidth().padding(horizontal = SideMargin)) {
+            // A long title scrolls instead of being cut off.
+            Text(
+                track.title,
+                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
+                style = MaterialTheme.typography.titleLarge,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            )
+            Text(
+                track.artists,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -175,10 +175,10 @@ fun FullPlayerScreen(
     }
 }
 
-/** Material's tonal icon toggle for the like heart. */
+/** Material's icon toggle button for the like heart, a plain action in the top bar. */
 @Composable
 private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
-    FilledTonalIconToggleButton(checked = liked, onCheckedChange = { onToggle() }) {
+    IconToggleButton(checked = liked, onCheckedChange = { onToggle() }) {
         Icon(
             painter = painterResource(if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
             contentDescription = if (liked) "Remove from liked songs" else "Add to liked songs",
@@ -188,4 +188,3 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
 
 private val SideMargin = 20.dp
 private val SliderTrackInset = 2.dp
-private val ButtonTargetInset = 4.dp
