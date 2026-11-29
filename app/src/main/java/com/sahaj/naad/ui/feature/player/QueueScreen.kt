@@ -153,7 +153,9 @@ private fun QueueRow(
                 },
             )
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 8.dp),
+            // The reorder handle is a 48 dp box around a 24 dp icon with a blank edge, so the end padding is small to
+            // put the icon's edge on the same 16 dp margin as the artwork on the other side.
+            .padding(start = 16.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
