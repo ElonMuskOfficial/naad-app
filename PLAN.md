@@ -373,5 +373,5 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 ## 8. Immediate Next Steps
 
 v1 is feature-complete (all four phases done). Before calling it shippable:
-1. Create a real release signing config (the release APK above was signed with the debug key for local testing only).
+1. **Create your release key** (the only step left for signing). The build is already wired: `app/build.gradle.kts` signs the release build with the key described in a gitignored `keystore.properties` (copy `keystore.properties.example`, which also has the `keytool` command) and leaves it unsigned if that file is absent. Checked with a throwaway key: unsigned without the file, signed (v2 scheme verifies) with it. `*.jks`, `*.keystore` and `keystore.properties` are gitignored. Back the keystore up somewhere safe; losing it means the app can't be updated. The release APK tested earlier was signed with the debug key for local testing only.
 2. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).
