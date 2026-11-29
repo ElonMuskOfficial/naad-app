@@ -166,6 +166,28 @@ class ViewModelsTest {
     }
 
     @Test
+    fun `retyping a query uses the cached suggestions and makes no second call`() = runTest {
+        // Answers differently per query, so a call for "TUM" would be visible as "hit TUM".
+        val server = FakeServer { request ->
+            textResponse(request, """{"songs":{"data":[{"title":"hit ${request.url.queryParameter("query")}"}]}}""")
+        }
+        val vm = SearchViewModel(server.jioSaavn())
+        vm.suggestions.test {
+            assertEquals(emptyList<Suggestion>(), awaitItem())
+            type(vm, "tum")
+            assertEquals("hit tum", awaitItem().single().title)
+
+            type(vm, "tu")
+            assertEquals("hit tu", awaitItem().single().title)
+            type(vm, "TUM")
+            assertEquals("hit tum", awaitItem().single().title)
+
+            assertEquals(listOf("tum", "tu"), server.autocompleteCalls().map { it.url.queryParameter("query") })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `one character is too short for a suggestion call`() = runTest {
         val (vm, server) = searchVm()
         vm.suggestions.test {

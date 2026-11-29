@@ -55,6 +55,18 @@ class JioSaavnClientTest {
     }
 
     @Test
+    fun `autocomplete is not retried when it fails`() = runTest {
+        val failing = FakeServer { textResponse(it, "oops", code = 500) }
+        assertTrue(failing.jioSaavn().autocomplete("tum") is SourceResult.Failure)
+        assertEquals(1, failing.requests.size)
+
+        // The same failure for a call a screen waits on is retried (1 s and 2 s waits, here instant).
+        val retried = FakeServer { textResponse(it, "oops", code = 500) }
+        retried.jioSaavn().search("tum", SearchType.Songs)
+        assertEquals(3, retried.requests.size)
+    }
+
+    @Test
     fun `autocomplete with no groups or odd items is just an empty list`() = runTest {
         val empty = FakeServer { textResponse(it, "{}") }.jioSaavn()
         assertEquals(emptyList<Any>(), empty.autocomplete("x").value())

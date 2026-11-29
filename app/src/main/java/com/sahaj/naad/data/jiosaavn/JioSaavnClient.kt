@@ -86,7 +86,7 @@ class JioSaavnClient internal constructor(
 
     /** Autocomplete for the search bar: songs, artists, albums and playlists that match [query]. */
     suspend fun autocomplete(query: String): SourceResult<List<Suggestion>> =
-        http.get("autocomplete.get", mapOf("query" to query)).map { autocompleteSuggestions(it) }
+        http.get("autocomplete.get", mapOf("query" to query), retry = false).map { autocompleteSuggestions(it) }
 
     suspend fun album(albumId: String): SourceResult<AlbumDetails> =
         http.get("content.getAlbumDetails", mapOf("albumid" to stripIdPrefix(albumId))).flatMap { body ->

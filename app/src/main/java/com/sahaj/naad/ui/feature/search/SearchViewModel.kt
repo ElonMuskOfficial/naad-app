@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 /**
  * Results load only on submit, and switching the type chip re-runs the last submitted query; [results] is null
  * until something has been submitted. While the user types, [suggestions] come from autocomplete: one call after
- * the typing pauses for [SUGGESTION_DEBOUNCE_MS] (so not per keystroke), for two or more characters, and never for
+ * the typing pauses for [SUGGESTION_DEBOUNCE_MS] (the call itself takes 150-300 ms) (so not per keystroke), for two or more characters, and never for
  * the query that was just searched.
  */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -52,6 +52,11 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
     private val _suggestions = MutableStateFlow<List<Suggestion>>(emptyList())
     val suggestions: StateFlow<List<Suggestion>> = _suggestions.asStateFlow()
 
+    /** The last few queries' suggestions, so backspacing or retyping one is instant and costs no call. In memory only. */
+    private val suggestionCache = object : LinkedHashMap<String, List<Suggestion>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Suggestion>>) = size > SUGGESTION_CACHE_SIZE
+    }
+
     private var job: Job? = null
 
     init {
@@ -62,8 +67,8 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
                 .mapLatest { text ->
                     when {
                         text.length < MIN_SUGGESTION_LENGTH || text == submittedQuery -> emptyList()
-                        else -> when (val result = client.autocomplete(text)) {
-                            is SourceResult.Success -> result.value
+                        else -> suggestionCache[text.lowercase()] ?: when (val result = client.autocomplete(text)) {
+                            is SourceResult.Success -> result.value.also { suggestionCache[text.lowercase()] = it }
                             // Suggestions are a convenience: a failed call just shows none.
                             is SourceResult.Failure -> emptyList()
                         }
@@ -112,7 +117,8 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
     }
 
     companion object {
-        const val SUGGESTION_DEBOUNCE_MS = 300L
+        const val SUGGESTION_DEBOUNCE_MS = 150L
+        private const val SUGGESTION_CACHE_SIZE = 30
         const val MIN_SUGGESTION_LENGTH = 2
 
         fun factory(client: JioSaavnClient): ViewModelProvider.Factory = object : ViewModelProvider.Factory {

@@ -35,13 +35,17 @@ class JioSaavnHttp(
     private val retryDelaysMs: List<Long> = listOf(1_000L, 2_000L),
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
-    suspend fun get(call: String, params: Map<String, String> = emptyMap()): SourceResult<JsonObject> {
+    /**
+     * [retry] is on for calls that a screen waits on. Turn it off for ones that are only a convenience and go stale
+     * within a second (autocomplete): a failure is reported at once instead of after the 1 s and 2 s waits.
+     */
+    suspend fun get(call: String, params: Map<String, String> = emptyMap(), retry: Boolean = true): SourceResult<JsonObject> {
         val request = buildRequest(call, params)
         var attempt = 0
         while (true) {
             val result = execute(request)
             val retryable = result is SourceResult.Failure && result.error.isRetryable()
-            if (!retryable || attempt >= retryDelaysMs.size) return result
+            if (!retry || !retryable || attempt >= retryDelaysMs.size) return result
             sleep(retryDelaysMs[attempt])
             attempt++
         }
