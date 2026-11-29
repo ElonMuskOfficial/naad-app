@@ -12,7 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ExpandedFullScreenSearchBar
+import androidx.compose.material3.ExpandedFullScreenContainedSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -24,7 +24,7 @@ import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSearchBarState
+import androidx.compose.material3.rememberContainedSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,7 +47,7 @@ import com.sahaj.naad.ui.designsystem.EntityRow
 import kotlinx.coroutines.launch
 
 /**
- * Search, built on Material 3's search bar: a collapsed [SearchBar] that expands full screen to type in
+ * Search, built on Material 3's contained search bar: a collapsed [SearchBar] that expands full screen to type in
  * (as in Material's own sample), then collapses again on Search so the results show on the screen under it.
  * While typing, the expanded bar lists autocomplete suggestions; choosing one searches for it on the matching tab.
  */
@@ -58,13 +58,17 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
     val results by vm.results.collectAsStateWithLifecycle()
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     val actions = rememberTrackActions(container)
-    val searchBarState = rememberSearchBarState()
+    // The contained style: a persistent filled container with expressive motion and a rounded shape that stays
+    // when the bar expands, not the divided (baseline) style with a divider between the bar and its content.
+    val searchBarState = rememberContainedSearchBarState()
+    val searchBarColors = SearchBarDefaults.containedColors(state = searchBarState)
     val scope = rememberCoroutineScope()
 
     val inputField = @Composable {
         SearchBarDefaults.InputField(
             textFieldState = vm.queryState,
             searchBarState = searchBarState,
+            colors = searchBarColors.inputFieldColors,
             onSearch = {
                 vm.submit()
                 scope.launch { searchBarState.animateToCollapsed() }
@@ -94,10 +98,11 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
             SearchBar(
                 state = searchBarState,
                 inputField = inputField,
+                colors = searchBarColors,
                 // The same 16 dp side margin as the chips and rows under it.
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            ExpandedFullScreenSearchBar(state = searchBarState, inputField = inputField) {
+            ExpandedFullScreenContainedSearchBar(state = searchBarState, inputField = inputField, colors = searchBarColors) {
                 if (suggestions.isEmpty()) {
                     EmptyMessage("Type what you want to hear, then press search.")
                 } else {
