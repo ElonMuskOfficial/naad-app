@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- A dark window (and Android 12+ splash screen) whatever the phone's own theme is, so nothing flashes light
-         before Compose draws. -->
-    <style name="Theme.Naad" parent="android:Theme.DeviceDefault.NoActionBar" />
+    <!-- Dark from the first frame whatever the phone's own theme is: the window is black before Compose draws. -->
+    <style name="Theme.Naad" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/black</item>
+    </style>
 </resources>
