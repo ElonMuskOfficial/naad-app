@@ -3,9 +3,7 @@ package com.sahaj.naad.ui.feature.player
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,10 +19,10 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,9 +52,10 @@ import com.sahaj.naad.ui.designsystem.backdropBrush
 import com.sahaj.naad.ui.designsystem.rememberArtworkTint
 
 /**
- * The expanded player: artwork, title, a like button, and Media3's own controls (progress slider, times,
- * previous / play-pause / next, shuffle and repeat). Those controls read and drive the player themselves, so
- * there is no seek or button state to keep here.
+ * The content of the full player's bottom sheet: artwork, title, a like button, and Media3's own controls
+ * (progress slider, times, previous / play-pause / next, shuffle and repeat). Those controls read and drive the
+ * player themselves, so there is no seek or button state to keep here. The sheet around it supplies dragging
+ * down to close and the back gesture; the drag handle is Material's, drawn here so the backdrop covers it.
  */
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
@@ -84,12 +83,8 @@ fun FullPlayerScreen(
         modifier = Modifier.fillMaxSize().background(backdropBrush(tint, MaterialTheme.colorScheme.surface)).then(modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-            IconButton(onClick = onCollapse) {
-                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Collapse player")
-            }
-        }
-
+        // The sheet's own handle is turned off (see NaadApp) so this one sits inside the tinted backdrop.
+        BottomSheetDefaults.DragHandle()
         Spacer(Modifier.weight(1f))
 
         Artwork(
@@ -127,7 +122,7 @@ fun FullPlayerScreen(
                 )
             }
             Spacer(Modifier.width(16.dp))
-            LikeCircle(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
+            LikeToggle(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
         }
 
         Spacer(Modifier.height(24.dp))
@@ -163,20 +158,11 @@ fun FullPlayerScreen(
 
         Spacer(Modifier.weight(1f))
 
-        // A handle and the next song's title; tap to open Up next. With shuffle on the list order isn't the
-        // play order, so the label stays generic.
+        // Opens Up next. With shuffle on the list order isn't the play order, so the label stays generic.
         val nextTitle = if (state.shuffle) null else state.queue.getOrNull(state.currentIndex + 1)?.track?.title
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenQueue)
-                .padding(bottom = 20.dp, start = SideMargin, end = SideMargin),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            BottomSheetDefaults.DragHandle()
+        TextButton(onClick = onOpenQueue, modifier = Modifier.padding(horizontal = SideMargin)) {
             Text(
-                nextTitle ?: "Up next",
-                style = MaterialTheme.typography.bodyLarge,
+                if (nextTitle != null) "Up next: $nextTitle" else "Up next",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -186,7 +172,7 @@ fun FullPlayerScreen(
 
 /** Material's tonal icon toggle for the like heart. */
 @Composable
-private fun LikeCircle(liked: Boolean, onToggle: () -> Unit) {
+private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
     FilledTonalIconToggleButton(checked = liked, onCheckedChange = { onToggle() }) {
         Icon(
             painter = painterResource(if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),

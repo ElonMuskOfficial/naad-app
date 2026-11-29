@@ -1,39 +1,33 @@
 package com.sahaj.naad.ui
 
-import androidx.compose.ui.res.painterResource
-import com.sahaj.naad.R
 import androidx.annotation.DrawableRes
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -42,9 +36,9 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.sahaj.naad.AppContainer
+import com.sahaj.naad.R
 import com.sahaj.naad.ui.common.LocalSnackbars
 import com.sahaj.naad.ui.common.Snackbars
-import com.sahaj.naad.ui.common.sheetSwipe
 import com.sahaj.naad.ui.designsystem.MiniPlayer
 import com.sahaj.naad.ui.feature.album.AlbumScreen
 import com.sahaj.naad.ui.feature.artist.ArtistScreen
@@ -75,7 +69,7 @@ data class ArtistKey(val id: String) : NavKey
 @Serializable
 data class PlaylistKey(val id: String) : NavKey
 
-/** Like YouTube Music, the selected tab is the one with a *filled* icon; the others are outlines. */
+/** The selected tab is the one with a *filled* icon; the others are outlines. */
 private data class TopLevelTab(
     val key: NavKey,
     val label: String,
@@ -92,9 +86,10 @@ private val tabs = listOf(
 /**
  * App shell: bottom tabs plus a Navigation 3 back stack.
  * Selecting a tab resets the stack to that tab (or pops back to its root if it's already selected);
- * album, artist and playlist screens push on top of it. The full player is an overlay that slides
- * up over everything from the mini player and closes with back.
+ * album, artist and playlist screens push on top of it. The full player and the queue are Material modal bottom
+ * sheets, which bring their own drag handle, drag-to-close and back handling.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NaadApp(container: AppContainer) {
     val backStack = rememberNavBackStack(HomeKey)
@@ -120,21 +115,11 @@ fun NaadApp(container: AppContainer) {
             queueOpen = false
         }
     }
-
-    /** Back closes the topmost overlay (queue, then player). Returns false if there was none. */
-    val closeOverlay: () -> Boolean = {
-        when {
-            queueOpen -> { queueOpen = false; true }
-            playerExpanded -> { playerExpanded = false; true }
-            else -> false
-        }
-    }
+    val sheetOpen = hasTrack && (playerExpanded || queueOpen)
 
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val snackbars = remember(snackbarHost, scope) { Snackbars(snackbarHost, scope) }
-    // The height of the mini player and navigation bar, so the snackbar can sit above them when no overlay is open.
-    var bottomBarHeight by remember { mutableStateOf(0.dp) }
     LaunchedEffect(container) {
         container.playerConnection.messages.collect { message ->
             snackbarHost.currentSnackbarData?.dismiss()
@@ -143,112 +128,93 @@ fun NaadApp(container: AppContainer) {
     }
 
     CompositionLocalProvider(LocalSnackbars provides snackbars) {
-        Box(Modifier.fillMaxSize()) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                bottomBar = {
-                    Column {
-                        val mediaPlayer = connectedPlayer
-                        if (mediaPlayer != null && hasTrack) {
-                            MiniPlayer(
-                                player = mediaPlayer,
-                                bitmapLoader = container.bitmapLoader,
-                                onClick = { playerExpanded = true },
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            // A modal sheet is a window of its own, above this one, so while one is open its own host shows the
+            // messages (below) and this one stays empty.
+            snackbarHost = { if (!sheetOpen) SnackbarHost(snackbarHost) },
+            bottomBar = {
+                Column {
+                    val mediaPlayer = connectedPlayer
+                    if (mediaPlayer != null && hasTrack) {
+                        MiniPlayer(
+                            player = mediaPlayer,
+                            bitmapLoader = container.bitmapLoader,
+                            onClick = { playerExpanded = true },
+                        )
+                    }
+                    NavigationBar {
+                        tabs.forEach { tab ->
+                            val selected = currentTopLevel == tab.key
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    if (currentTopLevel != tab.key) {
+                                        backStack.clear()
+                                        backStack.add(tab.key)
+                                    } else {
+                                        while (backStack.size > 1) backStack.removeLastOrNull()
+                                    }
+                                },
+                                icon = {
+                                    Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
+                                },
+                                label = { Text(tab.label) },
                             )
                         }
-                        NavigationBar {
-                            tabs.forEach { tab ->
-                                val selected = currentTopLevel == tab.key
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        if (currentTopLevel != tab.key) {
-                                            backStack.clear()
-                                            backStack.add(tab.key)
-                                        } else {
-                                            while (backStack.size > 1) backStack.removeLastOrNull()
-                                        }
-                                    },
-                                    icon = {
-                                        Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
-                                    },
-                                    label = { Text(tab.label) },
-                                )
-                            }
-                        }
                     }
+                }
+            },
+        ) { innerPadding ->
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.padding(innerPadding),
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+                entryProvider = entryProvider {
+                    entry<HomeKey> { HomeScreen(container, destinations) }
+                    entry<SearchKey> { SearchScreen(container, destinations) }
+                    entry<LikedKey> { LikedScreen(container) }
+                    entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
+                    entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
+                    entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
                 },
-            ) { innerPadding ->
-                SideEffect { bottomBarHeight = innerPadding.calculateBottomPadding() }
-                NavDisplay(
-                    backStack = backStack,
-                    modifier = Modifier.padding(innerPadding),
-                    // NavDisplay's back handler outranks ours whenever there is something to pop, so it has
-                    // to know about the overlays: back closes the queue, then the player, before a screen.
-                    onBack = { if (!closeOverlay()) backStack.removeLastOrNull() },
-                    entryDecorators = listOf(
-                        rememberSaveableStateHolderNavEntryDecorator(),
-                        rememberViewModelStoreNavEntryDecorator(),
-                    ),
-                    entryProvider = entryProvider {
-                        entry<HomeKey> { HomeScreen(container, destinations) }
-                        entry<SearchKey> { SearchScreen(container, destinations) }
-                        entry<LikedKey> { LikedScreen(container) }
-                        entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
-                        entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
-                        entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
-                    },
-                )
-            }
+            )
+        }
 
-            // Covers the case NavDisplay's handler is inactive (only one screen on the stack).
-            BackHandler(enabled = playerExpanded || queueOpen) { closeOverlay() }
-
-            AnimatedVisibility(
-                visible = playerExpanded && hasTrack,
-                modifier = Modifier.fillMaxSize(),
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+        if (hasTrack && playerExpanded) {
+            ModalBottomSheet(
+                onDismissRequest = { playerExpanded = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = MaterialTheme.colorScheme.surface,
+                // The player draws the handle itself, inside its tinted backdrop.
+                dragHandle = null,
             ) {
-                // Drag down to close, like a bottom sheet; drag up to open Up next.
-                Surface(
-                    Modifier.fillMaxSize().sheetSwipe(onDismiss = { playerExpanded = false }, onSwipeUp = { queueOpen = true }),
-                ) {
+                Box {
                     FullPlayerScreen(
                         container = container,
                         onCollapse = { playerExpanded = false },
                         onOpenQueue = { queueOpen = true },
-                        modifier = Modifier.systemBarsPadding(),
+                        modifier = Modifier.navigationBarsPadding(),
                     )
+                    SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                 }
             }
+        }
 
-            AnimatedVisibility(
-                visible = queueOpen && hasTrack,
-                modifier = Modifier.fillMaxSize(),
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+        if (hasTrack && queueOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { queueOpen = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                // The queue is a #212121 sheet in YouTube Music, a step lighter than the black player.
-                Surface(
-                    Modifier.fillMaxSize().sheetSwipe(onDismiss = { queueOpen = false }),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    QueueScreen(
-                        container = container,
-                        onClose = { queueOpen = false },
-                        modifier = Modifier.systemBarsPadding(),
-                    )
+                Box {
+                    QueueScreen(container = container, modifier = Modifier.navigationBarsPadding())
+                    SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                 }
             }
-
-            // Above the player and queue overlays, so messages (errors, Undo) show while they are open too.
-            SnackbarHost(
-                hostState = snackbarHost,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .then(if (hasTrack && (playerExpanded || queueOpen)) Modifier.navigationBarsPadding() else Modifier.padding(bottom = bottomBarHeight)),
-            )
         }
     }
 }

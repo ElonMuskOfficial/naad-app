@@ -8,10 +8,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * Shows messages in the app's one snackbar, which sits above the player and queue overlays. It runs in an
- * app-level scope, so a message (and its Undo) survives the screen that raised it closing.
+ * Shows messages in the app's one snackbar. It runs in an app-level scope, so a message (and its Undo)
+ * survives the screen that raised it closing. [host] is shown by the main screen and by each bottom sheet.
  */
-class Snackbars(private val host: SnackbarHostState, private val scope: CoroutineScope) {
+class Snackbars(val host: SnackbarHostState, private val scope: CoroutineScope) {
     fun show(message: String) {
         scope.launch {
             host.currentSnackbarData?.dismiss()

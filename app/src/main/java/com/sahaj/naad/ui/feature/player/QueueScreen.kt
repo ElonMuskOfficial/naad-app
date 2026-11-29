@@ -49,12 +49,12 @@ import com.sahaj.naad.ui.designsystem.Artwork
 private val RowHeight = 64.dp
 
 /**
- * The Up next list: tap a song to jump to it, drag the handle to reorder, press the cross to remove it (a
+ * The Up next list, in a bottom sheet (which closes it): tap a song to jump to it, drag the handle to reorder, press the cross to remove it (a
  * message offers Undo).
  * With shuffle on, the list shows queue order, not the shuffled playback order.
  */
 @Composable
-fun QueueScreen(container: AppContainer, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun QueueScreen(container: AppContainer, modifier: Modifier = Modifier) {
     val player = container.playerConnection
     val state by player.state.collectAsStateWithLifecycle()
     val queue = state.queue
@@ -69,12 +69,11 @@ fun QueueScreen(container: AppContainer, onClose: () -> Unit, modifier: Modifier
     }
 
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) {
-                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Close queue")
-            }
-            Text("Up next", style = MaterialTheme.typography.titleLarge)
-        }
+        Text(
+            "Up next",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
         if (state.shuffle) {
             Text(
                 "Shuffle is on: songs play in a shuffled order.",

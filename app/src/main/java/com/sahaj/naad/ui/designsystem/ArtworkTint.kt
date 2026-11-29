@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.palette.graphics.Palette
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -23,8 +24,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The artwork's dominant colour, for tinting the player backdrop. Animates when the song changes, and is the
- * caller's [neutral] colour (no tint) until the artwork has loaded or if it can't be read.
+ * The artwork's main colour, for tinting the player backdrop, found with AndroidX Palette (the standard way to
+ * take colours from an image). Animates when the song changes, and is the caller's [neutral] colour (no tint)
+ * until the artwork has loaded or if it can't be read.
  */
 @Composable
 fun rememberArtworkTint(url: String?, neutral: Color): Color {
@@ -37,12 +39,12 @@ fun rememberArtworkTint(url: String?, neutral: Color): Color {
             val request = ImageRequest.Builder(context)
                 .data(url.sized(SAMPLE_SOURCE_PX))
                 .size(SAMPLE_PX)
-                // Reading pixels needs a software bitmap.
+                // Palette reads pixels, which needs a software bitmap.
                 .allowHardware(false)
                 .build()
             val result = SingletonImageLoader.get(context).execute(request)
             val bitmap = (result as? SuccessResult)?.image?.toBitmap()
-            if (bitmap == null) neutral else withContext(Dispatchers.Default) { dominantTint(bitmap, neutral) }
+            if (bitmap == null) neutral else withContext(Dispatchers.Default) { dominantColour(bitmap, neutral) }
         }
     }
     return animateColorAsState(tint, tween(durationMillis = 500), label = "artworkTint").value
@@ -50,37 +52,19 @@ fun rememberArtworkTint(url: String?, neutral: Color): Color {
 
 /**
  * The player backdrop: the theme's [surface] with a wash of [tint] at the top that fades out towards the bottom.
- * Only a part of the tint is mixed in, so the theme's text and icon colours stay readable in light and dark.
+ * Only a part of the tint is mixed in, so the theme's text and icon colours stay readable.
  */
 fun backdropBrush(tint: Color, surface: Color): Brush = Brush.verticalGradient(
     listOf(lerp(surface, tint, TINT_STRENGTH), surface),
 )
 
-/** Averages the pixels weighted by vividness (saturation x brightness), so a dull border doesn't win. */
-private fun dominantTint(bitmap: Bitmap, neutral: Color): Color {
-    val pixels = IntArray(bitmap.width * bitmap.height)
-    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-    val hsv = FloatArray(3)
-    var r = 0.0
-    var g = 0.0
-    var b = 0.0
-    var total = 0.0
-    for (pixel in pixels) {
-        android.graphics.Color.colorToHSV(pixel, hsv)
-        val weight = hsv[1] * hsv[2] + 0.01
-        r += android.graphics.Color.red(pixel) * weight
-        g += android.graphics.Color.green(pixel) * weight
-        b += android.graphics.Color.blue(pixel) * weight
-        total += weight
-    }
-    if (total == 0.0) return neutral
-    android.graphics.Color.RGBToHSV((r / total).toInt(), (g / total).toInt(), (b / total).toInt(), hsv)
-    val saturation = hsv[1].coerceAtMost(MAX_SATURATION)
-    return Color.hsv(hsv[0], saturation, TINT_VALUE)
+/** The vibrant swatch if the cover has one, otherwise its most common colour. */
+private fun dominantColour(bitmap: Bitmap, neutral: Color): Color {
+    val palette = Palette.from(bitmap).generate()
+    val rgb = palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: return neutral
+    return Color(rgb)
 }
 
-private const val SAMPLE_PX = 32
+private const val SAMPLE_PX = 96
 private const val SAMPLE_SOURCE_PX = 150
-private const val MAX_SATURATION = 0.85f
-private const val TINT_VALUE = 0.75f
 private const val TINT_STRENGTH = 0.30f
