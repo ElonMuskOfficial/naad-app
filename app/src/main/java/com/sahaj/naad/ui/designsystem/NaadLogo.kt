@@ -29,8 +29,8 @@ fun NaadLogo(modifier: Modifier = Modifier, size: Dp = 32.dp) {
 }
 
 /**
- * The bar pinned to the top of Home, laid out like YouTube Music's: the round mark on the left with a
- * bold wordmark beside it. (The name is read by screen readers as one heading.)
+ * The heading at the top of Home: the round mark on the left with a bold wordmark beside it. It is the first
+ * item of the feed, so it scrolls away with it.
  */
 @Composable
 fun NaadHeader(modifier: Modifier = Modifier) {

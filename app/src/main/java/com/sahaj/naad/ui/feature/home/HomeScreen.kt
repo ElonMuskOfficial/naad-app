@@ -1,11 +1,8 @@
 package com.sahaj.naad.ui.feature.home
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -31,38 +28,35 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
         factory = ResourceViewModel.factory { container.jioSaavn.home() },
     )
 
-    // The logo bar stays put while the feed scrolls under it, and also shows while loading or on error.
-    Column(Modifier.fillMaxSize()) {
-        NaadHeader()
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            ResourceContent(vm) { sections ->
-                if (sections.isEmpty()) {
-                    EmptyMessage("Nothing to show right now.")
-                    return@ResourceContent
-                }
-                LazyColumn(
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(sections.size) { index ->
-                        val section = sections[index]
-                        val tracks = section.items.filterIsInstance<Track>()
-                        Column {
-                            SectionTitle(section.title)
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                itemsIndexed(section.items) { _, entity ->
-                                    EntityCard(entity, onClick = {
-                                        if (entity is Track) {
-                                            container.playerConnection.play(tracks, tracks.indexOf(entity))
-                                        } else {
-                                            destinations.open(entity)
-                                        }
-                                    })
+    // The Naad heading is the first item of the feed, so it scrolls away with it. While loading or on an error
+    // there is no feed, and so no heading.
+    ResourceContent(vm) { sections ->
+        if (sections.isEmpty()) {
+            EmptyMessage("Nothing to show right now.")
+            return@ResourceContent
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item { NaadHeader() }
+            items(sections.size) { index ->
+                val section = sections[index]
+                val tracks = section.items.filterIsInstance<Track>()
+                Column {
+                    SectionTitle(section.title)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(section.items) { _, entity ->
+                            EntityCard(entity, onClick = {
+                                if (entity is Track) {
+                                    container.playerConnection.play(tracks, tracks.indexOf(entity))
+                                } else {
+                                    destinations.open(entity)
                                 }
-                            }
+                            })
                         }
                     }
                 }
