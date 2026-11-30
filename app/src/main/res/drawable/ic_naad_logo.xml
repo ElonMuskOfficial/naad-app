@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Naad logo: a record. The red disc is the vinyl, its two grooves and two highlights are drawn in,
-    and the white label is the identity of what is playing. Naad (नाद) means "sound as vibration";
+    Naad logo: a record. The red disc is the vinyl, its two grooves (white, 35%) and two highlights
+    (solid white) are drawn in, and the white label is the identity of what is playing. Naad (नाद) means "sound as vibration";
     a record is sound kept as a physical trace of vibration.
 
     The outer groove is at 67% of the disc's radius, leaving a clear red margin around the details.
@@ -22,28 +22,28 @@
     <!-- Two grooves -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#47000000"
+        android:strokeColor="#59FFFFFF"
         android:strokeWidth="3.3"
         android:pathData="M50,50m-31,0a31,31 0 1,1 62,0a31,31 0 1,1 -62,0" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#47000000"
+        android:strokeColor="#59FFFFFF"
         android:strokeWidth="3.3"
         android:pathData="M50,50m-23.5,0a23.5,23.5 0 1,1 47,0a23.5,23.5 0 1,1 -47,0" />
 
     <!-- Two highlights, opposite each other: the light catching the grooves -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#99FFFFFF"
-        android:strokeWidth="3.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.2"
         android:strokeLineCap="round"
-        android:pathData="M23.2,34.5A31,31 0 0 1 34.5,23.2" />
+        android:pathData="M21.9,36.9A31,31 0 0 1 36.9,21.9" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#99FFFFFF"
-        android:strokeWidth="3.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.2"
         android:strokeLineCap="round"
-        android:pathData="M76.8,65.5A31,31 0 0 1 65.5,76.8" />
+        android:pathData="M78.1,63.1A31,31 0 0 1 63.1,78.1" />
 
     <!-- The label and the spindle hole -->
     <path

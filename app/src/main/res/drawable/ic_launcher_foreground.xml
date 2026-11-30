@@ -15,27 +15,27 @@
 
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#47000000"
+        android:strokeColor="#59FFFFFF"
         android:strokeWidth="2.9"
         android:pathData="M54,54m-26.5,0a26.5,26.5 0 1,1 53,0a26.5,26.5 0 1,1 -53,0" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#47000000"
+        android:strokeColor="#59FFFFFF"
         android:strokeWidth="2.9"
         android:pathData="M54,54m-19.8,0a19.8,19.8 0 1,1 39.6,0a19.8,19.8 0 1,1 -39.6,0" />
 
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#99FFFFFF"
-        android:strokeWidth="3.1"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.7"
         android:strokeLineCap="round"
-        android:pathData="M31.1,40.8A26.5,26.5 0 0 1 40.8,31.1" />
+        android:pathData="M30.0,42.8A26.5,26.5 0 0 1 42.8,30.0" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#99FFFFFF"
-        android:strokeWidth="3.1"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.7"
         android:strokeLineCap="round"
-        android:pathData="M76.9,67.3A26.5,26.5 0 0 1 67.3,76.9" />
+        android:pathData="M78.0,65.2A26.5,26.5 0 0 1 65.2,78.0" />
 
     <path
         android:fillColor="#FFFFFFFF"
