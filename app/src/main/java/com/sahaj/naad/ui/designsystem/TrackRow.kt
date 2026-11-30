@@ -35,7 +35,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sahaj.naad.model.Track
 import com.sahaj.naad.ui.common.TrackActions
-import com.sahaj.naad.ui.common.formatDuration
 import kotlinx.coroutines.launch
 
 /** One song. Pass [number] for tracklists (album) to show a track number instead of artwork. */
@@ -87,14 +86,8 @@ fun TrackRow(
                 )
             }
         }
-        if (track.durationSec > 0) {
-            Text(
-                text = formatDuration(track.durationSec),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        // As in YouTube Music, a row has only the ⋮ button; liking is in its sheet and in the player.
+        // No duration and no heart: as in YouTube Music, a row ends with only the ⋮ button (liking is in its sheet
+        // and in the player; the length shows in the player).
         if (actions != null) TrackMenu(track, actions)
     }
 }
