@@ -16,8 +16,16 @@ val keystoreProps = Properties().apply {
 fun keystoreProp(name: String): String =
     keystoreProps.getProperty(name) ?: error("keystore.properties is missing '$name'")
 
+/** The version users see; also goes into the APK file name below. */
+val appVersionName = "1.0"
+
+// APKs are named <archivesName>-<buildType>.apk, so this gives Naad-v1.0-release.apk (and -debug).
+base {
+    archivesName = "Naad-v$appVersionName"
+}
+
 android {
-    namespace = "com.thethinkers.naad"
+    namespace = "com.naad.music"
     compileSdk {
         // 37.1: Compose 1.13 (BOM 2026.11.01) requires it. targetSdk stays 37.
         version = release(37) {
@@ -26,11 +34,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.thethinkers.naad"
+        applicationId = "com.naad.music"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

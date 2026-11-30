@@ -1,0 +1,312 @@
+package com.naad.music.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.ShortNavigationBarItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.WideNavigationRailItemDefaults
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.window.core.layout.WindowSizeClass
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.naad.music.AppContainer
+import com.naad.music.R
+import com.naad.music.ui.common.LocalSnackbars
+import com.naad.music.ui.common.Snackbars
+import com.naad.music.ui.designsystem.LocalScreenMargin
+import com.naad.music.ui.designsystem.MiniPlayer
+import com.naad.music.ui.designsystem.screenMarginFor
+import com.naad.music.ui.designsystem.sheetScrim
+import com.naad.music.ui.feature.album.AlbumScreen
+import com.naad.music.ui.feature.artist.ArtistScreen
+import com.naad.music.ui.feature.home.HomeScreen
+import com.naad.music.ui.feature.liked.LikedScreen
+import com.naad.music.ui.feature.player.FullPlayerScreen
+import com.naad.music.ui.feature.player.QueueScreen
+import com.naad.music.ui.feature.playlist.PlaylistScreen
+import com.naad.music.ui.feature.search.SearchScreen
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object HomeKey : NavKey
+
+@Serializable
+data object SearchKey : NavKey
+
+@Serializable
+data object LikedKey : NavKey
+
+/** Detail screens. The ids are the prefixed `saavn:<id>` form used everywhere in the app. */
+@Serializable
+data class AlbumKey(val id: String) : NavKey
+
+@Serializable
+data class ArtistKey(val id: String) : NavKey
+
+@Serializable
+data class PlaylistKey(val id: String) : NavKey
+
+/** The selected tab is the one with a *filled* icon; the others are outlines. */
+private data class TopLevelTab(
+    val key: NavKey,
+    val label: String,
+    @DrawableRes val icon: Int,
+    @DrawableRes val selectedIcon: Int,
+)
+
+private val tabs = listOf(
+    TopLevelTab(HomeKey, "Home", R.drawable.ic_home, R.drawable.ic_home_filled),
+    TopLevelTab(SearchKey, "Search", R.drawable.ic_search, R.drawable.ic_search),
+    TopLevelTab(LikedKey, "Liked", R.drawable.ic_favorite, R.drawable.ic_favorite_filled),
+)
+
+/**
+ * App shell: bottom tabs plus a Navigation 3 back stack.
+ * Selecting a tab resets the stack to that tab (or pops back to its root if it's already selected);
+ * album, artist and playlist screens push on top of it. The full player and the queue are Material modal bottom
+ * sheets, which bring their own drag handle, drag-to-close and back handling.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NaadApp(container: AppContainer) {
+    val backStack = rememberNavBackStack(HomeKey)
+    val playerState by container.playerConnection.state.collectAsStateWithLifecycle()
+    val connectedPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
+    val currentTopLevel = backStack.firstOrNull() ?: HomeKey
+    var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    val destinations = remember(backStack) {
+        Destinations(
+            openAlbum = { backStack.add(AlbumKey(it)) },
+            openArtist = { backStack.add(ArtistKey(it)) },
+            openPlaylist = { backStack.add(PlaylistKey(it)) },
+            back = { backStack.removeLastOrNull() },
+            openPlayer = { playerExpanded = true },
+            goHome = {
+                backStack.clear()
+                backStack.add(HomeKey)
+            },
+        )
+    }
+
+    var queueOpen by rememberSaveable { mutableStateOf(false) }
+    val hasTrack = playerState.track != null
+    // Don't let the player or queue pop open on their own the next time something starts playing.
+    LaunchedEffect(hasTrack) {
+        if (!hasTrack) {
+            playerExpanded = false
+            queueOpen = false
+        }
+    }
+    val sheetOpen = hasTrack && (playerExpanded || queueOpen)
+
+    val snackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val snackbars = remember(snackbarHost, scope) { Snackbars(snackbarHost, scope) }
+    LaunchedEffect(container) {
+        container.playerConnection.messages.collect { message ->
+            snackbarHost.currentSnackbarData?.dismiss()
+            snackbarHost.showSnackbar(message)
+        }
+    }
+
+    // The navigation follows the window, as Material's breakpoints say: a short bottom bar on compact (phone portrait)
+    // windows and a side rail on wider ones (landscape, foldables, tablets). NavigationSuiteScaffold picks and swaps it.
+    val adaptiveInfo = currentWindowAdaptiveInfoV2()
+    // Material's breakpoint table puts a navigation rail on expanded windows (840 dp and wider, which includes a phone
+    // in landscape). The library default keeps a bottom bar whenever the window is short, so expanded widths ask for
+    // the rail explicitly.
+    val navigationSuiteType =
+        if (adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
+            NavigationSuiteType.WideNavigationRailCollapsed
+        } else {
+            NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptiveInfo)
+        }
+
+    // The selected tab shows no highlight pill: its icon turns filled and its icon and label turn white (the others
+    // stay grey). Material's own item colours, with the indicator made transparent.
+    val navigationItemColors =
+        if (navigationSuiteType == NavigationSuiteType.WideNavigationRailCollapsed) {
+            WideNavigationRailItemDefaults.colors(selectedIndicatorColor = Color.Transparent)
+        } else {
+            ShortNavigationBarItemDefaults.colors(selectedIndicatorColor = Color.Transparent)
+        }
+
+    CompositionLocalProvider(LocalSnackbars provides snackbars, LocalScreenMargin provides screenMarginFor(adaptiveInfo)) {
+        NavigationSuiteScaffold(
+            navigationSuiteType = navigationSuiteType,
+            navigationItems = {
+                tabs.forEach { tab ->
+                    val selected = currentTopLevel == tab.key
+                    NavigationSuiteItem(
+                        navigationSuiteType = navigationSuiteType,
+                        colors = navigationItemColors,
+                        selected = selected,
+                        onClick = {
+                            if (currentTopLevel != tab.key) {
+                                backStack.clear()
+                                backStack.add(tab.key)
+                            } else {
+                                while (backStack.size > 1) backStack.removeLastOrNull()
+                            }
+                        },
+                        icon = {
+                            Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
+                        },
+                        label = { Text(tab.label) },
+                    )
+                }
+            },
+        ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            // A modal sheet is a window of its own, above this one, so while one is open its own host shows the
+            // messages (below) and this one stays empty.
+            snackbarHost = { if (!sheetOpen) SnackbarHost(snackbarHost) },
+            // The mini player sits at the bottom of the content, so it is right above the bar on a phone and runs beside
+            // the rail on wider windows.
+            bottomBar = {
+                val mediaPlayer = connectedPlayer
+                if (mediaPlayer != null && hasTrack) {
+                    MiniPlayer(
+                        player = mediaPlayer,
+                        state = playerState,
+                        onOpen = { playerExpanded = true },
+                        onSkipTo = container.playerConnection::skipTo,
+                        // Beside a rail it is the bottom-most element and must keep clear of the gesture bar itself. Under
+                        // a bottom bar the navigation suite has already used that inset, so this adds nothing there.
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                    )
+                }
+            },
+        ) { innerPadding ->
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.padding(innerPadding),
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+                entryProvider = entryProvider {
+                    entry<HomeKey> { HomeScreen(container, destinations) }
+                    entry<SearchKey> { SearchScreen(container, destinations) }
+                    entry<LikedKey> { LikedScreen(container) }
+                    entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
+                    entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
+                    entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
+                },
+            )
+        }
+        }
+
+        if (hasTrack && playerExpanded) {
+            ModalBottomSheet(
+                onDismissRequest = { playerExpanded = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                // A full-screen player: square corners, no drag handle, and no insets applied to the content, so the
+                // tinted backdrop runs under the status bar. The player pads its own controls clear of the bars.
+                shape = RectangleShape,
+                // Sheets stop at 640 dp wide by default; the player covers the whole window at any width.
+                sheetMaxWidth = Dp.Unspecified,
+                containerColor = MaterialTheme.colorScheme.surface,
+                dragHandle = null,
+                contentWindowInsets = { WindowInsets(0) },
+            ) {
+                Box {
+                    FullPlayerScreen(
+                        container = container,
+                        onCollapse = { playerExpanded = false },
+                        onOpenQueue = { queueOpen = true },
+                        modifier = Modifier.navigationBarsPadding(),
+                    )
+                    SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                }
+            }
+        }
+
+        if (hasTrack && queueOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { queueOpen = false },
+                modifier = Modifier.sheetBelowStatusBar(),
+                // Opens half-way, below the player's controls, and drags up to full height.
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                scrimColor = sheetScrim,
+            ) {
+                // Half-open, the lower part of the sheet is below the screen, and with it the bottom of this box. The
+                // Undo message is lifted by however much of the box is below the window's bottom edge, so it stays on
+                // screen at any sheet height (by nothing when the sheet is fully open).
+                val windowHeight = LocalWindowInfo.current.containerSize.height
+                var belowScreenPx by remember { mutableIntStateOf(0) }
+                Box(
+                    Modifier.onGloballyPositioned { box ->
+                        val bottom = box.positionInWindow().y + box.size.height
+                        belowScreenPx = (bottom - windowHeight).roundToInt().coerceAtLeast(0)
+                    },
+                ) {
+                    QueueScreen(container = container, modifier = Modifier.navigationBarsPadding())
+                    SnackbarHost(
+                        snackbarHost,
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset { IntOffset(0, -belowScreenPx) }
+                            .navigationBarsPadding(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A full-height bottom sheet reaches the top of the window, behind the status bar, with only its content kept
+ * clear. This moves the whole sheet down by the status bar's height and a small gap, so its rounded top corners
+ * are visible and nothing of it sits in the system's safe area.
+ */
+private fun Modifier.sheetBelowStatusBar(): Modifier = this.statusBarsPadding().padding(top = 8.dp)
