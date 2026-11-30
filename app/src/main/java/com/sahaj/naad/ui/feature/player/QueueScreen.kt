@@ -45,6 +45,7 @@ import com.sahaj.naad.playback.dragTargetIndex
 import com.sahaj.naad.ui.common.EmptyMessage
 import com.sahaj.naad.ui.common.LocalSnackbars
 import com.sahaj.naad.ui.designsystem.Artwork
+import com.sahaj.naad.ui.designsystem.screenMargin
 
 private val RowHeight = 64.dp
 
@@ -73,14 +74,14 @@ fun QueueScreen(container: AppContainer, modifier: Modifier = Modifier) {
             "Up next",
             style = MaterialTheme.typography.titleLarge,
             // The sheet's drag handle above already has its own 22 dp of space below it, so no top padding here.
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = screenMargin(), end = screenMargin(), bottom = 8.dp),
         )
         if (state.shuffle) {
             Text(
                 "Shuffle is on: songs play in a shuffled order.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = screenMargin(), vertical = 4.dp),
             )
         }
         if (queue.isEmpty()) {
@@ -155,8 +156,8 @@ private fun QueueRow(
             )
             .clickable(onClick = onClick)
             // The reorder handle is a 48 dp box around a 24 dp icon with a blank edge, so the end padding is small to
-            // put the icon's edge on the same 16 dp margin as the artwork on the other side.
-            .padding(start = 16.dp, end = 2.dp),
+            // put the icon's edge on the same screen margin as the artwork on the other side.
+            .padding(start = screenMargin(), end = screenMargin() - 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

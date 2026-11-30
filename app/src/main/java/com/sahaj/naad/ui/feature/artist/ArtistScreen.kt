@@ -27,6 +27,7 @@ import com.sahaj.naad.ui.designsystem.EntityCard
 import com.sahaj.naad.ui.designsystem.PlayActions
 import com.sahaj.naad.ui.designsystem.SectionTitle
 import com.sahaj.naad.ui.designsystem.TrackRow
+import com.sahaj.naad.ui.designsystem.screenMargin
 import kotlin.random.Random
 
 @Composable
@@ -71,7 +72,7 @@ fun ArtistScreen(artistId: String, container: AppContainer, destinations: Destin
                         item { SectionTitle("Albums", Modifier.padding(top = 8.dp)) }
                         item {
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = screenMargin()),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 itemsIndexed(details.topAlbums) { _, album ->

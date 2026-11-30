@@ -52,9 +52,9 @@ fun TrackRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            // With the trailing buttons (40 dp, glyph 24 dp) the menu glyph lands on the same 16 dp margin as
+            // With the trailing buttons (40 dp, glyph 24 dp) the menu glyph lands on the same screen margin as
             // the search bar and the artwork above, instead of 8 dp inside it.
-            .padding(start = 16.dp, end = if (actions != null) 0.dp else 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = screenMargin(), end = if (actions != null) screenMargin() - 16.dp else screenMargin(), top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

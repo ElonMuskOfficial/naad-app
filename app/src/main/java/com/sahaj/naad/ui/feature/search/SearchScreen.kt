@@ -60,6 +60,7 @@ import com.sahaj.naad.ui.common.rememberTrackActions
 import com.sahaj.naad.ui.designsystem.EntityCard
 import com.sahaj.naad.ui.designsystem.EntityRow
 import com.sahaj.naad.ui.designsystem.SectionTitle
+import com.sahaj.naad.ui.designsystem.screenMargin
 
 /**
  * Search, laid out as in YouTube Music: an ordinary page with one text field at the top, focused when the page opens.
@@ -110,7 +111,7 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
         topBar = {
             // No status bar padding here: the app's Scaffold already pads every screen below the status bar.
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = screenMargin(), vertical = 8.dp),
                 shape = SearchBarDefaults.inputFieldShape,
                 color = SearchBarDefaults.colors().containerColor,
             ) {
@@ -189,7 +190,7 @@ private fun BrowseSections(container: AppContainer, open: (MediaEntity, List<Tra
                 Column {
                     SectionTitle(section.title)
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = screenMargin()),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(section.items) { entity -> EntityCard(entity, onClick = { open(entity, tracks) }) }
@@ -205,7 +206,7 @@ private val BROWSE_SECTIONS = setOf("New releases", "Charts", "Top playlists")
 @Composable
 private fun TypeChips(selected: SearchType, onSelect: (SearchType) -> Unit) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = screenMargin()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(SearchType.entries) { _, type ->
@@ -232,7 +233,7 @@ private fun SuggestionList(suggestions: List<Suggestion>, onChoose: (Suggestion)
                 // minimum height set by the caller, so this one-line height (56 dp) with less vertical padding gives
                 // compact two-line rows of about 60 dp.
                 modifier = Modifier.heightIn(min = 56.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = screenMargin(), vertical = 8.dp),
                 leadingContent = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
                 supportingContent = {
                     Text(

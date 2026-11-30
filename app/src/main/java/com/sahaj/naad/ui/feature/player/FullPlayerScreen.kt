@@ -4,6 +4,17 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.media3.common.Player
+import androidx.window.core.layout.WindowSizeClass
+import com.sahaj.naad.ui.designsystem.screenMargin
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -13,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,106 +83,165 @@ fun FullPlayerScreen(
         return
     }
 
+    val margin = screenMargin()
+    // Material's breakpoints: one pane on compact and medium windows, two from the expanded width (840 dp) up. A window
+    // too short for artwork above the controls (a phone in landscape) also gets two panes, artwork beside controls.
+    val sizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
+    val twoPane = sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) ||
+        !sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    val nextTitle = if (state.shuffle) null else state.queue.getOrNull(state.currentIndex + 1)?.track?.title
+
     Column(
-        // The sheet's own surface is the background, and it runs under the system bars.
-        modifier = Modifier.fillMaxSize().then(modifier),
+        // The sheet's own surface is the background, and it runs under the system bars. In landscape a camera cutout
+        // can sit on either side, so keep clear of it horizontally.
+        modifier = Modifier
+            .fillMaxSize()
+            .then(modifier)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The top bar: collapse on the left (the sheet is full screen with no drag handle, so this is how the player
-        // is closed besides dragging down and Back) and the like toggle on the right, as a top app bar has its
-        // navigation icon and an action. Padded below the status bar; the sheet's surface still runs under it.
-        Row(
-            // The chevron's glyph is narrow inside its 24 dp icon box, so the start padding is smaller than the end's to
-            // put the glyph (not the box) on the 20 dp margin, level with the heart on the other side.
-            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 2.dp, end = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onCollapse) {
-                Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Collapse player")
-            }
-            LikeToggle(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
-        }
-        // The artwork starts just below the top bar, as in YouTube Music; the free height goes below the controls,
-        // above Up next, instead of being split above and below (which pushed the artwork far down on tall phones).
-        Spacer(Modifier.height(8.dp))
-
-        Artwork(
-            url = track.imageUrl,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = SideMargin).aspectRatio(1f),
-            size = Dp.Unspecified,
-            shape = RoundedCornerShape(12.dp),
+        PlayerTopBar(
+            liked = actions.isLiked(track),
+            onToggleLike = { actions.toggleLike(track) },
+            onCollapse = onCollapse,
+            margin = margin,
         )
-
-        Spacer(Modifier.height(28.dp))
-
-        // The title and artist have the whole width now that the like button moved to the top bar.
-        Column(Modifier.fillMaxWidth().padding(horizontal = SideMargin)) {
-            // A long title scrolls instead of being cut off.
-            Text(
-                track.title,
-                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
-                style = MaterialTheme.typography.titleLarge,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-            )
-            Text(
-                track.artists,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (twoPane) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    PlayerArtwork(
+                        track.imageUrl,
+                        Modifier
+                            .padding(start = margin, end = margin, bottom = margin)
+                            .aspectRatio(1f, matchHeightConstraintsFirst = true),
+                    )
+                }
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.weight(1f))
+                    PlayerControls(track.title, track.artists, mediaPlayer, margin)
+                    Spacer(Modifier.weight(1f))
+                    UpNextButton(nextTitle, onOpenQueue, margin)
+                }
+            }
+        } else {
+            Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                // The artwork starts just below the top bar, as in YouTube Music. It is as wide as the window allows
+                // but shrinks when the window is too short, so the controls below always fit; spare height goes below
+                // the controls, above Up next.
+                Spacer(Modifier.height(8.dp))
+                PlayerArtwork(
+                    track.imageUrl,
+                    Modifier
+                        .weight(1f, fill = false)
+                        .padding(horizontal = margin)
+                        .aspectRatio(1f, matchHeightConstraintsFirst = true),
+                )
+                Spacer(Modifier.height(24.dp))
+                PlayerControls(track.title, track.artists, mediaPlayer, margin)
+            }
+            UpNextButton(nextTitle, onOpenQueue, margin)
         }
+    }
+}
 
-        Spacer(Modifier.height(24.dp))
-
-        // The slider's track starts about 2 dp inside the slider, so 18 dp puts the track itself on the 20 dp margin.
-        ProgressSlider(mediaPlayer, Modifier.padding(horizontal = SideMargin - SliderTrackInset))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = SideMargin),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
-            PositionText(mediaPlayer, color = timeColor)
-            DurationText(mediaPlayer, color = timeColor)
+/**
+ * Collapse on the left (the sheet is full screen with no drag handle, so this is how the player is closed besides
+ * dragging down and Back) and the like toggle on the right, as a top app bar has its navigation icon and an action.
+ * Padded below the status bar; the sheet's surface still runs under it.
+ */
+@Composable
+private fun PlayerTopBar(liked: Boolean, onToggleLike: () -> Unit, onCollapse: () -> Unit, margin: Dp) {
+    Row(
+        // Each icon sits in a 48 dp button. The chevron's glyph starts about 18 dp inside its button and the heart's
+        // about 12 dp, so these paddings put the glyphs themselves on the screen margin.
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = (margin - 18.dp).coerceAtLeast(0.dp), end = (margin - 12.dp).coerceAtLeast(0.dp)),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onCollapse) {
+            Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Collapse player")
         }
+        LikeToggle(liked = liked, onToggle = onToggleLike)
+    }
+}
 
-        Spacer(Modifier.height(8.dp))
+@Composable
+private fun PlayerArtwork(url: String?, modifier: Modifier) {
+    Artwork(url = url, modifier = modifier, size = Dp.Unspecified, shape = RoundedCornerShape(12.dp))
+}
 
-        Row(
-            // Shuffle and repeat are 48 dp buttons around 24 dp icons with a little blank edge, so a 4 dp padding puts
-            // the icons' edges close to the 20 dp margin.
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ShuffleButton(mediaPlayer)
-            PreviousButton(mediaPlayer, Modifier.size(56.dp), iconSize = 36.dp)
-            PlayPauseButton(
-                mediaPlayer,
-                Modifier.size(72.dp),
-                iconSize = 40.dp,
-                colors = IconButtonDefaults.filledIconButtonColors(),
-            )
-            NextButton(mediaPlayer, Modifier.size(56.dp), iconSize = 36.dp)
-            RepeatButton(mediaPlayer)
-        }
+/** Title and artist, Media3's progress slider and times, and its transport buttons. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayerControls(title: String, artists: String, mediaPlayer: Player?, margin: Dp) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = margin)) {
+        // A long title scrolls instead of being cut off.
+        Text(
+            title,
+            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
+            style = MaterialTheme.typography.titleLarge,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+        )
+        Text(
+            artists,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 
-        Spacer(Modifier.weight(1f))
+    Spacer(Modifier.height(24.dp))
 
-        // Opens Up next. With shuffle on the list order isn't the play order, so the label stays generic.
-        val nextTitle = if (state.shuffle) null else state.queue.getOrNull(state.currentIndex + 1)?.track?.title
-        TextButton(onClick = onOpenQueue, modifier = Modifier.padding(horizontal = SideMargin)) {
-            Text(
-                if (nextTitle != null) "Up next: $nextTitle" else "Up next",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    // The slider's track starts about 2 dp inside the slider, so this puts the track itself on the margin.
+    ProgressSlider(mediaPlayer, Modifier.padding(horizontal = margin - SliderTrackInset))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = margin),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
+        PositionText(mediaPlayer, color = timeColor)
+        DurationText(mediaPlayer, color = timeColor)
+    }
+
+    Spacer(Modifier.height(8.dp))
+
+    Row(
+        // Shuffle and repeat are 48 dp buttons whose icons start about 16 dp inside, so this puts the icons' edges on
+        // the margin.
+        Modifier.fillMaxWidth().padding(horizontal = (margin - 16.dp).coerceAtLeast(0.dp)),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ShuffleButton(mediaPlayer)
+        PreviousButton(mediaPlayer, Modifier.size(56.dp), iconSize = 36.dp)
+        PlayPauseButton(
+            mediaPlayer,
+            Modifier.size(72.dp),
+            iconSize = 40.dp,
+            colors = IconButtonDefaults.filledIconButtonColors(),
+        )
+        NextButton(mediaPlayer, Modifier.size(56.dp), iconSize = 36.dp)
+        RepeatButton(mediaPlayer)
+    }
+}
+
+/** Opens Up next. With shuffle on the list order isn't the play order, so the label stays generic. */
+@Composable
+private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp) {
+    TextButton(onClick = onOpenQueue, modifier = Modifier.padding(horizontal = margin)) {
+        Text(
+            if (nextTitle != null) "Up next: $nextTitle" else "Up next",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -187,5 +256,4 @@ private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
     }
 }
 
-private val SideMargin = 20.dp
 private val SliderTrackInset = 2.dp

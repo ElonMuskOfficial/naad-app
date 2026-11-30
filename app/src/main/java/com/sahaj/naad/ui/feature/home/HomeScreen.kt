@@ -21,6 +21,7 @@ import com.sahaj.naad.ui.common.ResourceViewModel
 import com.sahaj.naad.ui.designsystem.EntityCard
 import com.sahaj.naad.ui.designsystem.NaadHeader
 import com.sahaj.naad.ui.designsystem.SectionTitle
+import com.sahaj.naad.ui.designsystem.screenMargin
 
 /** JioSaavn's home feed: rows of songs, albums and playlists. A song plays the rest of its row. */
 @Composable
@@ -46,7 +47,7 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
                 Column(Modifier.padding(top = if (index == 0) 0.dp else 16.dp)) {
                     SectionTitle(section.title)
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = screenMargin()),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         itemsIndexed(section.items) { _, entity ->

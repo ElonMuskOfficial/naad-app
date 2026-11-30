@@ -3,7 +3,8 @@ package com.sahaj.naad.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -12,12 +13,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.window.core.layout.WindowSizeClass
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -43,7 +49,9 @@ import com.sahaj.naad.AppContainer
 import com.sahaj.naad.R
 import com.sahaj.naad.ui.common.LocalSnackbars
 import com.sahaj.naad.ui.common.Snackbars
+import com.sahaj.naad.ui.designsystem.LocalScreenMargin
 import com.sahaj.naad.ui.designsystem.MiniPlayer
+import com.sahaj.naad.ui.designsystem.screenMarginFor
 import com.sahaj.naad.ui.feature.album.AlbumScreen
 import com.sahaj.naad.ui.feature.artist.ArtistScreen
 import com.sahaj.naad.ui.feature.home.HomeScreen
@@ -136,42 +144,62 @@ fun NaadApp(container: AppContainer) {
         }
     }
 
-    CompositionLocalProvider(LocalSnackbars provides snackbars) {
+    // The navigation follows the window, as Material's breakpoints say: a short bottom bar on compact (phone portrait)
+    // windows and a side rail on wider ones (landscape, foldables, tablets). NavigationSuiteScaffold picks and swaps it.
+    val adaptiveInfo = currentWindowAdaptiveInfoV2()
+    // Material's breakpoint table puts a navigation rail on expanded windows (840 dp and wider, which includes a phone
+    // in landscape). The library default keeps a bottom bar whenever the window is short, which on a landscape phone
+    // left about half the height to the bar and mini player, so expanded widths ask for the rail explicitly.
+    val navigationSuiteType =
+        if (adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
+            NavigationSuiteType.WideNavigationRailCollapsed
+        } else {
+            NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptiveInfo)
+        }
+
+    CompositionLocalProvider(LocalSnackbars provides snackbars, LocalScreenMargin provides screenMarginFor(adaptiveInfo)) {
+        NavigationSuiteScaffold(
+            navigationSuiteType = navigationSuiteType,
+            navigationItems = {
+                tabs.forEach { tab ->
+                    val selected = currentTopLevel == tab.key
+                    NavigationSuiteItem(
+                        navigationSuiteType = navigationSuiteType,
+                        selected = selected,
+                        onClick = {
+                            if (currentTopLevel != tab.key) {
+                                backStack.clear()
+                                backStack.add(tab.key)
+                            } else {
+                                while (backStack.size > 1) backStack.removeLastOrNull()
+                            }
+                        },
+                        icon = {
+                            Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
+                        },
+                        label = { Text(tab.label) },
+                    )
+                }
+            },
+        ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             // A modal sheet is a window of its own, above this one, so while one is open its own host shows the
             // messages (below) and this one stays empty.
             snackbarHost = { if (!sheetOpen) SnackbarHost(snackbarHost) },
+            // The mini player sits at the bottom of the content, so it is right above the bar on a phone and runs beside
+            // the rail on wider windows.
             bottomBar = {
-                Column {
-                    val mediaPlayer = connectedPlayer
-                    if (mediaPlayer != null && hasTrack) {
-                        MiniPlayer(
-                            player = mediaPlayer,
-                            bitmapLoader = container.bitmapLoader,
-                            onClick = { playerExpanded = true },
-                        )
-                    }
-                    ShortNavigationBar {
-                        tabs.forEach { tab ->
-                            val selected = currentTopLevel == tab.key
-                            ShortNavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    if (currentTopLevel != tab.key) {
-                                        backStack.clear()
-                                        backStack.add(tab.key)
-                                    } else {
-                                        while (backStack.size > 1) backStack.removeLastOrNull()
-                                    }
-                                },
-                                icon = {
-                                    Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
-                                },
-                                label = { Text(tab.label) },
-                            )
-                        }
-                    }
+                val mediaPlayer = connectedPlayer
+                if (mediaPlayer != null && hasTrack) {
+                    MiniPlayer(
+                        player = mediaPlayer,
+                        bitmapLoader = container.bitmapLoader,
+                        onClick = { playerExpanded = true },
+                        // Beside a rail it is the bottom-most element and must keep clear of the gesture bar itself. Under
+                        // a bottom bar the navigation suite has already used that inset, so this adds nothing there.
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                    )
                 }
             },
         ) { innerPadding ->
@@ -192,6 +220,7 @@ fun NaadApp(container: AppContainer) {
                 },
             )
         }
+        }
 
         if (hasTrack && playerExpanded) {
             ModalBottomSheet(
@@ -200,6 +229,8 @@ fun NaadApp(container: AppContainer) {
                 // A full-screen player: square corners, no drag handle, and no insets applied to the content, so the
                 // tinted backdrop runs under the status bar. The player pads its own controls clear of the bars.
                 shape = RectangleShape,
+                // Sheets stop at 640 dp wide by default; the player covers the whole window at any width.
+                sheetMaxWidth = Dp.Unspecified,
                 containerColor = MaterialTheme.colorScheme.surface,
                 dragHandle = null,
                 contentWindowInsets = { WindowInsets(0) },
