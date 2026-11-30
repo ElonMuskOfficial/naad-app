@@ -159,17 +159,24 @@ fun FullPlayerScreen(
 @Composable
 private fun PlayerTopBar(onMore: () -> Unit, onCollapse: () -> Unit, margin: Dp) {
     Row(
-        // Each icon sits in a 48 dp button. The chevron's glyph starts about 18 dp inside its button and the ⋮'s dots
-        // about 22 dp, so these paddings bring the glyphs as close to the screen margin as the buttons allow.
+        // Each icon sits in a 48 dp button. The chevron, at Material's large icon size, starts about 17 dp inside its
+        // button and the ⋮'s dots about 22 dp, so these paddings bring the glyphs as close to the screen margin as
+        // the buttons allow.
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = (margin - 18.dp).coerceAtLeast(0.dp), end = (margin - 22.dp).coerceAtLeast(0.dp)),
+            .padding(start = (margin - 17.dp).coerceAtLeast(0.dp), end = (margin - 22.dp).coerceAtLeast(0.dp)),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onCollapse) {
-            Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Collapse player")
+            // Material's large icon size (32 dp): at the standard 24 dp the chevron's glyph is only about 11 dp wide,
+            // noticeably smaller than YouTube Music's (about 14 dp); at 32 dp it matches.
+            Icon(
+                painterResource(R.drawable.ic_keyboard_arrow_down),
+                contentDescription = "Collapse player",
+                modifier = Modifier.size(IconButtonDefaults.largeIconSize),
+            )
         }
         IconButton(onClick = onMore) {
             Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
