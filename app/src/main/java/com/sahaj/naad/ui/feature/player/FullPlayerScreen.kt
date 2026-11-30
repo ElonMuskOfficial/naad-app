@@ -2,6 +2,13 @@ package com.sahaj.naad.ui.feature.player
 
 import androidx.annotation.OptIn
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -249,17 +256,43 @@ private fun PlayerControls(title: String, artists: String, mediaPlayer: Player?,
     }
 }
 
-/** Opens Up next. With shuffle on the list order isn't the play order, so the label stays generic. */
+/**
+ * The way into Up next, as YouTube Music's player has it (observed on its app): Material's bottom-sheet drag handle
+ * above the "Up next" label. Swiping up on this area, or tapping the label, opens the queue. With shuffle on the list
+ * order isn't the play order, so the label stays generic. The upward swipe uses Compose's draggable, as the mini
+ * player's does; swipes on the artwork and controls don't open the queue.
+ */
+// The drag handle is marked experimental, as are the Material bottom sheets the app already uses.
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp) {
-    TextButton(onClick = onOpenQueue, modifier = Modifier.padding(horizontal = margin)) {
-        Text(
-            if (nextTitle != null) "Up next: $nextTitle" else "Up next",
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    val openThresholdPx = with(LocalDensity.current) { QueueOpenDrag.toPx() }
+    var dragTotal by remember { mutableFloatStateOf(0f) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .draggable(
+                state = rememberDraggableState { delta -> dragTotal += delta },
+                orientation = Orientation.Vertical,
+                onDragStarted = { dragTotal = 0f },
+                onDragStopped = { velocity -> if (dragTotal < -openThresholdPx || velocity < -QueueOpenFling) onOpenQueue() },
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BottomSheetDefaults.DragHandle()
+        TextButton(onClick = onOpenQueue, modifier = Modifier.padding(horizontal = margin)) {
+            Text(
+                if (nextTitle != null) "Up next: $nextTitle" else "Up next",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
+
+/** How far up the Up next area must be dragged, or how fast flung (px/s), to open the queue. */
+private val QueueOpenDrag = 24.dp
+private const val QueueOpenFling = 1000f
 
 
 private val SliderTrackInset = 2.dp
