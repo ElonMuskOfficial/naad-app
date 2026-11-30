@@ -383,6 +383,14 @@ Design notes for each item are kept here so nothing has to be rediscovered.
 
 ## 8. Immediate Next Steps
 
-v1 is feature-complete (all four phases done). Before calling it shippable:
+v1 is feature-complete (all four phases done). Full check of the release build on 2026-11-30, after the changes made after Phase 4: `./gradlew check lint assembleRelease` clean (4.8 MB). The R8 build, signed with the local debug key for testing only, passed on `Medium_Phone_API_37.0`:
+- album shuffle; full player (seek, next, pause, repeat); queue (remove and Undo)
+- the search flow (focus, suggestions, results, Back to the typed text, then Home); the song sheet (like, play next, add to queue); Liked
+- the artist and playlist pages
+- killing and relaunching (queue resumed at the saved position, liked songs kept); airplane mode (Home shows the error, Liked opens)
+- screen off (still playing, notification shown); rotation
+No crashes or R8 errors in logcat. A hardware Enter key sent by adb does not submit a search; the keyboard's search key does.
+
+Before calling it shippable:
 1. **Create your release key** (the only step left for signing). The build is already wired: `app/build.gradle.kts` signs the release build with the key described in a gitignored `keystore.properties` (copy `keystore.properties.example`, which also has the `keytool` command) and leaves it unsigned if that file is absent. Checked with a throwaway key: unsigned without the file, signed (v2 scheme verifies) with it. `*.jks`, `*.keystore` and `keystore.properties` are gitignored. Back the keystore up somewhere safe; losing it means the app can't be updated. The release APK tested earlier was signed with the debug key for local testing only.
 2. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).
