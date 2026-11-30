@@ -1,15 +1,19 @@
 package com.sahaj.naad.ui.designsystem
 
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
 import com.sahaj.naad.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,8 +85,22 @@ fun PlayActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = 
         modifier = modifier.fillMaxWidth().padding(horizontal = screenMargin(), vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
-        Button(onClick = onPlay, enabled = enabled) { Text("Play") }
+        // Material's button with a leading icon: its icon size, icon-label spacing and the padding for an icon.
+        Button(onClick = onPlay, enabled = enabled, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+            ButtonIcon(R.drawable.ic_play_arrow)
+            Text("Play")
+        }
         // Material's elevated button has the container grey (surfaceContainerLow), the same as the search bar.
-        ElevatedButton(onClick = onShuffle, enabled = enabled) { Text("Shuffle") }
+        ElevatedButton(onClick = onShuffle, enabled = enabled, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+            ButtonIcon(R.drawable.ic_shuffle)
+            Text("Shuffle")
+        }
     }
+}
+
+/** The leading icon of a labelled button, at Material's button icon size and spacing. */
+@Composable
+private fun ButtonIcon(@DrawableRes icon: Int) {
+    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
 }
