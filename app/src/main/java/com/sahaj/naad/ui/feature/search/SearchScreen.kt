@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -207,11 +209,16 @@ private fun TypeChips(selected: SearchType, onSelect: (SearchType) -> Unit) {
     ) {
         itemsIndexed(SearchType.entries) { _, type ->
             // Material's elevated filter chip: unselected it has the container grey (surfaceContainerLow), the same
-            // as the search bar above it; the selected one keeps the tonal grey so the chosen type stands out.
+            // as the search bar above it. Selected, it takes the theme's primary role (white with dark text), as
+            // the app's selected states and main action are, and as YouTube Music shows its selected chip.
             ElevatedFilterChip(
                 selected = selected == type,
                 onClick = { onSelect(type) },
                 label = { Text(type.label()) },
+                colors = FilterChipDefaults.elevatedFilterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             )
         }
     }
