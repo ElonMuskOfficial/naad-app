@@ -491,6 +491,22 @@ Rounded player controls, really (2026-11-30): the Rounded `media3_icon_*` overri
 
 The player's collapse chevron uses Material's large icon size (`IconButtonDefaults.largeIconSize`, 32 dp) in its 48 dp button. At 24 dp its glyph was about 11 x 6.5 dp; YouTube Music's is about 14 x 8.5 dp, and it is now 14.5 x 8.4 dp.
 
+Queue like YouTube Music (2026-11-30). First observed on YouTube Music in the emulator:
+- A song is removed by swiping it left or right. The row follows the finger and uncovers a darker strip with a white trash icon on the uncovered side; there is no Undo.
+- The playing song can't be swiped.
+- The queue opens half-way below the player and drags up to full height.
+- Rows wrap the title to two lines with "artist • length".
+
+Naad now:
+- **Swipe to remove:** Material's `SwipeToDismissBox` in both directions. The background is `surfaceContainerLowest` with the Rounded `delete` icon at the uncovered edge, and the ✕ button is gone. Swiping is off for the playing row, and tapping the playing row does nothing (a swipe on it would otherwise count as a tap and restart it). Rows not being swiped take the sheet colour, so the strip stays hidden until uncovered.
+- **Undo kept:** the "Removed … Undo" message stays, against YouTube Music, because swipes are easy to trigger by accident.
+- **Swipe state is a plain `remember(item.key)`,** not the saved `rememberSwipeToDismissBoxState`: the list keeps saved state by song key, so a song put back by Undo came back swiped away and was removed again at once.
+- **Rows** are a fixed 72 dp (drag-to-reorder counts rows by height), with titles up to two lines and "artists • length".
+- **The sheet** allows its half-expanded state (`skipPartiallyExpanded = false`), so it opens half-way and drags up to full height. Half-open, the sheet's bottom, and the Undo message aligned to it, was below the screen; the message is now lifted by however much of the sheet's box is below the window's edge (`onGloballyPositioned` and `LocalWindowInfo`).
+- **Not copied:** the compact player bar YouTube Music shows above an expanded queue (would need `BottomSheetScaffold`), the mood pills, save to playlist, and the artwork tint.
+
+Checked on the emulator: the half-open view, a partial drag snapping back, left and right swipes each showing the trash on the correct side, Undo on screen half-open and restoring the song, the playing row staying and keeping its position, reorder by handle, and expanding to full height.
+
 Before calling it shippable:
 1. ~~**Create your release key**~~ done 2026-11-30: `D:\projects\personal\naad-release.jks` (PKCS12, RSA 4096, alias `naad`, `CN=Naad`, valid 10,000 days), its random password only in the gitignored `keystore.properties`. Certificate SHA-256 `3a6e510fae1acbb2fe3ec54dc392683a6dcc61f204a67567c3e911ae544b1c8f`. `./gradlew assembleRelease` now gives a signed `app-release.apk` (v2 verifies), which installed and played on the emulator. **Back up both files together**; without them the installed app can't be updated (only uninstalled and reinstalled, losing liked songs). Original note: The build is already wired: `app/build.gradle.kts` signs the release build with the key described in a gitignored `keystore.properties` (copy `keystore.properties.example`, which also has the `keytool` command) and leaves it unsigned if that file is absent. Checked with a throwaway key: unsigned without the file, signed (v2 scheme verifies) with it. `*.jks`, `*.keystore` and `keystore.properties` are gitignored. Back the keystore up somewhere safe; losing it means the app can't be updated. The release APK tested earlier was signed with the debug key for local testing only.
 2. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).

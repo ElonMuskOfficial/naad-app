@@ -8,6 +8,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -266,13 +273,30 @@ fun NaadApp(container: AppContainer) {
             ModalBottomSheet(
                 onDismissRequest = { queueOpen = false },
                 modifier = Modifier.sheetBelowStatusBar(),
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                // Opens half-way, below the player's controls, and drags up to full height, as YouTube Music's queue does.
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 scrimColor = sheetScrim,
             ) {
-                Box {
+                // Half-open, the lower part of the sheet is below the screen, and with it the bottom of this box. The
+                // Undo message is lifted by however much of the box is below the window's bottom edge, so it stays on
+                // screen at any sheet height (by nothing when the sheet is fully open).
+                val windowHeight = LocalWindowInfo.current.containerSize.height
+                var belowScreenPx by remember { mutableIntStateOf(0) }
+                Box(
+                    Modifier.onGloballyPositioned { box ->
+                        val bottom = box.positionInWindow().y + box.size.height
+                        belowScreenPx = (bottom - windowHeight).roundToInt().coerceAtLeast(0)
+                    },
+                ) {
                     QueueScreen(container = container, modifier = Modifier.navigationBarsPadding())
-                    SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                    SnackbarHost(
+                        snackbarHost,
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset { IntOffset(0, -belowScreenPx) }
+                            .navigationBarsPadding(),
+                    )
                 }
             }
         }

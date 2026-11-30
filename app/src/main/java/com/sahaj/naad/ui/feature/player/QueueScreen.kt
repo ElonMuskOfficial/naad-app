@@ -17,9 +17,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
+import com.sahaj.naad.ui.common.formatDuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -31,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -47,11 +51,12 @@ import com.sahaj.naad.ui.common.LocalSnackbars
 import com.sahaj.naad.ui.designsystem.Artwork
 import com.sahaj.naad.ui.designsystem.screenMargin
 
-private val RowHeight = 64.dp
+// Every row is the same height (dragging to reorder counts rows by it): two lines of title and the artist line fit.
+private val RowHeight = 72.dp
 
 /**
- * The Up next list, in a bottom sheet (which closes it): tap a song to jump to it, drag the handle to reorder, press the cross to remove it (a
- * message offers Undo).
+ * The Up next list, in a bottom sheet (which closes it): tap a song to jump to it, drag the handle to reorder, swipe
+ * it left or right to remove it (a message offers Undo). The playing song can't be swiped away, as in YouTube Music.
  * With shuffle on, the list shows queue order, not the shuffled playback order.
  */
 @Composable
@@ -97,7 +102,9 @@ fun QueueScreen(container: AppContainer, modifier: Modifier = Modifier) {
                     isCurrent = index == state.currentIndex,
                     rowHeightPx = rowHeightPx,
                     drag = drag,
-                    onClick = { player.skipTo(index) },
+                    // Tapping the playing song does nothing (jumping to it would restart it); a swipe on that row, which
+                    // can't be swiped away, would otherwise count as such a tap.
+                    onClick = { if (index != state.currentIndex) player.skipTo(index) },
                     onRemove = { removeWithUndo(index, item) },
                     onMove = player::moveQueueItem,
                     // Other rows slide aside as one is dragged; the dragged row follows the finger
@@ -135,8 +142,16 @@ private fun QueueRow(
     val isDragging = drag.key == item.key
     val latestIndex by rememberUpdatedState(index)
     val latestCount by rememberUpdatedState(count)
+    // A plain (not saved) state: the list keeps saved state by song key, so a saved one would bring a song put back
+    // by Undo back in its swiped-away state, and remove it again at once.
+    val threshold = SwipeToDismissBoxDefaults.positionalThreshold
+    val swipeState = remember(item.key) { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
 
-    Row(
+    // Material's swipe-to-dismiss: the row follows the finger either way and uncovers a darker strip with a trash
+    // icon on that side, as YouTube Music's queue does; a completed swipe removes the song. The reorder handle keeps
+    // its own drags (it consumes them first), so dragging it still reorders.
+    SwipeToDismissBox(
+        state = swipeState,
         modifier = modifier
             .fillMaxWidth()
             .height(RowHeight)
@@ -145,13 +160,21 @@ private fun QueueRow(
                 // The row is laid out at its list position; while dragged it is drawn where the finger
                 // is, however far the list has caught up. Correct whatever the lag between the two.
                 translationY = if (isDragging) (drag.startIndex - index) * rowHeightPx + drag.totalDrag else 0f
-            }
-            // YouTube Music: the playing row is a lighter row (#2B2B2B), not coloured text; a dragged one is lighter still.
+            },
+        gesturesEnabled = !isCurrent && !isDragging,
+        onDismiss = { onRemove() },
+        backgroundContent = { RemoveBackground(swipeState.dismissDirection) },
+    ) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            // YouTube Music: the playing row is a lighter row (#2B2B2B), not coloured text; a dragged one is lighter
+            // still. Other rows take the sheet's own colour, so the swipe background stays hidden until uncovered.
             .background(
                 when {
                     isDragging -> MaterialTheme.colorScheme.primaryContainer
                     isCurrent -> MaterialTheme.colorScheme.surfaceContainerHighest
-                    else -> Color.Transparent
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
                 },
             )
             .clickable(onClick = onClick)
@@ -163,26 +186,23 @@ private fun QueueRow(
     ) {
         Artwork(url = item.track.imageUrl)
         Column(Modifier.weight(1f)) {
+            // Up to two lines of title, then the artists and the length, as in YouTube Music's queue.
             Text(
                 item.track.title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                item.track.artists,
+                listOfNotNull(
+                    item.track.artists.ifEmpty { null },
+                    item.track.durationSec.takeIf { it > 0 }?.let(::formatDuration),
+                ).joinToString(" \u2022 "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
-            Icon(
-                painterResource(R.drawable.ic_close),
-                contentDescription = "Remove ${item.track.title} from the queue",
-                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         Box(
@@ -218,5 +238,24 @@ private fun QueueRow(
                 modifier = Modifier.alpha(0.9f),
             )
         }
+    }
+    }
+}
+
+/**
+ * What a swiped row uncovers: a darker strip with the trash icon at the uncovered edge (the start when swiping
+ * right, the end when swiping left), as YouTube Music shows. Nothing shows while the row is at rest.
+ */
+@Composable
+private fun RowScope.RemoveBackground(direction: SwipeToDismissBoxValue) {
+    if (direction == SwipeToDismissBoxValue.Settled) return
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(horizontal = 24.dp),
+        contentAlignment = if (direction == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd,
+    ) {
+        Icon(painterResource(R.drawable.ic_delete), contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
     }
 }
