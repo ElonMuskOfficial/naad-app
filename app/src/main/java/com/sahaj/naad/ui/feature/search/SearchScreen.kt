@@ -7,13 +7,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -109,8 +108,9 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
 
     Scaffold(
         topBar = {
+            // No status bar padding here: the app's Scaffold already pads every screen below the status bar.
             Surface(
-                modifier = Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 shape = SearchBarDefaults.inputFieldShape,
                 color = SearchBarDefaults.colors().containerColor,
             ) {
@@ -125,7 +125,8 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                         .focusRequester(focusRequester)
                         // Tapping the field while results are showing goes back to editing the query.
                         .onFocusChanged { if (it.isFocused && vm.showingResults) vm.backToSuggestions() },
-                    placeholder = { Text("Songs, albums, artists, playlists") },
+                    // YouTube Music's hint, on one line (the longer hint this replaced wrapped in the narrow field).
+                    placeholder = { Text("Type to search", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = {
                         IconButton(onClick = ::back) {
                             Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
@@ -158,7 +159,6 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                         vm.chooseSuggestion(it)
                         focusManager.clearFocus()
                     },
-                    onFill = { vm.queryState.setTextAndPlaceCursorAtEnd(it.title) },
                 )
                 // Typing, before the suggestions for it have arrived.
                 else -> Unit
@@ -218,21 +218,28 @@ private fun TypeChips(selected: SearchType, onSelect: (SearchType) -> Unit) {
     }
 }
 
-/** A suggestion row searches; its ↖ button only copies the text into the field to keep editing it. */
+/**
+ * Suggestions as Material list items with only a search icon. Each is a one-line-tall two-line item: the
+ * supporting text is kept to one line, so every row is the same compact height.
+ */
 @Composable
-private fun SuggestionList(suggestions: List<Suggestion>, onChoose: (Suggestion) -> Unit, onFill: (Suggestion) -> Unit) {
+private fun SuggestionList(suggestions: List<Suggestion>, onChoose: (Suggestion) -> Unit) {
     LazyColumn(Modifier.fillMaxSize()) {
         items(suggestions) { suggestion ->
             ListItem(
                 onClick = { onChoose(suggestion) },
+                // Material's two-line minimum (72 dp) left wide gaps between these short rows. ListItem keeps a
+                // minimum height set by the caller, so this one-line height (56 dp) with less vertical padding gives
+                // compact two-line rows of about 60 dp.
+                modifier = Modifier.heightIn(min = 56.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 leadingContent = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-                trailingContent = {
-                    IconButton(onClick = { onFill(suggestion) }) {
-                        Icon(painterResource(R.drawable.ic_north_west), contentDescription = "Use ${suggestion.title} as the query")
-                    }
-                },
                 supportingContent = {
-                    Text(listOfNotNull(suggestion.type.singular(), suggestion.detail).joinToString(" · "))
+                    Text(
+                        listOfNotNull(suggestion.type.singular(), suggestion.detail).joinToString(" · "),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 content = { Text(suggestion.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },

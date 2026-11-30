@@ -61,7 +61,10 @@ data class ArtistDetails(
 
 data class PlaylistDetails(val playlist: Playlist, val description: String?, val tracks: List<Track>)
 
-/** Replaces the `NNNxNNN` size token in a JioSaavn image URL (150 for lists, 500 for headers/player). */
+/** The largest artwork JioSaavn serves; bigger size tokens return 404. */
+const val MAX_ARTWORK_PX = 500
+
+/** Replaces the `NNNxNNN` size token in a JioSaavn image URL. */
 fun String.sized(px: Int): String = replace(IMAGE_SIZE_TOKEN, "${px}x$px")
 
 private val IMAGE_SIZE_TOKEN = Regex("""\d+x\d+(?=\.[A-Za-z0-9]+(?:\?.*)?$)""")

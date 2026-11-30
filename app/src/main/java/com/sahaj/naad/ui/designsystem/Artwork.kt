@@ -13,19 +13,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.sahaj.naad.model.MAX_ARTWORK_PX
 import com.sahaj.naad.model.sized
 
-/** Square artwork. Lists use 150px source images; headers and the full player pass a larger [sourcePx]. */
+/**
+ * Square artwork, always loaded at [MAX_ARTWORK_PX], the largest size JioSaavn serves (1000 px and up return 404).
+ * Smaller sources looked soft on dense screens: a 128 dp card is about 450 px at 3.5x. Coil scales the image down to
+ * the view, so memory use stays in line with what is shown.
+ */
 @Composable
 fun Artwork(
     url: String?,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
-    sourcePx: Int = 150,
     shape: Shape = RoundedCornerShape(6.dp),
 ) {
     AsyncImage(
-        model = url?.sized(sourcePx),
+        model = url?.sized(MAX_ARTWORK_PX),
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier

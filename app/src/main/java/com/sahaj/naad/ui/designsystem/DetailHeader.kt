@@ -49,7 +49,6 @@ fun DetailHeader(
         Artwork(
             url = imageUrl,
             size = 220.dp,
-            sourcePx = 500,
             shape = if (circularArtwork) CircleShape else RoundedCornerShape(12.dp),
         )
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)

@@ -93,13 +93,14 @@ fun FullPlayerScreen(
             }
             LikeToggle(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
         }
-        Spacer(Modifier.weight(1f))
+        // The artwork starts just below the top bar, as in YouTube Music; the free height goes below the controls,
+        // above Up next, instead of being split above and below (which pushed the artwork far down on tall phones).
+        Spacer(Modifier.height(8.dp))
 
         Artwork(
             url = track.imageUrl,
             modifier = Modifier.fillMaxWidth().padding(horizontal = SideMargin).aspectRatio(1f),
             size = Dp.Unspecified,
-            sourcePx = 500,
             shape = RoundedCornerShape(12.dp),
         )
 

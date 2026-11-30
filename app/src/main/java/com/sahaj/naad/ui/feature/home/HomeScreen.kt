@@ -1,6 +1,7 @@
 package com.sahaj.naad.ui.feature.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,15 +36,14 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
             EmptyMessage("Nothing to show right now.")
             return@ResourceContent
         }
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        // Sections are 16 dp apart; the heading sits right above the first one, with only the section title's own
+        // top padding between them.
+        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             item { NaadHeader() }
             items(sections.size) { index ->
                 val section = sections[index]
                 val tracks = section.items.filterIsInstance<Track>()
-                Column {
+                Column(Modifier.padding(top = if (index == 0) 0.dp else 16.dp)) {
                     SectionTitle(section.title)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),

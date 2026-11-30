@@ -72,7 +72,8 @@ fun QueueScreen(container: AppContainer, modifier: Modifier = Modifier) {
         Text(
             "Up next",
             style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            // The sheet's drag handle above already has its own 22 dp of space below it, so no top padding here.
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         )
         if (state.shuffle) {
             Text(
@@ -210,7 +211,7 @@ private fun QueueRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painterResource(R.drawable.ic_menu),
+                painterResource(R.drawable.ic_drag_handle),
                 contentDescription = "Drag to reorder",
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.alpha(0.9f),

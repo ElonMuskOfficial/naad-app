@@ -12,8 +12,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -152,10 +152,10 @@ fun NaadApp(container: AppContainer) {
                             onClick = { playerExpanded = true },
                         )
                     }
-                    NavigationBar {
+                    ShortNavigationBar {
                         tabs.forEach { tab ->
                             val selected = currentTopLevel == tab.key
-                            NavigationBarItem(
+                            ShortNavigationBarItem(
                                 selected = selected,
                                 onClick = {
                                     if (currentTopLevel != tab.key) {

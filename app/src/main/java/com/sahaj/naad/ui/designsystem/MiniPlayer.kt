@@ -4,7 +4,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.ShortNavigationBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -33,7 +33,7 @@ fun MiniPlayer(
     MaterialTheme(
         // The card's colour is the theme's surfaceContainerHighest role; point it at the navigation bar's own
         // container colour so the strip and the bar under it are one colour.
-        colorScheme = MaterialTheme.colorScheme.copy(surfaceContainerHighest = NavigationBarDefaults.containerColor),
+        colorScheme = MaterialTheme.colorScheme.copy(surfaceContainerHighest = ShortNavigationBarDefaults.containerColor),
         shapes = MaterialTheme.shapes.copy(medium = RoundedCornerShape(0.dp)),
     ) {
         MiniController(

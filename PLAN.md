@@ -391,6 +391,19 @@ v1 is feature-complete (all four phases done). Full check of the release build o
 - screen off (still playing, notification shown); rotation
 No crashes or R8 errors in logcat. A hardware Enter key sent by adb does not submit a search; the keyboard's search key does.
 
+Layout pass on the real phone (2026-11-30, OnePlus CPH2487, 1240 x 2772 at 560 dpi):
+- Search had the status bar gap twice: the app's Scaffold already pads every screen below the status bar, and the search bar added `statusBarsPadding()` on top. That padding is removed.
+- Home: the Naad heading sits right above the first section (sections are 16 dp apart; no gap after the heading).
+- Player: the artwork starts 8 dp below the top bar. The free height now sits above Up next, instead of being split above and below, which pushed the artwork far down on tall phones.
+- Queue sheet: no top padding on the "Up next" title; the drag handle already has space below it.
+- Search:
+  - YouTube Music's hint, "Type to search", on one line. The old hint wrapped in the narrow field.
+  - Suggestions have only the search icon (the ↖ fill button is gone).
+  - Suggestion rows are about 60 dp instead of Material's 72 dp two-line minimum: a caller-set minimum height of 56 dp plus 8 dp vertical `contentPadding`. ListItem keeps a minimum height set by the caller.
+- Bottom bar: Material 3's `ShortNavigationBar` (64 dp, stable) in place of `NavigationBar` (80 dp).
+- Icons: every app icon is the official Material Symbols **Rounded** version (fonts.gstatic.com `materialsymbolsrounded`), filled where the app shows a filled icon. Media3's player buttons are overridden the standard Android way, with same-named `media3_icon_*` drawables in the app.
+- Artwork: everything loads at 500 px (`MAX_ARTWORK_PX`), the largest size JioSaavn serves (1000 px and up return 404). Lists used 150 px, which looked soft at 3.5x density (a 128 dp card is about 450 px). The full player is about 1100 px wide on this phone, so its 500 px artwork is still scaled up; nothing larger exists.
+
 Before calling it shippable:
 1. ~~**Create your release key**~~ done 2026-11-30: `D:\projects\personal\naad-release.jks` (PKCS12, RSA 4096, alias `naad`, `CN=Naad`, valid 10,000 days), its random password only in the gitignored `keystore.properties`. Certificate SHA-256 `3a6e510fae1acbb2fe3ec54dc392683a6dcc61f204a67567c3e911ae544b1c8f`. `./gradlew assembleRelease` now gives a signed `app-release.apk` (v2 verifies), which installed and played on the emulator. **Back up both files together**; without them the installed app can't be updated (only uninstalled and reinstalled, losing liked songs). Original note: The build is already wired: `app/build.gradle.kts` signs the release build with the key described in a gitignored `keystore.properties` (copy `keystore.properties.example`, which also has the `keytool` command) and leaves it unsigned if that file is absent. Checked with a throwaway key: unsigned without the file, signed (v2 scheme verifies) with it. `*.jks`, `*.keystore` and `keystore.properties` are gitignored. Back the keystore up somewhere safe; losing it means the app can't be updated. The release APK tested earlier was signed with the debug key for local testing only.
 2. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).

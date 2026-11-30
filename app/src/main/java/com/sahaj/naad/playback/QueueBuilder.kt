@@ -6,6 +6,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import com.sahaj.naad.model.Track
+import com.sahaj.naad.model.MAX_ARTWORK_PX
 import com.sahaj.naad.model.sized
 
 /**
@@ -27,7 +28,7 @@ object QueueBuilder {
                 .setTitle(track.title)
                 .setArtist(track.artists)
                 .setAlbumTitle(track.album)
-                .setArtworkUri(track.imageUrl?.sized(ARTWORK_PX)?.toUri())
+                .setArtworkUri(track.imageUrl?.sized(MAX_ARTWORK_PX)?.toUri())
                 .setDurationMs(track.durationSec.takeIf { it > 0 }?.let { it * 1000L })
                 .setExtras(Bundle().apply { putString(EXTRA_ALBUM_ID, track.albumId) })
                 .setIsPlayable(true)
@@ -54,7 +55,4 @@ object QueueBuilder {
             imageUrl = metadata.artworkUri?.toString(),
         )
     }
-
-    /** 500x500 serves the notification, lock screen and the full player. */
-    private const val ARTWORK_PX = 500
 }
