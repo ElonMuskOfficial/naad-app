@@ -37,12 +37,13 @@ private val NaadColorScheme = darkColorScheme(
     surfaceDim = Black,
     surfaceBright = Grey34,
     surfaceContainerLowest = Black,
-    // One grey for every container, the search bar's: the search bar (High), the bottom bar and the mini player
-    // (Container), the song menu sheet (Low) and the queue sheet (High) all match. Container roles share one text
-    // colour (onSurface), so giving them the same value is safe.
-    surfaceContainerLow = Grey21,
-    surfaceContainer = Grey21,
-    surfaceContainerHigh = Grey21,
+    // One grey for every container, YouTube Music's search input and chip colour (#1A1A1A): the search bar (High),
+    // the bottom bar and the mini player (Container), the search pills, the Shuffle button and the song menu sheet
+    // (Low) and the queue sheet (High) all match. Container roles share one text colour (onSurface), so giving them
+    // the same value is safe.
+    surfaceContainerLow = Grey1A,
+    surfaceContainer = Grey1A,
+    surfaceContainerHigh = Grey1A,
     // Kept lighter: the playing song's row in the queue sits on the queue sheet and must stand out from it.
     surfaceContainerHighest = Grey2B,
     outline = Grey90,

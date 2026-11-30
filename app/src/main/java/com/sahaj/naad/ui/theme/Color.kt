@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
  * Material 3 roles, and nothing else in the app uses them directly.
  */
 val Black = Color(0xFF000000)
-val Grey21 = Color(0xFF212121)
+val Grey1A = Color(0xFF1A1A1A)
 val Grey2B = Color(0xFF2B2B2B)
 val Grey2E = Color(0xFF2E2E2E)
 val Grey34 = Color(0xFF343434)
