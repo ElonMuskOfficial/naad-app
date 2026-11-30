@@ -37,11 +37,13 @@ private val NaadColorScheme = darkColorScheme(
     surfaceDim = Black,
     surfaceBright = Grey34,
     surfaceContainerLowest = Black,
-    surfaceContainerLow = Grey1A,
-    // The navigation bar, menus and other containers.
-    surfaceContainer = Grey1D,
+    // One grey for every container, the search bar's: the search bar (High), the bottom bar and the mini player
+    // (Container), the song menu sheet (Low) and the queue sheet (High) all match. Container roles share one text
+    // colour (onSurface), so giving them the same value is safe.
+    surfaceContainerLow = Grey21,
+    surfaceContainer = Grey21,
     surfaceContainerHigh = Grey21,
-    // The mini player and the like button's background.
+    // Kept lighter: the playing song's row in the queue sits on the queue sheet and must stand out from it.
     surfaceContainerHighest = Grey2B,
     outline = Grey90,
     outlineVariant = Grey34,

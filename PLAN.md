@@ -432,6 +432,13 @@ Spacing set by parents (2026-11-30, from Material's spacing guidance: "define pa
 - **Every list ends 16 dp above the mini player:** album, playlist, artist, Liked, search results. The artist page's spacer box is gone.
 - **Left as is:** Media3's `MiniController` insets its artwork 8 dp, not 16 dp; it has no padding parameter, and changing it would mean our own mini player.
 
+One container grey (2026-11-30): the search bar's grey, #212121, is now the colour of every container role below the highest:
+- `surfaceContainerLow`: the song menu sheet (was #1A1A1A).
+- `surfaceContainer`: the bottom bar and the mini player (was #1D1D1D).
+- `surfaceContainerHigh`: the search bar and the queue sheet (already #212121).
+
+Set in the theme, not per component, so anything using those roles follows. `surfaceContainerHighest` stays #2B2B2B for the playing song's row, which sits on the queue sheet. Checked on the phone by sampling each element's pixels.
+
 Before calling it shippable:
 1. ~~**Create your release key**~~ done 2026-11-30: `D:\projects\personal\naad-release.jks` (PKCS12, RSA 4096, alias `naad`, `CN=Naad`, valid 10,000 days), its random password only in the gitignored `keystore.properties`. Certificate SHA-256 `3a6e510fae1acbb2fe3ec54dc392683a6dcc61f204a67567c3e911ae544b1c8f`. `./gradlew assembleRelease` now gives a signed `app-release.apk` (v2 verifies), which installed and played on the emulator. **Back up both files together**; without them the installed app can't be updated (only uninstalled and reinstalled, losing liked songs). Original note: The build is already wired: `app/build.gradle.kts` signs the release build with the key described in a gitignored `keystore.properties` (copy `keystore.properties.example`, which also has the `keytool` command) and leaves it unsigned if that file is absent. Checked with a throwaway key: unsigned without the file, signed (v2 scheme verifies) with it. `*.jks`, `*.keystore` and `keystore.properties` are gitignored. Back the keystore up somewhere safe; losing it means the app can't be updated. The release APK tested earlier was signed with the debug key for local testing only.
 2. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).
