@@ -103,23 +103,21 @@ fun FullPlayerScreen(
         !sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     val nextTitle = if (state.shuffle) null else state.queue.getOrNull(state.currentIndex + 1)?.track?.title
 
-    Column(
-        // The sheet's own surface is the background, and it runs under the system bars. In landscape a camera cutout
-        // can sit on either side, so keep clear of it horizontally.
-        modifier = Modifier
-            .fillMaxSize()
-            .then(modifier)
-            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        PlayerTopBar(
-            onMore = { optionsOpen = true },
-            onCollapse = onCollapse,
-            margin = margin,
-        )
-        if (twoPane) {
-            Row(Modifier.weight(1f).fillMaxWidth()) {
-                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+    // The sheet's own surface is the background, and it runs under the system bars. In landscape a camera cutout can
+    // sit on either side, so keep clear of it horizontally.
+    val frame = Modifier
+        .fillMaxSize()
+        .then(modifier)
+        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+
+    if (twoPane) {
+        // A phone in landscape is only about 350 dp tall, too short for a full-width top bar above the controls plus
+        // the Up next area below them. So the bar is split: the collapse chevron sits above the artwork, and the ⋮
+        // moves onto the title row, which gives the controls' pane the whole height below the status bar.
+        Row(frame) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                PlayerTopBar(onMore = null, onCollapse = onCollapse, margin = margin)
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     PlayerArtwork(
                         track.imageUrl,
                         Modifier
@@ -127,14 +125,31 @@ fun FullPlayerScreen(
                             .aspectRatio(1f, matchHeightConstraintsFirst = true),
                     )
                 }
-                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.weight(1f))
-                    PlayerControls(track.title, track.artists, mediaPlayer, margin)
-                    Spacer(Modifier.weight(1f))
-                    UpNextButton(nextTitle, onOpenQueue, margin)
-                }
             }
-        } else {
+            Column(
+                Modifier.weight(1f).fillMaxHeight().statusBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.weight(1f))
+                PlayerControls(
+                    track.title,
+                    track.artists,
+                    mediaPlayer,
+                    margin,
+                    onMore = { optionsOpen = true },
+                    titleGap = 16.dp,
+                )
+                Spacer(Modifier.weight(1f))
+                UpNextButton(nextTitle, onOpenQueue, margin, bottomGap = 8.dp)
+            }
+        }
+    } else {
+        Column(frame, horizontalAlignment = Alignment.CenterHorizontally) {
+            PlayerTopBar(
+                onMore = { optionsOpen = true },
+                onCollapse = onCollapse,
+                margin = margin,
+            )
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 // The artwork starts just below the top bar. It is as wide as the window allows but shrinks when the
                 // window is too short, so the controls below always fit; spare height goes below the controls.
@@ -160,10 +175,11 @@ fun FullPlayerScreen(
  * Collapse on the left (the sheet is full screen with no drag handle, so this is how the player is closed besides
  * dragging down and Back) and the ⋮ for the song's options on the right, as a top app bar has its navigation icon
  * and an action.
- * Padded below the status bar; the sheet's surface still runs under it.
+ * Padded below the status bar; the sheet's surface still runs under it. With [onMore] null (the two-pane layout,
+ * where the ⋮ is on the title row) only the chevron is shown.
  */
 @Composable
-private fun PlayerTopBar(onMore: () -> Unit, onCollapse: () -> Unit, margin: Dp) {
+private fun PlayerTopBar(onMore: (() -> Unit)?, onCollapse: () -> Unit, margin: Dp) {
     Row(
         // Each icon sits in a 48 dp button. The chevron, at Material's large icon size, starts about 17 dp inside its
         // button and the ⋮'s dots about 22 dp, so these paddings bring the glyphs as close to the screen margin as
@@ -183,9 +199,14 @@ private fun PlayerTopBar(onMore: () -> Unit, onCollapse: () -> Unit, margin: Dp)
                 modifier = Modifier.size(IconButtonDefaults.largeIconSize),
             )
         }
-        IconButton(onClick = onMore) {
-            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
-        }
+        if (onMore != null) MoreButton(onMore)
+    }
+}
+
+@Composable
+private fun MoreButton(onMore: () -> Unit) {
+    IconButton(onClick = onMore) {
+        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
     }
 }
 
@@ -194,32 +215,52 @@ private fun PlayerArtwork(url: String?, modifier: Modifier) {
     Artwork(url = url, modifier = modifier, size = Dp.Unspecified, shape = RoundedCornerShape(12.dp))
 }
 
-/** Title and artist, Media3's progress slider and times, and its transport buttons. */
+/**
+ * Title and artist, Media3's progress slider and times, and its transport buttons. With [onMore] set, the song's ⋮
+ * sits at the end of the title row (the two-pane layout has no top bar over the controls). [titleGap] is the space
+ * between the title and the slider.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-private fun PlayerControls(title: String, artists: String, mediaPlayer: Player?, margin: Dp) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = margin)) {
-        // A long title scrolls instead of being cut off.
-        Text(
-            title,
-            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
-            style = MaterialTheme.typography.titleLarge,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
-        )
-        Text(
-            artists,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+private fun PlayerControls(
+    title: String,
+    artists: String,
+    mediaPlayer: Player?,
+    margin: Dp,
+    onMore: (() -> Unit)? = null,
+    titleGap: Dp = 24.dp,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            // The ⋮'s dots sit about 22 dp inside its 48 dp button, as in the top bar.
+            .padding(start = margin, end = if (onMore != null) (margin - 22.dp).coerceAtLeast(0.dp) else margin),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            // A long title scrolls instead of being cut off.
+            Text(
+                title,
+                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
+                style = MaterialTheme.typography.titleLarge,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            )
+            Text(
+                artists,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onMore != null) MoreButton(onMore)
     }
 
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(titleGap))
 
     // The slider's track starts about 2 dp inside the slider, so this puts the track itself on the margin.
     ProgressSlider(mediaPlayer, Modifier.padding(horizontal = margin - SliderTrackInset))
@@ -260,14 +301,14 @@ private fun PlayerControls(title: String, artists: String, mediaPlayer: Player?,
  * order isn't the play order, so the label stays generic.
  */
 @Composable
-private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp) {
+private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp, bottomGap: Dp = SectionGap) {
     val openThresholdPx = with(LocalDensity.current) { QueueOpenDrag.toPx() }
     var dragTotal by remember { mutableFloatStateOf(0f) }
     Column(
         Modifier
             .fillMaxWidth()
-            // Keeps the label one section gap clear of the bottom edge.
-            .padding(bottom = SectionGap)
+            // Keeps the label clear of the bottom edge (one section gap, less in the short two-pane layout).
+            .padding(bottom = bottomGap)
             .draggable(
                 state = rememberDraggableState { delta -> dragTotal += delta },
                 orientation = Orientation.Vertical,
