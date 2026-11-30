@@ -5,8 +5,6 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +66,7 @@ import com.sahaj.naad.AppContainer
 import com.sahaj.naad.R
 import com.sahaj.naad.ui.common.rememberTrackActions
 import com.sahaj.naad.ui.designsystem.Artwork
+import com.sahaj.naad.ui.designsystem.SectionGap
 
 /**
  * The content of the full player's bottom sheet: artwork, title, a like button, and Media3's own controls
@@ -257,13 +257,11 @@ private fun PlayerControls(title: String, artists: String, mediaPlayer: Player?,
 }
 
 /**
- * The way into Up next, as YouTube Music's player has it (observed on its app): Material's bottom-sheet drag handle
- * above the "Up next" label. Swiping up on this area, or tapping the label, opens the queue. With shuffle on the list
+ * The way into Up next, as YouTube Music's player has it (observed on its app): a drag handle just above the "Up next"
+ * label, a little up from the bottom edge. Swiping up on this area, or tapping the label, opens the queue. With shuffle on the list
  * order isn't the play order, so the label stays generic. The upward swipe uses Compose's draggable, as the mini
  * player's does; swipes on the artwork and controls don't open the queue.
  */
-// The drag handle is marked experimental, as are the Material bottom sheets the app already uses.
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp) {
     val openThresholdPx = with(LocalDensity.current) { QueueOpenDrag.toPx() }
@@ -271,6 +269,8 @@ private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp
     Column(
         Modifier
             .fillMaxWidth()
+            // Keeps the label one section gap clear of the bottom edge instead of sitting right on it.
+            .padding(bottom = SectionGap)
             .draggable(
                 state = rememberDraggableState { delta -> dragTotal += delta },
                 orientation = Orientation.Vertical,
@@ -279,7 +279,14 @@ private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BottomSheetDefaults.DragHandle()
+        // Material's drag handle as its tokens define it (32 x 4 dp, the extra-large shape, onSurfaceVariant), drawn
+        // here without the 22 dp of space above and below that BottomSheetDefaults.DragHandle builds in for the top of
+        // a sheet: that left a wide gap above the label. The text button below keeps its own touch area.
+        Surface(
+            modifier = Modifier.padding(top = 8.dp).size(width = 32.dp, height = 4.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {}
         TextButton(onClick = onOpenQueue, modifier = Modifier.padding(horizontal = margin)) {
             Text(
                 if (nextTitle != null) "Up next: $nextTitle" else "Up next",
