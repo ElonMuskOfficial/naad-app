@@ -415,6 +415,23 @@ Adaptive layout, from Material's layout and spacing guidelines (2026-11-30):
 - **Logo:** 32 dp (was 34, off the scale).
 - **Not done:** two panes for album, artist and playlist pages on wide windows (header beside the list). The queue stays a 640 dp sheet, which is Material's sheet width.
 
+Spacing set by parents (2026-11-30, from Material's spacing guidance: "define padding and gaps on the parent container"; measured on the phone afterwards):
+- **Shared values in `Spacing.kt`:**
+  - `SectionGap` 16 dp between the blocks of a page.
+  - `TitleGap` 8 dp from a section title to its content.
+  - `PageTopPadding` 8 dp below the status bar or top bar.
+  - `PageBottomPadding` 16 dp above the mini player.
+- **No padding of their own:** the Naad heading and `SectionTitle` set only a horizontal margin. Before, the visible gaps were sums of child paddings (12, 24 and 8 dp on Home).
+- **`CarouselSection`** (title, `TitleGap`, a row of cards) is shared by Home, Search's browse rows and the artist page's albums.
+- **Cards always reserve the subtitle line,** so every card, and every row of cards, is the same height. Before, a row was as tall as its tallest visible card and could change height while scrolling sideways.
+- **Detail pages:**
+  - The header and the Play / Shuffle buttons use the screen margin (the header was 24 dp).
+  - The back arrow's glyph sits on the margin.
+  - The buttons' vertical padding is 4 dp, because Material buttons keep 4 dp of touch area, so they are a visible 16 dp from the header and from the first row.
+- **Song rows** are at least 64 dp, so album rows (a track number instead of artwork) match every other list.
+- **Every list ends 16 dp above the mini player:** album, playlist, artist, Liked, search results. The artist page's spacer box is gone.
+- **Left as is:** Media3's `MiniController` insets its artwork 8 dp, not 16 dp; it has no padding parameter, and changing it would mean our own mini player.
+
 Before calling it shippable:
 1. ~~**Create your release key**~~ done 2026-11-30: `D:\projects\personal\naad-release.jks` (PKCS12, RSA 4096, alias `naad`, `CN=Naad`, valid 10,000 days), its random password only in the gitignored `keystore.properties`. Certificate SHA-256 `3a6e510fae1acbb2fe3ec54dc392683a6dcc61f204a67567c3e911ae544b1c8f`. `./gradlew assembleRelease` now gives a signed `app-release.apk` (v2 verifies), which installed and played on the emulator. **Back up both files together**; without them the installed app can't be updated (only uninstalled and reinstalled, losing liked songs). Original note: The build is already wired: `app/build.gradle.kts` signs the release build with the key described in a gitignored `keystore.properties` (copy `keystore.properties.example`, which also has the `keytool` command) and leaves it unsigned if that file is absent. Checked with a throwaway key: unsigned without the file, signed (v2 scheme verifies) with it. `*.jks`, `*.keystore` and `keystore.properties` are gitignored. Back the keystore up somewhere safe; losing it means the app can't be updated. The release APK tested earlier was signed with the debug key for local testing only.
 2. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).

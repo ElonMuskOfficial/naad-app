@@ -24,7 +24,8 @@ import androidx.compose.ui.unit.dp
 /** Back arrow row shown above every detail screen. */
 @Composable
 fun BackBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+    // The arrow's glyph starts 12 dp inside its 48 dp button, so this puts the glyph on the screen margin.
+    Row(modifier.fillMaxWidth().padding(start = screenMargin() - 12.dp)) {
         IconButton(onClick = onBack) {
             Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
         }
@@ -42,7 +43,7 @@ fun DetailHeader(
     circularArtwork: Boolean = false,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = screenMargin(), vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -74,7 +75,10 @@ fun DetailHeader(
 @Composable
 fun PlayActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        // Material buttons keep 4 dp of touch area above and below the visible button, so 4 dp here gives 8 dp of
+        // visible space on each side: with the header's 8 dp above and the first row's 8 dp below, the buttons sit
+        // one section gap (16 dp) from both.
+        modifier = modifier.fillMaxWidth().padding(horizontal = screenMargin(), vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
         Button(onClick = onPlay, enabled = enabled) { Text("Play") }

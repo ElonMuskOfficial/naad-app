@@ -3,6 +3,9 @@ package com.sahaj.naad.ui.designsystem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,14 +48,36 @@ fun EntityCard(entity: MediaEntity, onClick: () -> Unit, modifier: Modifier = Mo
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        entity.subtitleText()?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // Always present, empty when there is nothing to say, so cards with and without a subtitle are the same
+        // height and a row of cards doesn't change height as it scrolls.
+        Text(
+            text = entity.subtitleText().orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * A titled row of cards (home sections, the browse rows on Search, an artist's albums): the title, [TitleGap], then
+ * the cards, scrolling sideways between the screen margins.
+ */
+@Composable
+fun CarouselSection(
+    title: String,
+    entities: List<MediaEntity>,
+    onClick: (MediaEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(TitleGap)) {
+        SectionTitle(title)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = screenMargin()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(entities) { entity -> EntityCard(entity, onClick = { onClick(entity) }) }
         }
     }
 }

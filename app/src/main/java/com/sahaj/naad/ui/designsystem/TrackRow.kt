@@ -1,5 +1,6 @@
 package com.sahaj.naad.ui.designsystem
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.res.painterResource
 import com.sahaj.naad.R
 import androidx.compose.foundation.clickable
@@ -22,10 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,8 @@ fun TrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            // 48 dp artwork plus 8 dp above and below: album rows, which show a number instead, keep the same height.
+            .heightIn(min = 64.dp)
             .clickable(onClick = onClick)
             // With the trailing buttons (40 dp, glyph 24 dp) the menu glyph lands on the same screen margin as
             // the search bar and the artwork above, instead of 8 dp inside it.

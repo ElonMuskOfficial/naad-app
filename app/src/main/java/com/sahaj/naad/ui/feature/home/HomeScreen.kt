@@ -1,15 +1,14 @@
 package com.sahaj.naad.ui.feature.home
 
+import com.sahaj.naad.ui.designsystem.PageTopPadding
+import com.sahaj.naad.ui.designsystem.PageBottomPadding
+import com.sahaj.naad.ui.designsystem.SectionGap
+import com.sahaj.naad.ui.designsystem.CarouselSection
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sahaj.naad.AppContainer
 import com.sahaj.naad.model.Section
@@ -18,10 +17,7 @@ import com.sahaj.naad.ui.Destinations
 import com.sahaj.naad.ui.common.EmptyMessage
 import com.sahaj.naad.ui.common.ResourceContent
 import com.sahaj.naad.ui.common.ResourceViewModel
-import com.sahaj.naad.ui.designsystem.EntityCard
 import com.sahaj.naad.ui.designsystem.NaadHeader
-import com.sahaj.naad.ui.designsystem.SectionTitle
-import com.sahaj.naad.ui.designsystem.screenMargin
 
 /** JioSaavn's home feed: rows of songs, albums and playlists. A song plays the rest of its row. */
 @Composable
@@ -37,30 +33,21 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
             EmptyMessage("Nothing to show right now.")
             return@ResourceContent
         }
-        // Sections are 16 dp apart; the heading sits right above the first one, with only the section title's own
-        // top padding between them.
-        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+        // The list sets all the spacing: the same gap between the heading and every section, none added by them.
+        LazyColumn(
+            contentPadding = PaddingValues(top = PageTopPadding, bottom = PageBottomPadding),
+            verticalArrangement = Arrangement.spacedBy(SectionGap),
+        ) {
             item { NaadHeader() }
-            items(sections.size) { index ->
-                val section = sections[index]
+            items(sections) { section ->
                 val tracks = section.items.filterIsInstance<Track>()
-                Column(Modifier.padding(top = if (index == 0) 0.dp else 16.dp)) {
-                    SectionTitle(section.title)
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = screenMargin()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        itemsIndexed(section.items) { _, entity ->
-                            EntityCard(entity, onClick = {
-                                if (entity is Track) {
-                                    container.playerConnection.play(tracks, tracks.indexOf(entity))
-                                } else {
-                                    destinations.open(entity)
-                                }
-                            })
-                        }
+                CarouselSection(section.title, section.items, onClick = { entity ->
+                    if (entity is Track) {
+                        container.playerConnection.play(tracks, tracks.indexOf(entity))
+                    } else {
+                        destinations.open(entity)
                     }
-                }
+                })
             }
         }
     }

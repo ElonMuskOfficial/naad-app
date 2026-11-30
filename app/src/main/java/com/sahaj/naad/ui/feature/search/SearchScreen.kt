@@ -1,5 +1,9 @@
 package com.sahaj.naad.ui.feature.search
 
+import com.sahaj.naad.ui.designsystem.PageTopPadding
+import com.sahaj.naad.ui.designsystem.PageBottomPadding
+import com.sahaj.naad.ui.designsystem.SectionGap
+import com.sahaj.naad.ui.designsystem.CarouselSection
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,8 +30,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -57,9 +61,7 @@ import com.sahaj.naad.ui.common.ResourceContent
 import com.sahaj.naad.ui.common.ResourceViewModel
 import com.sahaj.naad.ui.common.TrackActions
 import com.sahaj.naad.ui.common.rememberTrackActions
-import com.sahaj.naad.ui.designsystem.EntityCard
 import com.sahaj.naad.ui.designsystem.EntityRow
-import com.sahaj.naad.ui.designsystem.SectionTitle
 import com.sahaj.naad.ui.designsystem.screenMargin
 
 /**
@@ -181,21 +183,15 @@ private fun BrowseSections(container: AppContainer, open: (MediaEntity, List<Tra
         },
     )
     ResourceContent(vm) { sections ->
+        // The search bar keeps 8 dp below itself, so with the page's top padding the first title is one section gap
+        // below the bar, as the Home heading is above its first section.
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(top = PageTopPadding, bottom = PageBottomPadding),
+            verticalArrangement = Arrangement.spacedBy(SectionGap),
         ) {
             items(sections) { section ->
                 val tracks = section.items.filterIsInstance<Track>()
-                Column {
-                    SectionTitle(section.title)
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = screenMargin()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(section.items) { entity -> EntityCard(entity, onClick = { open(entity, tracks) }) }
-                    }
-                }
+                CarouselSection(section.title, section.items, onClick = { open(it, tracks) })
             }
         }
     }
@@ -263,7 +259,7 @@ private fun ResultsList(
             return@LoadStateContent
         }
         val tracks = page.items.filterIsInstance<Track>()
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = PageBottomPadding)) {
             itemsIndexed(page.items) { _, entity ->
                 // As in YouTube Music, liking a result is in its ⋮ sheet, not on the row.
                 EntityRow(entity, actions = actions, showLike = false, onClick = { onOpen(entity, tracks) })

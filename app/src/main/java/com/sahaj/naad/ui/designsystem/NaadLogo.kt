@@ -35,7 +35,7 @@ fun NaadLogo(modifier: Modifier = Modifier, size: Dp = 32.dp) {
 @Composable
 fun NaadHeader(modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = screenMargin(), end = screenMargin(), top = 8.dp, bottom = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = screenMargin()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

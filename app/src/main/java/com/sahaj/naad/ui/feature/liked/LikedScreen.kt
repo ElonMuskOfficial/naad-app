@@ -1,5 +1,8 @@
 package com.sahaj.naad.ui.feature.liked
 
+import androidx.compose.foundation.layout.PaddingValues
+import com.sahaj.naad.ui.designsystem.PageTopPadding
+import com.sahaj.naad.ui.designsystem.PageBottomPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,7 +31,10 @@ fun LikedScreen(container: AppContainer) {
     when {
         list == null -> Box(Modifier.fillMaxSize()) // the file is read within milliseconds
         list.isEmpty() -> EmptyMessage("Songs you like will show up here.\nTap the heart next to any song.")
-        else -> LazyColumn(Modifier.fillMaxSize()) {
+        else -> LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = PageTopPadding, bottom = PageBottomPadding),
+        ) {
             item { SectionTitle("Liked songs") }
             item {
                 PlayActions(

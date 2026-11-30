@@ -1,5 +1,7 @@
 package com.sahaj.naad.ui.feature.playlist
 
+import androidx.compose.foundation.layout.PaddingValues
+import com.sahaj.naad.ui.designsystem.PageBottomPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,7 +37,7 @@ fun PlaylistScreen(playlistId: String, container: AppContainer, destinations: De
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ResourceContent(vm) { details ->
                 val tracks = details.tracks
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = PageBottomPadding)) {
                     item {
                         DetailHeader(
                             imageUrl = details.playlist.imageUrl,
