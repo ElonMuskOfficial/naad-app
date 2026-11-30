@@ -1,0 +1,151 @@
+package com.thethinkers.naad.data.jiosaavn
+
+import com.thethinkers.naad.data.jiosaavn.dto.ArtistMapDto
+import com.thethinkers.naad.data.jiosaavn.dto.ItemDto
+import com.thethinkers.naad.model.Album
+import com.thethinkers.naad.model.Artist
+import com.thethinkers.naad.model.MediaEntity
+import com.thethinkers.naad.model.Playlist
+import com.thethinkers.naad.model.SearchType
+import com.thethinkers.naad.model.Suggestion
+import com.thethinkers.naad.model.Track
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** DTO -> domain mapping. Pure functions; nothing here touches the network or Android. */
+
+const val ID_PREFIX = "saavn:"
+
+fun prefixId(rawId: String): String = ID_PREFIX + rawId
+
+fun stripIdPrefix(id: String): String = id.removePrefix(ID_PREFIX)
+
+private val ENTITY = Regex("""&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|(quot|amp|lt|gt|apos|nbsp));""")
+
+/** Single-pass HTML entity decode: `&amp;quot;` becomes `&quot;`, not `"`. */
+fun decodeHtmlEntities(text: String): String {
+    if ('&' !in text) return text
+    return ENTITY.replace(text) { m ->
+        val (dec, hex, name) = m.destructured
+        when {
+            name.isNotEmpty() -> when (name) {
+                "quot" -> "\""
+                "amp" -> "&"
+                "lt" -> "<"
+                "gt" -> ">"
+                "apos" -> "'"
+                else -> " "
+            }
+            else -> {
+                val cp = if (dec.isNotEmpty()) dec.toIntOrNull() else hex.toIntOrNull(16)
+                if (cp != null && Character.isValidCodePoint(cp)) String(Character.toChars(cp)) else m.value
+            }
+        }
+    }
+}
+
+/** JioSaavn sometimes returns `http://` image links, which Android blocks as cleartext. */
+private fun String?.toImageUrl(): String? =
+    this?.takeIf { it.isNotBlank() }?.replaceFirst("http://", "https://")
+
+private fun String?.clean(): String? = this?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() }
+
+private fun ArtistMapDto?.primaryNames(): String? =
+    this?.primary_artists?.mapNotNull { it.name.clean() }?.distinct()?.joinToString(", ")?.takeIf { it.isNotEmpty() }
+
+private fun ItemDto.artistsText(): String =
+    more_info?.artistMap.primaryNames() ?: more_info?.music.clean() ?: subtitle.clean() ?: ""
+
+fun ItemDto.toTrack(): Track? {
+    val rawId = id?.takeIf { it.isNotBlank() } ?: return null
+    val title = title.clean() ?: return null
+    return Track(
+        id = prefixId(rawId),
+        title = title,
+        artists = artistsText(),
+        album = more_info?.album.clean(),
+        albumId = more_info?.album_id?.takeIf { it.isNotBlank() }?.let(::prefixId),
+        durationSec = more_info?.duration?.toIntOrNull() ?: 0,
+        imageUrl = image.toImageUrl(),
+    )
+}
+
+fun ItemDto.toAlbum(): Album? {
+    val rawId = id?.takeIf { it.isNotBlank() } ?: return null
+    val title = title.clean() ?: return null
+    return Album(
+        id = prefixId(rawId),
+        title = title,
+        artists = artistsText(),
+        year = year?.takeIf { it.isNotBlank() },
+        imageUrl = image.toImageUrl(),
+    )
+}
+
+fun ItemDto.toArtist(): Artist? {
+    val rawId = id?.takeIf { it.isNotBlank() } ?: return null
+    val name = (name ?: title).clean() ?: return null
+    return Artist(id = prefixId(rawId), name = name, imageUrl = image.toImageUrl())
+}
+
+fun ItemDto.toPlaylist(): Playlist? {
+    val rawId = id?.takeIf { it.isNotBlank() } ?: return null
+    val title = title.clean() ?: return null
+    return Playlist(
+        id = prefixId(rawId),
+        title = title,
+        songCount = more_info?.song_count?.toIntOrNull(),
+        imageUrl = image.toImageUrl(),
+    )
+}
+
+/** Maps by `type`; types the app has no screen for (channels, radio stations, shows) become null. */
+fun ItemDto.toEntity(): MediaEntity? = when (type) {
+    "song" -> toTrack()
+    "album" -> toAlbum()
+    "artist" -> toArtist()
+    "playlist" -> toPlaylist()
+    else -> null
+}
+
+/** Collapses the runs of spaces JioSaavn pads descriptions with. */
+fun cleanDescription(text: String?): String? = text?.let(::decodeHtmlEntities)
+    ?.lines()
+    ?.joinToString("\n") { it.replace(Regex("[ \t]+"), " ").trim() }
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+
+/**
+ * `autocomplete.get` answers with a group per kind (`songs`, `artists`, `albums`, `playlists`, plus a top query and
+ * shows we ignore), each with a `data` array. This flattens the groups we search for into one list, at most
+ * [perGroup] of each and without repeats (the API lists "Tum Hi Ho" and "Tum Hi Ho (From "Aashiqui 2")" separately,
+ * but also the same title twice).
+ */
+fun autocompleteSuggestions(body: JsonObject, perGroup: Int = 3): List<Suggestion> {
+    val groups = listOf(
+        "songs" to SearchType.Songs,
+        "artists" to SearchType.Artists,
+        "albums" to SearchType.Albums,
+        "playlists" to SearchType.Playlists,
+    )
+    return groups.flatMap { (key, type) ->
+        val items = (body[key] as? JsonObject)?.get("data") as? JsonArray ?: return@flatMap emptyList()
+        items.mapNotNull { element ->
+            val item = element as? JsonObject ?: return@mapNotNull null
+            val title = (item["title"] as? JsonPrimitive)?.contentOrNull?.let(::decodeHtmlEntities)?.trim()
+            if (title.isNullOrEmpty()) return@mapNotNull null
+            val info = item["more_info"] as? JsonObject
+            val detail = when (type) {
+                SearchType.Songs -> info?.text("album")
+                SearchType.Albums -> info?.text("music")
+                SearchType.Artists -> (item["extra"] as? JsonPrimitive)?.contentOrNull
+                SearchType.Playlists -> null
+            }?.let(::decodeHtmlEntities)?.takeIf { it.isNotBlank() }
+            Suggestion(title, type, detail)
+        }.distinctBy { it.title.lowercase() }.take(perGroup)
+    }
+}
+
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

@@ -1,0 +1,58 @@
+package com.thethinkers.naad.playback
+
+import android.os.Bundle
+import androidx.core.net.toUri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import com.thethinkers.naad.model.Track
+import com.thethinkers.naad.model.MAX_ARTWORK_PX
+import com.thethinkers.naad.model.sized
+
+/**
+ * Turns tracks into Media3 [MediaItem]s and back. The `mediaId` is the track id (`saavn:<id>`); the
+ * same string is the item's URI, which [SaavnUriResolver] resolves at play time.
+ *
+ * A controller's `MediaItem.localConfiguration` (the URI) is dropped when it crosses to the session,
+ * so the session re-adds it from the media id (see `PlaybackService`).
+ */
+object QueueBuilder {
+    private const val EXTRA_ALBUM_ID = "albumId"
+
+    fun mediaItem(track: Track): MediaItem = MediaItem.Builder()
+        .setMediaId(track.id)
+        .setUri(track.id)
+        .setMimeType(MimeTypes.AUDIO_MP4)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(track.title)
+                .setArtist(track.artists)
+                .setAlbumTitle(track.album)
+                .setArtworkUri(track.imageUrl?.sized(MAX_ARTWORK_PX)?.toUri())
+                .setDurationMs(track.durationSec.takeIf { it > 0 }?.let { it * 1000L })
+                .setExtras(Bundle().apply { putString(EXTRA_ALBUM_ID, track.albumId) })
+                .setIsPlayable(true)
+                .setIsBrowsable(false)
+                .build(),
+        )
+        .build()
+
+    fun build(tracks: List<Track>): List<MediaItem> = tracks.map(::mediaItem)
+
+    /**
+     * The track behind a queue item, for the player's like button. The artwork URL is the 500px one;
+     * rows resize it with `sized`, so it works anywhere a list URL does.
+     */
+    fun track(item: MediaItem): Track {
+        val metadata = item.mediaMetadata
+        return Track(
+            id = item.mediaId,
+            title = metadata.title?.toString().orEmpty(),
+            artists = metadata.artist?.toString().orEmpty(),
+            album = metadata.albumTitle?.toString(),
+            albumId = metadata.extras?.getString(EXTRA_ALBUM_ID),
+            durationSec = ((metadata.durationMs ?: 0L) / 1000).toInt(),
+            imageUrl = metadata.artworkUri?.toString(),
+        )
+    }
+}

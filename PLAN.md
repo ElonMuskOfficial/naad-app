@@ -18,7 +18,7 @@ A simple, fast music streaming app for Android built with official Google/Androi
 
 Everything else is listed under **Future** at the end of §5.
 
-**Starting point:** Android Studio "Empty Activity" Compose template (`com.sahaj.naad`, AGP 9.4.1, Gradle 9.6.0, Kotlin 2.4.10, Compose BOM 2026.11.01, minSdk 24, targetSdk 37, compileSdk 37.1) running on `Medium_Phone_API_37.0`.
+**Starting point:** Android Studio "Empty Activity" Compose template (`com.thethinkers.naad`, AGP 9.4.1, Gradle 9.6.0, Kotlin 2.4.10, Compose BOM 2026.11.01, minSdk 24, targetSdk 37, compileSdk 37.1) running on `Medium_Phone_API_37.0`.
 
 **Version notes (Phase 0):** Kotlin was bumped from the template's 2.2.10 to 2.4.10 because current Coil and kotlinx-serialization are built with Kotlin 2.4. The Compose BOM was first pinned to 2026.09.00 (Compose 1.12.1) because BOM 2026.11.01 (Compose 1.13.0) needs `compileSdk` 37.1. **Done 2026-11-29:** `compileSdk` is now `release(37) { minorApiLevel = 1 }` (AGP downloaded SDK Platform 37.1 itself, the licence being accepted already) and the BOM is 2026.11.01; `targetSdk` stays 37. The one fallout was Material 3's `Slider(value, ...)` being deprecated: the full player now uses the `SliderState` overload, and the player's position must be pushed into the state explicitly (the documented one-line replacement via `rememberSliderState(value, …)` only uses the value at creation and left the thumb stuck).
 
@@ -62,7 +62,7 @@ Everything else is listed under **Future** at the end of §5.
 Single `:app` module with clean package separation:
 
 ```
-com.sahaj.naad
+com.thethinkers.naad
 ├── model/                 Domain models: Track, Album, Artist, Playlist, Section, SearchPage
 ├── data/
 │   ├── SourceResult.kt    SourceResult, SourceError

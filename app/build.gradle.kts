@@ -17,7 +17,7 @@ fun keystoreProp(name: String): String =
     keystoreProps.getProperty(name) ?: error("keystore.properties is missing '$name'")
 
 android {
-    namespace = "com.sahaj.naad"
+    namespace = "com.thethinkers.naad"
     compileSdk {
         // 37.1: Compose 1.13 (BOM 2026.11.01) requires it. targetSdk stays 37.
         version = release(37) {
@@ -26,7 +26,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sahaj.naad"
+        applicationId = "com.thethinkers.naad"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
