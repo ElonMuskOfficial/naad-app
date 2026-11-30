@@ -19,11 +19,15 @@ class Snackbars(val host: SnackbarHostState, private val scope: CoroutineScope) 
         }
     }
 
-    /** [onAction] runs if the user taps [actionLabel] before the message goes away. */
+    /**
+     * [onAction] runs if the user taps [actionLabel] before the message goes away. Material's long duration (about
+     * 10 s): the short one (4 s) is for messages without an action and left too little time to reach Undo; staying
+     * until dismissed would keep it over the bottom of the list. A new message replaces it at once.
+     */
     fun showWithAction(message: String, actionLabel: String, onAction: () -> Unit) {
         scope.launch {
             host.currentSnackbarData?.dismiss()
-            val result = host.showSnackbar(message, actionLabel, duration = SnackbarDuration.Short)
+            val result = host.showSnackbar(message, actionLabel, duration = SnackbarDuration.Long)
             if (result == SnackbarResult.ActionPerformed) onAction()
         }
     }

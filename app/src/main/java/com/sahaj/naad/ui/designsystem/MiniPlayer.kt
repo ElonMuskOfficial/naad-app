@@ -12,27 +12,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -84,51 +79,13 @@ fun MiniPlayer(
                 Modifier.fillMaxWidth().padding(end = margin - 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SongPager(state, onSkipTo, startPadding = margin, modifier = Modifier.weight(1f))
+                QueuePager(state, onSkipTo, Modifier.weight(1f)) { track ->
+                    SongPage(track, Modifier.padding(start = margin, top = 8.dp, bottom = 8.dp))
+                }
                 PlayPauseButton(player)
             }
             ProgressLine(player, Modifier.padding(horizontal = margin))
         }
-    }
-}
-
-/**
- * The swipeable part: one page per song, in playback order. A swipe that settles on another song plays it; when the
- * song changes any other way (it ended, or was chosen elsewhere), the pager moves to it.
- */
-@Composable
-private fun SongPager(
-    state: PlayerState,
-    onSkipTo: (Int) -> Unit,
-    startPadding: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val order = state.playOrder
-    val currentPage = order.indexOf(state.currentIndex).coerceAtLeast(0)
-    val pagerState = rememberPagerState(initialPage = currentPage) { order.size }
-    val latestOrder by rememberUpdatedState(order)
-    val latestCurrent by rememberUpdatedState(state.currentIndex)
-    val latestSkip by rememberUpdatedState(onSkipTo)
-
-    // The player moved on (a song ended, or one was picked in the queue): follow it.
-    LaunchedEffect(currentPage, order.size) {
-        if (pagerState.currentPage != currentPage && !pagerState.isScrollInProgress) pagerState.animateScrollToPage(currentPage)
-    }
-    // The user swiped to another song: play it.
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { page ->
-            val index = latestOrder.getOrNull(page) ?: return@collect
-            if (index != latestCurrent) latestSkip(index)
-        }
-    }
-
-    HorizontalPager(
-        state = pagerState,
-        modifier = modifier,
-        key = { page -> state.queue.getOrNull(order.getOrNull(page) ?: -1)?.key ?: page },
-    ) { page ->
-        val track = state.queue.getOrNull(order.getOrNull(page) ?: -1)?.track
-        if (track != null) SongPage(track, Modifier.padding(start = startPadding, top = 8.dp, bottom = 8.dp))
     }
 }
 
