@@ -37,8 +37,8 @@ import com.sahaj.naad.model.Track
 import com.sahaj.naad.playback.PlayerState
 
 /**
- * The mini player, with YouTube Music's layout and gestures (observed on its app): a strip on the navigation bar with
- * the artwork, title and artist, a play / pause button, and a hairline progress line along its bottom edge.
+ * The mini player: a strip on the navigation bar with the artwork, title and artist, a play / pause button, and a
+ * hairline progress line along its bottom edge.
  * - Swipe the artwork and title left or right for the next or previous song, in playback order. They follow the
  *   finger and snap back if let go early; the first and last songs don't go further. Landing on a song plays it.
  * - Tap it, or swipe it up, to open the full player. Swiping down does nothing.
@@ -64,7 +64,7 @@ fun MiniPlayer(
         onClick = onOpen,
         modifier = modifier
             .fillMaxWidth()
-            // An upward swipe opens the player; a downward one is ignored, as in YouTube Music.
+            // An upward swipe opens the player; a downward one is ignored.
             .draggable(
                 state = rememberDraggableState { delta -> dragTotal += delta },
                 orientation = Orientation.Vertical,
@@ -101,7 +101,7 @@ private fun SongPage(track: Track, modifier: Modifier = Modifier) {
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
             // Long titles scroll instead of being cut off.
             Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.basicMarquee())
-            // The artist line stays still and is cut off, as in YouTube Music; only the title scrolls.
+            // Only the title scrolls; the artist line is cut off.
             Text(
                 track.artists,
                 style = MaterialTheme.typography.bodyMedium,
@@ -114,9 +114,8 @@ private fun SongPage(track: Track, modifier: Modifier = Modifier) {
 }
 
 /**
- * YouTube Music's progress line, measured from that app: about 1 dp high on the strip's bottom edge, between the
- * screen margins, solid white for the played part and white at 20% for the rest, with square ends. Material's
- * linear progress indicator with its expressive extras (the gap and the end dot) turned off.
+ * A 1 dp progress line on the strip's bottom edge, between the screen margins: white for the played part, white at
+ * 20% for the rest, square ends. Material's linear progress indicator with its gap and end dot turned off.
  */
 @OptIn(UnstableApi::class)
 @Composable

@@ -85,7 +85,7 @@ fun FullPlayerScreen(
     val state by container.playerConnection.state.collectAsStateWithLifecycle()
     val mediaPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
     val actions = rememberTrackActions(container)
-    // The ⋮ in the top bar opens the song's options sheet (like, play next, add to queue), as in YouTube Music.
+    // The ⋮ in the top bar opens the song's options sheet (like, play next, add to queue).
     var optionsOpen by remember { mutableStateOf(false) }
 
     val track = state.track
@@ -136,9 +136,8 @@ fun FullPlayerScreen(
             }
         } else {
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                // The artwork starts just below the top bar, as in YouTube Music. It is as wide as the window allows
-                // but shrinks when the window is too short, so the controls below always fit; spare height goes below
-                // the controls, above Up next.
+                // The artwork starts just below the top bar. It is as wide as the window allows but shrinks when the
+                // window is too short, so the controls below always fit; spare height goes below the controls.
                 Spacer(Modifier.height(8.dp))
                 PlayerArtwork(
                     track.imageUrl,
@@ -177,8 +176,7 @@ private fun PlayerTopBar(onMore: () -> Unit, onCollapse: () -> Unit, margin: Dp)
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onCollapse) {
-            // Material's large icon size (32 dp): at the standard 24 dp the chevron's glyph is only about 11 dp wide,
-            // noticeably smaller than YouTube Music's (about 14 dp); at 32 dp it matches.
+            // Material's large icon size (32 dp): the chevron's glyph is narrow, and too small at 24 dp.
             Icon(
                 painterResource(R.drawable.ic_keyboard_arrow_down),
                 contentDescription = "Collapse player",
@@ -257,10 +255,9 @@ private fun PlayerControls(title: String, artists: String, mediaPlayer: Player?,
 }
 
 /**
- * The way into Up next, as YouTube Music's player has it (observed on its app): a drag handle just above the "Up next"
- * label, a little up from the bottom edge. Swiping up on this area, or tapping the label, opens the queue. With shuffle on the list
- * order isn't the play order, so the label stays generic. The upward swipe uses Compose's draggable, as the mini
- * player's does; swipes on the artwork and controls don't open the queue.
+ * The way into Up next: a drag handle just above the "Up next" label, a little up from the bottom edge. Swiping up on
+ * this area, or tapping the label, opens the queue; swipes on the artwork and controls don't. With shuffle on the list
+ * order isn't the play order, so the label stays generic.
  */
 @Composable
 private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp) {
@@ -269,7 +266,7 @@ private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp
     Column(
         Modifier
             .fillMaxWidth()
-            // Keeps the label one section gap clear of the bottom edge instead of sitting right on it.
+            // Keeps the label one section gap clear of the bottom edge.
             .padding(bottom = SectionGap)
             .draggable(
                 state = rememberDraggableState { delta -> dragTotal += delta },
@@ -279,9 +276,8 @@ private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Material's drag handle as its tokens define it (32 x 4 dp, the extra-large shape, onSurfaceVariant), drawn
-        // here without the 22 dp of space above and below that BottomSheetDefaults.DragHandle builds in for the top of
-        // a sheet: that left a wide gap above the label. The text button below keeps its own touch area.
+        // Material's drag handle as its tokens define it (32 x 4 dp, the extra-large shape, onSurfaceVariant), without
+        // the 22 dp of space above and below that BottomSheetDefaults.DragHandle builds in for the top of a sheet.
         Surface(
             modifier = Modifier.padding(top = 8.dp).size(width = 32.dp, height = 4.dp),
             shape = MaterialTheme.shapes.extraLarge,

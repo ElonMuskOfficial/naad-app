@@ -3,9 +3,8 @@ package com.sahaj.naad.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /*
- * Black, white and grey: the colours of YouTube Music's dark mode, measured from that app earlier (the
- * measurements are in the git history at 566e31b). Names are the hex values; Theme.kt gives them their
- * Material 3 roles, and nothing else in the app uses them directly.
+ * Black, white and grey. Names are the hex values; Theme.kt gives them their Material 3 roles, and nothing else in
+ * the app uses them directly.
  */
 val Black = Color(0xFF000000)
 val Grey1A = Color(0xFF1A1A1A)

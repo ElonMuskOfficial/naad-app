@@ -68,8 +68,7 @@ class PlaybackService : MediaSessionService() {
 
     /**
      * After the process was killed the player starts empty. Put the queue it had back, paused on the song and
-     * position it stopped at, and prepare it without playing (Media3's way to resume): until it is prepared the player
-     * doesn't know the song's length, so the player screen showed the saved position against a length of 00:00.
+     * position it stopped at, and prepare it without playing (Media3's way to resume), so the song's length is known.
      * Preparing fetches the stream address and a little buffer; nothing plays until Play is pressed.
      */
     private fun restoreQueue(player: ExoPlayer, store: QueueStateStore) {

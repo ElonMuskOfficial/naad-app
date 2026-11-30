@@ -56,7 +56,7 @@ private val RowHeight = 72.dp
 
 /**
  * The Up next list, in a bottom sheet (which closes it): tap a song to jump to it, drag the handle to reorder, swipe
- * it left or right to remove it (a message offers Undo). The playing song can't be swiped away, as in YouTube Music.
+ * it left or right to remove it (a message offers Undo). The playing song can't be swiped away.
  * With shuffle on, the list shows queue order, not the shuffled playback order.
  */
 @Composable
@@ -142,14 +142,13 @@ private fun QueueRow(
     val isDragging = drag.key == item.key
     val latestIndex by rememberUpdatedState(index)
     val latestCount by rememberUpdatedState(count)
-    // A plain (not saved) state: the list keeps saved state by song key, so a saved one would bring a song put back
-    // by Undo back in its swiped-away state, and remove it again at once.
+    // A plain (not saved) state: the list keeps saved state by song key, so a saved one would bring back a song
+    // restored by Undo in its swiped-away state.
     val threshold = SwipeToDismissBoxDefaults.positionalThreshold
     val swipeState = remember(item.key) { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
 
     // Material's swipe-to-dismiss: the row follows the finger either way and uncovers a darker strip with a trash
-    // icon on that side, as YouTube Music's queue does; a completed swipe removes the song. The reorder handle keeps
-    // its own drags (it consumes them first), so dragging it still reorders.
+    // icon on that side; a completed swipe removes the song. The reorder handle consumes its own drags first.
     SwipeToDismissBox(
         state = swipeState,
         modifier = modifier
@@ -168,8 +167,8 @@ private fun QueueRow(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            // YouTube Music: the playing row is a lighter row (#2B2B2B), not coloured text; a dragged one is lighter
-            // still. Other rows take the sheet's own colour, so the swipe background stays hidden until uncovered.
+            // The playing row is lighter, a dragged one lighter still. Other rows take the sheet's own colour, so
+            // the swipe background stays hidden until uncovered.
             .background(
                 when {
                     isDragging -> MaterialTheme.colorScheme.primaryContainer
@@ -186,7 +185,7 @@ private fun QueueRow(
     ) {
         Artwork(url = item.track.imageUrl)
         Column(Modifier.weight(1f)) {
-            // Up to two lines of title, then the artists and the length, as in YouTube Music's queue.
+            // Up to two lines of title, then the artists and the length.
             Text(
                 item.track.title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -244,7 +243,7 @@ private fun QueueRow(
 
 /**
  * What a swiped row uncovers: a darker strip with the trash icon at the uncovered edge (the start when swiping
- * right, the end when swiping left), as YouTube Music shows. Nothing shows while the row is at rest.
+ * right, the end when swiping left). Nothing shows while the row is at rest.
  */
 @Composable
 private fun RowScope.RemoveBackground(direction: SwipeToDismissBoxValue) {

@@ -35,7 +35,7 @@ data class PlayerState(
     val currentIndex: Int = -1,
     /**
      * [queue] indices in the order they play (list order, or the shuffled order with shuffle on), from Media3's
-     * timeline. The mini player swipes through songs in this order, as YouTube Music's does.
+     * timeline. The mini player swipes through songs in this order.
      */
     val playOrder: List<Int> = emptyList(),
 ) {

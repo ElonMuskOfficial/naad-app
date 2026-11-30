@@ -67,12 +67,12 @@ import com.sahaj.naad.ui.designsystem.EntityRow
 import com.sahaj.naad.ui.designsystem.screenMargin
 
 /**
- * Search, laid out as in YouTube Music: an ordinary page with one text field at the top, focused when the page opens.
+ * Search: an ordinary page with one text field at the top, focused when the page opens.
  * While you type, the page lists autocomplete suggestions; searching (the keyboard's search key, or choosing a
  * suggestion) swaps them for the results, under the type chips, on the same page. Back from the results returns to the
  * suggestions for what was typed, with the keyboard open; Back, or the field's arrow, anywhere else leaves Search for
- * Home. With nothing typed the page shows browse rows. The field is Material's search bar input field in a rounded container; the
- * modal search view is not used, because it holds the suggestions and results in a window of its own.
+ * Home. With nothing typed the page shows browse rows. The field is Material's search bar input field in a rounded
+ * container; the modal search view is not used, because it holds the suggestions and results in a window of its own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,7 +87,7 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
     val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
     val showingResults = vm.showingResults
 
-    // Opening Search puts the cursor in the field, as YouTube Music does (unless a search is already on screen).
+    // Opening Search puts the cursor in the field (unless a search is already on screen).
     LaunchedEffect(Unit) { if (!vm.showingResults) focusRequester.requestFocus() }
 
     fun backToSuggestions() {
@@ -101,7 +101,7 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
     // The keyboard takes the first system Back itself, as everywhere; this handles the ones after it.
     BackHandler { back() }
 
-    /** A song starts and opens the full player, as in YouTube Music; anything else opens its own page. */
+    /** A song starts and opens the full player; anything else opens its own page. */
     val open: (MediaEntity, List<Track>) -> Unit = { entity, tracks ->
         if (entity is Track) {
             container.playerConnection.play(tracks, tracks.indexOf(entity))
@@ -130,7 +130,6 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                         .focusRequester(focusRequester)
                         // Tapping the field while results are showing goes back to editing the query.
                         .onFocusChanged { if (it.isFocused && vm.showingResults) vm.backToSuggestions() },
-                    // YouTube Music's hint, on one line (the longer hint this replaced wrapped in the narrow field).
                     placeholder = { Text("Type to search", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = {
                         IconButton(onClick = ::back) {
@@ -173,8 +172,8 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
 }
 
 /**
- * What the page shows with nothing typed, as YouTube Music shows browse content there: the New releases, Charts and Top
- * playlists rows of the home feed (the same call as Home, no other API).
+ * What the page shows with nothing typed: the New releases, Charts and Top playlists rows of the home feed (the same
+ * call as Home, no other API).
  */
 @Composable
 private fun BrowseSections(container: AppContainer, open: (MediaEntity, List<Track>) -> Unit) {
@@ -208,9 +207,8 @@ private fun TypeChips(selected: SearchType, onSelect: (SearchType) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(SearchType.entries) { _, type ->
-            // Material's elevated filter chip: unselected it has the container grey (surfaceContainerLow), the same
-            // as the search bar above it. Selected, it takes the theme's primary role (white with dark text), as
-            // the app's selected states and main action are, and as YouTube Music shows its selected chip.
+            // Material's elevated filter chip: unselected it has the container grey, as the search bar does; selected,
+            // the theme's primary role (white with dark text), as the app's other selected states.
             ElevatedFilterChip(
                 selected = selected == type,
                 onClick = { onSelect(type) },
@@ -234,9 +232,8 @@ private fun SuggestionList(suggestions: List<Suggestion>, onChoose: (Suggestion)
         items(suggestions) { suggestion ->
             ListItem(
                 onClick = { onChoose(suggestion) },
-                // Material's two-line minimum (72 dp) left wide gaps between these short rows. ListItem keeps a
-                // minimum height set by the caller, so this one-line height (56 dp) with less vertical padding gives
-                // compact two-line rows of about 60 dp.
+                // ListItem keeps a minimum height set by the caller: the one-line height (56 dp) with less vertical
+                // padding gives compact two-line rows of about 60 dp, instead of Material's 72 dp.
                 modifier = Modifier.heightIn(min = 56.dp),
                 contentPadding = PaddingValues(horizontal = screenMargin(), vertical = 8.dp),
                 leadingContent = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },

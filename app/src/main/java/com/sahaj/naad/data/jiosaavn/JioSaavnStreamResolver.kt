@@ -5,7 +5,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Turns a song's `encrypted_media_url` into a playable CDN URL (plan §4.2).
+ * Turns a song's `encrypted_media_url` into a playable CDN URL.
  * Base64 -> DES/ECB/PKCS5Padding with the constant key -> UTF-8 URL -> `_320.mp4`.
  */
 object JioSaavnStreamResolver {

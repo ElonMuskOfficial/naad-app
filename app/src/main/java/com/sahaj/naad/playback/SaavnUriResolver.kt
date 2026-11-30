@@ -13,8 +13,8 @@ import java.io.IOException
 import java.io.InterruptedIOException
 
 /**
- * Resolves `saavn:<id>` URIs to the 320 kbps CDN URL at the moment ExoPlayer opens the data source
- * (plan §4.4 Step 7), so queue items stay valid even if CDN URLs expire. Runs on ExoPlayer's loader
+ * Resolves `saavn:<id>` URIs to the 320 kbps CDN URL at the moment ExoPlayer opens the data source, so
+ * queue items stay valid even if CDN URLs expire. Runs on ExoPlayer's loader
  * thread, which is why blocking here is fine. Other URIs pass through untouched.
  */
 @UnstableApi

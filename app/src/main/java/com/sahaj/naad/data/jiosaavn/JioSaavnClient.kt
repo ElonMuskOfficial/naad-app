@@ -1,6 +1,7 @@
 package com.sahaj.naad.data.jiosaavn
 
 import android.net.Uri
+import androidx.core.net.toUri
 import com.sahaj.naad.data.SourceError
 import com.sahaj.naad.data.SourceResult
 import com.sahaj.naad.data.flatMap
@@ -27,7 +28,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.OkHttpClient
 
-/** The one JioSaavn source. Public API in plan §3; returns domain models, never DTOs. */
+/** The one JioSaavn source; returns domain models, never DTOs. */
 class JioSaavnClient internal constructor(
     private val http: JioSaavnHttp,
     private val json: Json,
@@ -36,11 +37,10 @@ class JioSaavnClient internal constructor(
         this(JioSaavnHttp(client, json, userAgent), json)
 
     /**
-     * Called at play time from Media3's ResolvingDataSource (plan §4.4 Step 7).
-     * Always the 320 kbps URL in v1.
+     * Called at play time from Media3's ResolvingDataSource. Always the 320 kbps URL.
      */
     suspend fun resolveStream(trackId: String): SourceResult<Uri> =
-        resolveStreamUrl(trackId).map { Uri.parse(it) }
+        resolveStreamUrl(trackId).map { it.toUri() }
 
     internal suspend fun resolveStreamUrl(trackId: String): SourceResult<String> {
         val rawId = stripIdPrefix(trackId)

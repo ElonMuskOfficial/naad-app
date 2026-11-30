@@ -2,8 +2,7 @@
 <!--
     Naad logo: silence becoming sound. A red disc holding a white disc that is solid on its left and breaks
     into lines on its right. Naad (नाद) means "sound as vibration", and the mark is the moment of
-    stillness turning into it. Chosen from abstract concepts built the way popular music marks are (one bold
-    shape from simple forms, no recognisable object); see PLAN.md, Phase 4 notes. 100 x 100 viewport.
+    stillness turning into it. 100 x 100 viewport.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="100dp"

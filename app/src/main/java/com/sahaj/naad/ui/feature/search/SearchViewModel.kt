@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 
 /**
- * The search page has two states under one text field, as in YouTube Music. While the user types it lists
+ * The search page has two states under one text field. While the user types it lists
  * [suggestions] from autocomplete: one call after the typing pauses for [SUGGESTION_DEBOUNCE_MS] (the call itself takes
  * 150-300 ms, so not per keystroke), for two or more characters. Once a query is submitted it shows [results]
  * ([showingResults]); switching the type chip re-runs that query, and editing the text or going [backToSuggestions]
@@ -115,7 +115,7 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
     fun retry() = run()
 
     /**
-     * Back from the results to the suggestions, as YouTube Music does: for what the user had typed (so after choosing
+     * Back from the results to the suggestions, for what the user had typed (so after choosing
      * "tum hi ho" from the suggestions for "tum", the field shows "tum" again).
      */
     fun backToSuggestions() {

@@ -26,8 +26,7 @@ import com.sahaj.naad.ui.common.formatDuration
 import kotlinx.coroutines.launch
 
 /**
- * A song's options, as YouTube Music's song menu (observed on its app): a Material modal bottom sheet headed by the
- * song's title (up to two lines), all its artists and its length ("Artist, Artist • 3:45"), with the like toggle and a
+ * A song's options: a Material modal bottom sheet headed by the song's title (up to two lines), all its artists and its length ("Artist, Artist • 3:45"), with the like toggle and a
  * close button beside it, then a divider and the actions. Opened from a song row's ⋮ and from the full player's ⋮.
  * Choosing an action closes the sheet first, with its slide-down, and then runs it; the like toggle keeps it open.
  */
@@ -43,7 +42,7 @@ fun TrackOptionsSheet(track: Track, actions: TrackActions, onDismiss: () -> Unit
             then()
         }
     }
-    // No drag handle: the header's close button closes it, as in YouTube Music (dragging down still works).
+    // No drag handle: the header's close button closes it (dragging down still works).
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, scrimColor = sheetScrim, dragHandle = null) {
         val liked = actions.isLiked(track)
         ListItem(

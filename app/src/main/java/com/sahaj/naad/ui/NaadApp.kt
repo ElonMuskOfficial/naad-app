@@ -159,8 +159,8 @@ fun NaadApp(container: AppContainer) {
     // windows and a side rail on wider ones (landscape, foldables, tablets). NavigationSuiteScaffold picks and swaps it.
     val adaptiveInfo = currentWindowAdaptiveInfoV2()
     // Material's breakpoint table puts a navigation rail on expanded windows (840 dp and wider, which includes a phone
-    // in landscape). The library default keeps a bottom bar whenever the window is short, which on a landscape phone
-    // left about half the height to the bar and mini player, so expanded widths ask for the rail explicitly.
+    // in landscape). The library default keeps a bottom bar whenever the window is short, so expanded widths ask for
+    // the rail explicitly.
     val navigationSuiteType =
         if (adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
             NavigationSuiteType.WideNavigationRailCollapsed
@@ -168,8 +168,8 @@ fun NaadApp(container: AppContainer) {
             NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptiveInfo)
         }
 
-    // As in YouTube Music, the selected tab shows no highlight pill: its icon turns filled and its icon and label turn
-    // white (the others stay grey). Material's own item colours, with the indicator made transparent.
+    // The selected tab shows no highlight pill: its icon turns filled and its icon and label turn white (the others
+    // stay grey). Material's own item colours, with the indicator made transparent.
     val navigationItemColors =
         if (navigationSuiteType == NavigationSuiteType.WideNavigationRailCollapsed) {
             WideNavigationRailItemDefaults.colors(selectedIndicatorColor = Color.Transparent)
@@ -273,7 +273,7 @@ fun NaadApp(container: AppContainer) {
             ModalBottomSheet(
                 onDismissRequest = { queueOpen = false },
                 modifier = Modifier.sheetBelowStatusBar(),
-                // Opens half-way, below the player's controls, and drags up to full height, as YouTube Music's queue does.
+                // Opens half-way, below the player's controls, and drags up to full height.
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 scrimColor = sheetScrim,

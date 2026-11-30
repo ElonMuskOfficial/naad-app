@@ -43,8 +43,7 @@ fun TrackRow(
             // 48 dp artwork plus 8 dp above and below: album rows, which show a number instead, keep the same height.
             .heightIn(min = 64.dp)
             .clickable(onClick = onClick)
-            // With the trailing buttons (40 dp, glyph 24 dp) the menu glyph lands on the same screen margin as
-            // the search bar and the artwork above, instead of 8 dp inside it.
+            // The menu button is 40 dp around a 24 dp glyph, so this end padding puts the glyph on the screen margin.
             .padding(start = screenMargin(), end = if (actions != null) screenMargin() - 16.dp else screenMargin(), top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -77,8 +76,7 @@ fun TrackRow(
                 )
             }
         }
-        // No duration and no heart: as in YouTube Music, a row ends with only the ⋮ button (liking is in its sheet
-        // and in the player; the length shows in the player).
+        // A row ends with only the ⋮ button: liking is in its sheet and the player, the length in the player.
         if (actions != null) TrackMenu(track, actions)
     }
 }

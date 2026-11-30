@@ -6,8 +6,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 
 /**
- * How much a modal sheet darkens the screen behind it. Material's default is the scrim colour at 32%; YouTube Music
- * dims to about 45% (measured from its song menu: its #1A1A1A search bar shows as #0E0E0E behind the sheet), which
+ * How much a modal sheet darkens the screen behind it: the scrim colour at 45% (Material's default is 32%), which
  * keeps the page behind clearly in the background. Passed to every modal sheet as its `scrimColor`.
  */
 val sheetScrim: Color
