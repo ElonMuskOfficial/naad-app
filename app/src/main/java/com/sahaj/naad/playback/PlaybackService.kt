@@ -13,7 +13,6 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -21,6 +20,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.sahaj.naad.NaadApplication
 import com.sahaj.naad.data.QueueSnapshot
 import com.sahaj.naad.data.QueueStateStore
+import com.sahaj.naad.data.jiosaavn.ID_PREFIX
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,10 +45,8 @@ class PlaybackService : MediaSessionService() {
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(this)
                     .setDataSourceFactory(container.dataSourceFactory)
-                    // Keep retrying transient load errors (backoff capped at 5 s) so a dropped
-                    // connection shows as buffering and resumes by itself; the default policy gives
-                    // up after a few tries and leaves the player in an error state.
-                    .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(Int.MAX_VALUE)),
+                    // Retries transient errors indefinitely, but not a CDN that refuses the stream.
+                    .setLoadErrorHandlingPolicy(StreamLoadErrorPolicy(container.uriResolver)),
             )
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -155,19 +153,30 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
+    /**
+     * Connections use Media3's default `onConnect` (since 1.11: full access for this app and trusted system
+     * controllers, read-only for other apps), so only [onAddMediaItems] is customised.
+     */
     private class SessionCallback : MediaSession.Callback {
-        /** Controllers send items without a URI; the media id *is* the `saavn:` URI. */
+        /**
+         * Controllers send items without a URI; the media id *is* the `saavn:` URI. Anything else is dropped, so a
+         * controller can't make the player fetch an arbitrary URL (or have it saved into the restored queue).
+         */
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> = Futures.immediateFuture(
-            mediaItems.map { item ->
+            mediaItems.filter { isPlayableMediaId(it.mediaId) }.map { item ->
                 item.buildUpon().setUri(item.mediaId).setMimeType(MimeTypes.AUDIO_MP4).build()
             },
         )
     }
 }
+
+/** True for the media ids the player can stream: `saavn:` followed by a non-blank track id. */
+internal fun isPlayableMediaId(mediaId: String): Boolean =
+    mediaId.startsWith(ID_PREFIX) && mediaId.removePrefix(ID_PREFIX).isNotBlank()
 
 /** The player's queue and position as they are now. Once the queue has ended the position is the song's start. */
 internal fun queueSnapshot(player: Player): QueueSnapshot {

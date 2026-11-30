@@ -75,7 +75,7 @@ internal object LikedSongsSerializer : Serializer<LikedSongs> {
     }
 }
 
-/** The only thing Naad persists: the songs the user liked. */
+/** The songs the user liked. (The other thing Naad persists is the playback queue, in [QueueStateStore].) */
 class LikedSongsStore internal constructor(
     private val dataStore: DataStore<LikedSongs>,
     scope: CoroutineScope,

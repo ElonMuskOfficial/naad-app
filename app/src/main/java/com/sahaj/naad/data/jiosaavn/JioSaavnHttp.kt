@@ -121,7 +121,10 @@ class JioSaavnHttp(
 private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     cont.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
-        override fun onResponse(call: Call, response: Response) = cont.resume(response)
+        // If the caller was cancelled as the response arrived, nobody will read it: close it so the connection
+        // goes back to the pool.
+        override fun onResponse(call: Call, response: Response) =
+            cont.resume(response) { _, value, _ -> value.close() }
         override fun onFailure(call: Call, e: IOException) = cont.resumeWith(Result.failure(e))
     })
 }

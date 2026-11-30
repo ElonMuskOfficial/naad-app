@@ -36,6 +36,19 @@ class ExpiringCacheTest {
     }
 
     @Test
+    fun `remove forgets an entry and ignores a missing key`() {
+        val cache = cache()
+        cache.put("a", "1")
+        cache.put("b", "2")
+
+        cache.remove("a")
+        cache.remove("nope")
+
+        assertNull(cache.get("a"))
+        assertEquals("2", cache.get("b"))
+    }
+
+    @Test
     fun `evicts the oldest entry beyond maxEntries`() {
         val cache = cache(maxEntries = 2)
         cache.put("a", "1")

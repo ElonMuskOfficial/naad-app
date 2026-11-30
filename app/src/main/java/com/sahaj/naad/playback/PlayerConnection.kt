@@ -196,9 +196,14 @@ class PlayerConnection(context: Context) {
         }
     }
 
-    /** Runs [block] on the controller now, or as soon as it has connected. */
+    /**
+     * Runs [block] on the controller now, or as soon as it has connected. If an earlier connection attempt failed,
+     * this tries again rather than dropping the user's action. (Actions come from the UI, so the activity is started
+     * and its onStop will release this connection as usual.)
+     */
     private fun withController(block: (MediaController) -> Unit) {
         controller?.let { return block(it) }
+        if (future == null) connect()
         val pending = future ?: return
         pending.addListener({
             try {

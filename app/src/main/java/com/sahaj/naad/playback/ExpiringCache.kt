@@ -24,6 +24,11 @@ class ExpiringCache<K : Any, V : Any>(
     }
 
     @Synchronized
+    fun remove(key: K) {
+        entries.remove(key)
+    }
+
+    @Synchronized
     fun put(key: K, value: V) {
         entries.remove(key)
         entries[key] = Entry(value, now() + ttlMs)

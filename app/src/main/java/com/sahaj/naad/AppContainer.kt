@@ -38,10 +38,13 @@ class AppContainer(context: Context) {
         userAgent = userAgent,
     )
 
+    /** Resolves `saavn:` URIs to CDN URLs; the playback service's load-error policy evicts URLs the CDN refuses. */
+    val uriResolver = SaavnUriResolver(jioSaavn)
+
     /** What ExoPlayer streams through: `saavn:` URIs are resolved to CDN URLs just in time. No cache layer. */
     val dataSourceFactory: DataSource.Factory = ResolvingDataSource.Factory(
         OkHttpDataSource.Factory(okHttpClient).setUserAgent(userAgent),
-        SaavnUriResolver(jioSaavn),
+        uriResolver,
     )
 
     val playerConnection = PlayerConnection(context)

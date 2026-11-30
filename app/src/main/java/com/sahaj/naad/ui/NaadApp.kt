@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -119,7 +120,7 @@ fun NaadApp(container: AppContainer) {
     val playerState by container.playerConnection.state.collectAsStateWithLifecycle()
     val connectedPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
     val currentTopLevel = backStack.firstOrNull() ?: HomeKey
-    var playerExpanded by remember { mutableStateOf(false) }
+    var playerExpanded by rememberSaveable { mutableStateOf(false) }
     val destinations = remember(backStack) {
         Destinations(
             openAlbum = { backStack.add(AlbumKey(it)) },
@@ -134,7 +135,7 @@ fun NaadApp(container: AppContainer) {
         )
     }
 
-    var queueOpen by remember { mutableStateOf(false) }
+    var queueOpen by rememberSaveable { mutableStateOf(false) }
     val hasTrack = playerState.track != null
     // Don't let the player or queue pop open on their own the next time something starts playing.
     LaunchedEffect(hasTrack) {

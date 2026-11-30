@@ -33,7 +33,7 @@ Everything else is listed under **Future** at the end of §5.
 - **JioSaavn as Primary Source:** All music discovery, search, catalog metadata, and audio streams are powered by the JioSaavn API. `D:\projects\personal\jiosaavn-client-archive` is the reference for request parameters and response fields; the Kotlin implementation follows its own design (§4.4).
 - **Official Libraries First:** Jetpack (AndroidX), Media3, Compose. External libraries are limited to justified exceptions: image loading (Coil), JSON serialization (`kotlinx.serialization`), and HTTP client (OkHttp).
 - **Unified Playback Engine:** Media3 `MediaSessionService` manages all playback. The UI communicates strictly through `MediaController`. Lockscreen, notification and Bluetooth controls share the same engine.
-- **No Caching & Minimal Persistence:** Audio streams straight from the CDN with no disk cache; catalog data is not cached either. No database: the only stored data is the Liked songs list (DataStore, §2). Catalog screens load from the network each time, held in memory by their `ViewModel`.
+- **No Caching & Minimal Persistence:** Audio streams straight from the CDN with no disk cache; catalog data is not cached either. No database: the only stored data is the Liked songs list and the playback queue with its position (both DataStore, §2). Catalog screens load from the network each time, held in memory by their `ViewModel`.
 - **One Source, No Extra Layers:** JioSaavn is the only source. ViewModels call `JioSaavnClient` directly (§3); DTOs stay inside `data/jiosaavn`, so screens only see the domain models. Track ids use the `saavn:<id>` form, which is also the URI scheme the player resolves at play time.
 
 ---

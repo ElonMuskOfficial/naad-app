@@ -30,6 +30,11 @@ class SaavnUriResolver(
         return dataSpec.withUri(resolved)
     }
 
+    /** Forgets the CDN URL resolved for [uri] (a `saavn:` URI), so the next open asks the API again. */
+    fun invalidate(uri: Uri) {
+        if (uri.scheme == SCHEME) cache.remove(uri.toString())
+    }
+
     private fun resolve(trackId: String): Uri {
         val result = try {
             runBlocking { client.resolveStream(trackId) }
