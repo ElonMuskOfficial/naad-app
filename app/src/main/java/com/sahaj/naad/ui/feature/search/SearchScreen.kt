@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -206,7 +206,9 @@ private fun TypeChips(selected: SearchType, onSelect: (SearchType) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(SearchType.entries) { _, type ->
-            FilterChip(
+            // Material's elevated filter chip: unselected it has the container grey (surfaceContainerLow), the same
+            // as the search bar above it; the selected one keeps the tonal grey so the chosen type stands out.
+            ElevatedFilterChip(
                 selected = selected == type,
                 onClick = { onSelect(type) },
                 label = { Text(type.label()) },

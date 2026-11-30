@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +82,7 @@ fun PlayActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = 
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
         Button(onClick = onPlay, enabled = enabled) { Text("Play") }
-        FilledTonalButton(onClick = onShuffle, enabled = enabled) { Text("Shuffle") }
+        // Material's elevated button has the container grey (surfaceContainerLow), the same as the search bar.
+        ElevatedButton(onClick = onShuffle, enabled = enabled) { Text("Shuffle") }
     }
 }
