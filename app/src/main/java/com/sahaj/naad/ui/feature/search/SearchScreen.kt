@@ -270,8 +270,7 @@ private fun ResultsList(
         val tracks = page.items.filterIsInstance<Track>()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = PageBottomPadding)) {
             itemsIndexed(page.items) { _, entity ->
-                // As in YouTube Music, liking a result is in its ⋮ sheet, not on the row.
-                EntityRow(entity, actions = actions, showLike = false, onClick = { onOpen(entity, tracks) })
+                EntityRow(entity, actions = actions, onClick = { onOpen(entity, tracks) })
             }
         }
     }

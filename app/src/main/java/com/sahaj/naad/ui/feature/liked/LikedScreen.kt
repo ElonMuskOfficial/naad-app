@@ -30,7 +30,7 @@ fun LikedScreen(container: AppContainer) {
     val list = tracks
     when {
         list == null -> Box(Modifier.fillMaxSize()) // the file is read within milliseconds
-        list.isEmpty() -> EmptyMessage("Songs you like will show up here.\nTap the heart next to any song.")
+        list.isEmpty() -> EmptyMessage("Songs you like will show up here.\nLike a song from its \u22ee menu or the player.")
         else -> LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = PageTopPadding, bottom = PageBottomPadding),

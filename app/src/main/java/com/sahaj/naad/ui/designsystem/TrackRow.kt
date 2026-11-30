@@ -46,8 +46,6 @@ fun TrackRow(
     modifier: Modifier = Modifier,
     number: Int? = null,
     actions: TrackActions? = null,
-    /** False where the heart lives only in the ⋮ sheet (search results). */
-    showLike: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -96,10 +94,8 @@ fun TrackRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (actions != null) {
-            if (showLike) LikeButton(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
-            TrackMenu(track, actions)
-        }
+        // As in YouTube Music, a row has only the ⋮ button; liking is in its sheet and in the player.
+        if (actions != null) TrackMenu(track, actions)
     }
 }
 

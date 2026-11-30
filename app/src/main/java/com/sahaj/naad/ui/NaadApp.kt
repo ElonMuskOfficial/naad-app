@@ -16,7 +16,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.WideNavigationRailItemDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -34,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -158,6 +161,15 @@ fun NaadApp(container: AppContainer) {
             NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptiveInfo)
         }
 
+    // As in YouTube Music, the selected tab shows no highlight pill: its icon turns filled and its icon and label turn
+    // white (the others stay grey). Material's own item colours, with the indicator made transparent.
+    val navigationItemColors =
+        if (navigationSuiteType == NavigationSuiteType.WideNavigationRailCollapsed) {
+            WideNavigationRailItemDefaults.colors(selectedIndicatorColor = Color.Transparent)
+        } else {
+            ShortNavigationBarItemDefaults.colors(selectedIndicatorColor = Color.Transparent)
+        }
+
     CompositionLocalProvider(LocalSnackbars provides snackbars, LocalScreenMargin provides screenMarginFor(adaptiveInfo)) {
         NavigationSuiteScaffold(
             navigationSuiteType = navigationSuiteType,
@@ -166,6 +178,7 @@ fun NaadApp(container: AppContainer) {
                     val selected = currentTopLevel == tab.key
                     NavigationSuiteItem(
                         navigationSuiteType = navigationSuiteType,
+                        colors = navigationItemColors,
                         selected = selected,
                         onClick = {
                             if (currentTopLevel != tab.key) {

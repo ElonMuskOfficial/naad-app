@@ -89,10 +89,9 @@ fun EntityRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     actions: TrackActions? = null,
-    showLike: Boolean = true,
 ) {
     if (entity is Track) {
-        TrackRow(entity, onClick, modifier, actions = actions, showLike = showLike)
+        TrackRow(entity, onClick, modifier, actions = actions)
         return
     }
     Row(
