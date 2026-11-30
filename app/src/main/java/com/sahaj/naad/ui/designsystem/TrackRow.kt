@@ -129,7 +129,7 @@ private fun TrackMenu(track: Track, actions: TrackActions) {
             action()
         }
     }
-    ModalBottomSheet(onDismissRequest = { open = false }, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = { open = false }, sheetState = sheetState, scrimColor = sheetScrim) {
         ListItem(
             leadingContent = { Artwork(url = track.imageUrl) },
             supportingContent = { Text(track.artists, maxLines = 1, overflow = TextOverflow.Ellipsis) },

@@ -52,6 +52,7 @@ import com.sahaj.naad.ui.common.Snackbars
 import com.sahaj.naad.ui.designsystem.LocalScreenMargin
 import com.sahaj.naad.ui.designsystem.MiniPlayer
 import com.sahaj.naad.ui.designsystem.screenMarginFor
+import com.sahaj.naad.ui.designsystem.sheetScrim
 import com.sahaj.naad.ui.feature.album.AlbumScreen
 import com.sahaj.naad.ui.feature.artist.ArtistScreen
 import com.sahaj.naad.ui.feature.home.HomeScreen
@@ -194,7 +195,6 @@ fun NaadApp(container: AppContainer) {
                 if (mediaPlayer != null && hasTrack) {
                     MiniPlayer(
                         player = mediaPlayer,
-                        bitmapLoader = container.bitmapLoader,
                         onClick = { playerExpanded = true },
                         // Beside a rail it is the bottom-most element and must keep clear of the gesture bar itself. Under
                         // a bottom bar the navigation suite has already used that inset, so this adds nothing there.
@@ -253,6 +253,7 @@ fun NaadApp(container: AppContainer) {
                 modifier = Modifier.sheetBelowStatusBar(),
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                scrimColor = sheetScrim,
             ) {
                 Box {
                     QueueScreen(container = container, modifier = Modifier.navigationBarsPadding())

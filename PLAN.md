@@ -441,6 +441,17 @@ Set in the theme, not per component, so anything using those roles follows. `sur
 
 For reference, YouTube Music's own greys measured on the emulator and in the research screenshots are close but not identical: the search input and pills #1A1A1A, the bottom bar #1D1D1D, the mini player #232323 (or tinted by the artwork). Naad first used one value, #212121, for all of them, then switched to YouTube Music's search input and chip value, #1A1A1A (`Grey1A`), for every container role below the highest.
 
+Mini player and sheets like YouTube Music (2026-11-30):
+- **Mini player:** built from official parts instead of Media3's `MiniController`, which has no setting for its progress bar or its 8 dp inner edges. The user chose this knowing it is code to maintain. The parts:
+  - a Material `Surface` in the container grey;
+  - Media3's `rememberCurrentMediaItemState` (title, artist, artwork URI, shown with the app's Coil `Artwork`);
+  - Media3's previous / play-pause / next buttons;
+  - Media3's `ProgressIndicator` state feeding Material's `LinearProgressIndicator`.
+
+  The progress line is YouTube Music's, measured from it: 1 dp on the bottom edge between the 16 dp margins, white played and white at 20% unplayed, square ends, with Material's gap and end dot turned off. The artwork and text start at the screen margin. The Media3 `DataSourceBitmapLoader` in `AppContainer`, used only by `MiniController`, is gone.
+- **Sheets:** YouTube Music's song menu is #1D1D1D with #343434 dividers and tiles, and its queue is tinted by the artwork (#1A1833 for a purple cover). Naad keeps the one container grey, #1A1A1A, for both sheets and no artwork tint, as for the player. The divider is already #343434 (`outlineVariant`), and the text and icons match (onSurface white, onSurfaceVariant grey).
+- **Scrim:** the dimming behind the song menu and the queue now matches YouTube Music's (`sheetScrim`, the scrim colour at 45%, not Material's 32%). Measured: the #1A1A1A search bar shows as #0E0E0E behind the sheet in both apps.
+
 Before calling it shippable:
 1. ~~**Create your release key**~~ done 2026-11-30: `D:\projects\personal\naad-release.jks` (PKCS12, RSA 4096, alias `naad`, `CN=Naad`, valid 10,000 days), its random password only in the gitignored `keystore.properties`. Certificate SHA-256 `3a6e510fae1acbb2fe3ec54dc392683a6dcc61f204a67567c3e911ae544b1c8f`. `./gradlew assembleRelease` now gives a signed `app-release.apk` (v2 verifies), which installed and played on the emulator. **Back up both files together**; without them the installed app can't be updated (only uninstalled and reinstalled, losing liked songs). Original note: The build is already wired: `app/build.gradle.kts` signs the release build with the key described in a gitignored `keystore.properties` (copy `keystore.properties.example`, which also has the `keytool` command) and leaves it unsigned if that file is absent. Checked with a throwaway key: unsigned without the file, signed (v2 scheme verifies) with it. `*.jks`, `*.keystore` and `keystore.properties` are gitignored. Back the keystore up somewhere safe; losing it means the app can't be updated. The release APK tested earlier was signed with the debug key for local testing only.
 2. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).
