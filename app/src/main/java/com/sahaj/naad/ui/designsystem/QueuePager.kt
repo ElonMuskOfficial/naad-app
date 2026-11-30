@@ -1,5 +1,9 @@
 package com.sahaj.naad.ui.designsystem
 
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
@@ -37,13 +41,22 @@ fun QueuePager(
     val latestCurrent by rememberUpdatedState(state.currentIndex)
     val latestSkip by rememberUpdatedState(onSkipTo)
 
-    // The player moved on (a song ended, or one was picked in the queue): follow it.
+    // Only a page the user dragged to changes the song. The mini player and the full player each have a pager, and
+    // both follow the player; when a follow animation was cut short by another song change, its pager came to rest
+    // on an in-between song, which then changed the song again, and the two pagers kept correcting each other (the
+    // song jumped several places). Pages reached by following the player never trigger a change.
+    val dragged by pagerState.interactionSource.collectIsDraggedAsState()
+    var userSwiped by remember { mutableStateOf(false) }
+    LaunchedEffect(dragged) { if (dragged) userSwiped = true }
+    // The player moved on (a song ended, Next was pressed, one was picked in the queue): follow it, unless the user is
+    // mid-swipe (their swipe decides the song).
     LaunchedEffect(currentPage, order.size) {
-        if (pagerState.currentPage != currentPage && !pagerState.isScrollInProgress) pagerState.animateScrollToPage(currentPage)
+        if (pagerState.currentPage != currentPage && !dragged && !userSwiped) pagerState.animateScrollToPage(currentPage)
     }
-    // The user swiped to another song: play it.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { settled ->
+        snapshotFlow { pagerState.isScrollInProgress to pagerState.settledPage }.collect { (scrolling, settled) ->
+            if (scrolling || !userSwiped) return@collect
+            userSwiped = false
             val index = latestOrder.getOrNull(settled) ?: return@collect
             if (index != latestCurrent) latestSkip(index)
         }
@@ -60,3 +73,4 @@ fun QueuePager(
         state.queue.getOrNull(order.getOrNull(p) ?: -1)?.track?.let { page(it) }
     }
 }
+
