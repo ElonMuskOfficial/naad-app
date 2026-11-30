@@ -59,9 +59,7 @@ import androidx.media3.ui.compose.material3.indicator.ProgressSlider
 import com.sahaj.naad.AppContainer
 import com.sahaj.naad.R
 import com.sahaj.naad.ui.common.rememberTrackActions
-import com.sahaj.naad.playback.PlayerState
 import com.sahaj.naad.ui.designsystem.Artwork
-import com.sahaj.naad.ui.designsystem.QueuePager
 
 /**
  * The content of the full player's bottom sheet: artwork, title, a like button, and Media3's own controls
@@ -116,8 +114,7 @@ fun FullPlayerScreen(
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     PlayerArtwork(
-                        state,
-                        container.playerConnection::skipTo,
+                        track.imageUrl,
                         Modifier
                             .padding(start = margin, end = margin, bottom = margin)
                             .aspectRatio(1f, matchHeightConstraintsFirst = true),
@@ -137,8 +134,7 @@ fun FullPlayerScreen(
                 // the controls, above Up next.
                 Spacer(Modifier.height(8.dp))
                 PlayerArtwork(
-                    state,
-                    container.playerConnection::skipTo,
+                    track.imageUrl,
                     Modifier
                         .weight(1f, fill = false)
                         .padding(horizontal = margin)
@@ -189,12 +185,8 @@ private fun PlayerTopBar(onMore: () -> Unit, onCollapse: () -> Unit, margin: Dp)
 }
 
 @Composable
-private fun PlayerArtwork(state: PlayerState, onSkipTo: (Int) -> Unit, modifier: Modifier) {
-    // Swipe the artwork for the next or previous song, as in YouTube Music: the cover follows the finger with the
-    // next one coming in beside it. Only the artwork swipes; the title and controls update with the song.
-    QueuePager(state, onSkipTo, modifier, pageSpacing = 16.dp) { track ->
-        Artwork(url = track.imageUrl, modifier = Modifier.fillMaxSize(), size = Dp.Unspecified, shape = RoundedCornerShape(12.dp))
-    }
+private fun PlayerArtwork(url: String?, modifier: Modifier) {
+    Artwork(url = url, modifier = modifier, size = Dp.Unspecified, shape = RoundedCornerShape(12.dp))
 }
 
 /** Title and artist, Media3's progress slider and times, and its transport buttons. */
