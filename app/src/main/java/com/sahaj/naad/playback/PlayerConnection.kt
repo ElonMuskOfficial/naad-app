@@ -33,6 +33,11 @@ data class PlayerState(
     val queue: List<QueueItem> = emptyList(),
     /** Index of the current song in [queue], or -1. */
     val currentIndex: Int = -1,
+    /**
+     * [queue] indices in the order they play (list order, or the shuffled order with shuffle on), from Media3's
+     * timeline. The mini player swipes through songs in this order, as YouTube Music's does.
+     */
+    val playOrder: List<Int> = emptyList(),
 ) {
     val mediaId: String? get() = track?.id
 }
@@ -67,11 +72,18 @@ class PlayerConnection(context: Context) {
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) =
-            publish(player, rebuildQueue = events.contains(Player.EVENT_TIMELINE_CHANGED))
+            publish(
+                player,
+                rebuildQueue = events.contains(Player.EVENT_TIMELINE_CHANGED),
+                rebuildPlayOrder = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED),
+            )
     }
 
     /** Rebuilt only when the timeline changes, not on every play/pause or position event. */
     private var cachedQueue: List<QueueItem> = emptyList()
+
+    /** Rebuilt when the timeline or the shuffle mode changes. */
+    private var cachedPlayOrder: List<Int> = emptyList()
 
     /** The newest playback-error sequence number already handled (or already present when we connected). */
     private var lastErrorSeq = 0
@@ -104,7 +116,7 @@ class PlayerConnection(context: Context) {
             // Whatever error is already in the extras happened before we connected: don't replay it.
             lastErrorSeq = connected.sessionExtras.getInt(PlaybackErrors.EXTRA_SEQ, 0)
             connected.addListener(listener)
-            publish(connected, rebuildQueue = true)
+            publish(connected, rebuildQueue = true, rebuildPlayOrder = true)
         }, mainExecutor)
     }
 
@@ -115,6 +127,7 @@ class PlayerConnection(context: Context) {
         _player.value = null
         future = null
         cachedQueue = emptyList()
+        cachedPlayOrder = emptyList()
     }
 
     /** Plays [tracks] starting at [startIndex]; the queue is just that list (album, playlist, results). */
@@ -202,10 +215,11 @@ class PlayerConnection(context: Context) {
         return items.mapIndexed { i, item -> QueueItem(keys[i], QueueBuilder.track(item)) }
     }
 
-    private fun publish(player: Player, rebuildQueue: Boolean = false) {
+    private fun publish(player: Player, rebuildQueue: Boolean = false, rebuildPlayOrder: Boolean = false) {
         val item: MediaItem? = player.currentMediaItem
         val buffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         if (rebuildQueue) cachedQueue = buildQueue(player)
+        if (rebuildPlayOrder) cachedPlayOrder = playOrder(player.currentTimeline, player.shuffleModeEnabled)
         _state.value = PlayerState(
             track = item?.let(QueueBuilder::track),
             isPlaying = player.isPlaying || buffering,
@@ -215,6 +229,7 @@ class PlayerConnection(context: Context) {
             repeatMode = player.repeatMode,
             queue = cachedQueue,
             currentIndex = if (item == null) -1 else player.currentMediaItemIndex,
+            playOrder = cachedPlayOrder,
         )
     }
 }

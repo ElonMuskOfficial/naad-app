@@ -208,7 +208,9 @@ fun NaadApp(container: AppContainer) {
                 if (mediaPlayer != null && hasTrack) {
                     MiniPlayer(
                         player = mediaPlayer,
-                        onClick = { playerExpanded = true },
+                        state = playerState,
+                        onOpen = { playerExpanded = true },
+                        onSkipTo = container.playerConnection::skipTo,
                         // Beside a rail it is the bottom-most element and must keep clear of the gesture bar itself. Under
                         // a bottom bar the navigation suite has already used that inset, so this adds nothing there.
                         modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),

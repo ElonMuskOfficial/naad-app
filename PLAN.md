@@ -460,6 +460,22 @@ Play and Shuffle with icons (2026-11-30): both buttons on album, playlist, artis
 
 No duration on song rows (2026-11-30): song rows end with only the ⋮ button in every list (playlist, search results, album, artist, Liked), as in YouTube Music. The length still shows in the full player. `formatDuration` and its test are gone, since nothing else used them.
 
+Mini player gestures like YouTube Music (2026-11-30). First observed on YouTube Music in the emulator: its artwork and title area is a pager (`mini_player_view_pager_container`). That corrects the earlier note saying swipes did nothing. What it does:
+- Swipe left: next song. Swipe right: previous song.
+- The content follows the finger, and letting go before halfway snaps back.
+- Swiping right on the first song does nothing, and the song is not restarted.
+- Landing on a song plays it, even when paused.
+- Swipes on the buttons do nothing.
+- Swipe up or tap opens the player. Swipe down does nothing.
+
+Naad now does the same:
+- Only Media3's play / pause button; previous and next are in the full player, the notification and the lock screen.
+- Compose's `HorizontalPager` holds one page (artwork, title, artist) per song in playback order. `PlayerState.playOrder` comes from Media3's timeline (`getFirstWindowIndex` / `getNextWindowIndex` with the shuffle flag) and is rebuilt on timeline or shuffle changes.
+- A settled swipe calls `skipTo` (seek and play). A song change made elsewhere scrolls the pager to it.
+- Swipe up uses Compose's `draggable`: past 24 dp, or a fling over 1000 px/s, opens the player sheet.
+
+Checked on the emulator: left, right, the first-song edge, a partial drag snapping back, a swipe while paused starting playback, swipe up, tap, swipe down, and the pager following a Next pressed in the full player. With shuffle on, a left swipe lands on the same song the full player's Next picks.
+
 Before calling it shippable:
 1. ~~**Create your release key**~~ done 2026-11-30: `D:\projects\personal\naad-release.jks` (PKCS12, RSA 4096, alias `naad`, `CN=Naad`, valid 10,000 days), its random password only in the gitignored `keystore.properties`. Certificate SHA-256 `3a6e510fae1acbb2fe3ec54dc392683a6dcc61f204a67567c3e911ae544b1c8f`. `./gradlew assembleRelease` now gives a signed `app-release.apk` (v2 verifies), which installed and played on the emulator. **Back up both files together**; without them the installed app can't be updated (only uninstalled and reinstalled, losing liked songs). Original note: The build is already wired: `app/build.gradle.kts` signs the release build with the key described in a gitignored `keystore.properties` (copy `keystore.properties.example`, which also has the `keytool` command) and leaves it unsigned if that file is absent. Checked with a throwaway key: unsigned without the file, signed (v2 scheme verifies) with it. `*.jks`, `*.keystore` and `keystore.properties` are gitignored. Back the keystore up somewhere safe; losing it means the app can't be updated. The release APK tested earlier was signed with the debug key for local testing only.
 2. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).

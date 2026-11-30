@@ -2,80 +2,154 @@ package com.sahaj.naad.ui.designsystem
 
 import androidx.annotation.OptIn
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.indicators.ProgressIndicator
-import androidx.media3.ui.compose.material3.buttons.NextButton
 import androidx.media3.ui.compose.material3.buttons.PlayPauseButton
-import androidx.media3.ui.compose.material3.buttons.PreviousButton
-import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
+import com.sahaj.naad.model.Track
+import com.sahaj.naad.playback.PlayerState
 
 /**
- * The mini player, laid out as YouTube Music's: a strip on the navigation bar with the artwork, title, artist and
- * previous / play-pause / next, and a hairline progress line along its bottom edge. Tap it to open the full player.
+ * The mini player, with YouTube Music's layout and gestures (observed on its app): a strip on the navigation bar with
+ * the artwork, title and artist, a play / pause button, and a hairline progress line along its bottom edge.
+ * - Swipe the artwork and title left or right for the next or previous song, in playback order. They follow the
+ *   finger and snap back if let go early; the first and last songs don't go further. Landing on a song plays it.
+ * - Tap it, or swipe it up, to open the full player. Swiping down does nothing.
+ * - Previous and next are left to the full player, the notification and the lock screen.
  *
- * It is assembled from official parts only, because Media3's ready-made MiniController offers no way to change its
- * progress bar (a thick rounded Material bar with an end dot) or its 8 dp inner edges:
- * - a Material [Surface] in the container colour (the same grey as the search bar and the navigation bar);
- * - Media3's [rememberCurrentMediaItemState] for the playing song's title, artist and artwork;
- * - Media3's transport buttons, which read and drive the player themselves;
- * - Media3's [ProgressIndicator] state feeding Material's [LinearProgressIndicator].
+ * Built from official parts only: a Material [Surface] in the container colour, Compose's [HorizontalPager] for the
+ * song pages, Compose's [draggable] for the swipe up, Media3's [PlayPauseButton], and Media3's [ProgressIndicator]
+ * state feeding Material's [LinearProgressIndicator].
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun MiniPlayer(player: Player, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(
+    player: Player,
+    state: PlayerState,
+    onOpen: () -> Unit,
+    onSkipTo: (queueIndex: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val margin = screenMargin()
-    val metadata = rememberCurrentMediaItemState(player).mediaMetadata
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
+    val openThresholdPx = with(LocalDensity.current) { OpenDragThreshold.toPx() }
+    var dragTotal by remember { mutableFloatStateOf(0f) }
+    Surface(
+        onClick = onOpen,
+        modifier = modifier
+            .fillMaxWidth()
+            // An upward swipe opens the player; a downward one is ignored, as in YouTube Music.
+            .draggable(
+                state = rememberDraggableState { delta -> dragTotal += delta },
+                orientation = Orientation.Vertical,
+                onDragStarted = { dragTotal = 0f },
+                onDragStopped = { velocity -> if (dragTotal < -openThresholdPx || velocity < -OpenFlingVelocity) onOpen() },
+            ),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
         Column {
             Row(
-                // The buttons are 48 dp around 24 dp icons, so the end padding puts the last icon on the margin.
-                Modifier.fillMaxWidth().padding(start = margin, end = margin - 12.dp, top = 8.dp, bottom = 8.dp),
+                // The play / pause button is 48 dp around a 24 dp icon, so the end padding puts its icon on the margin.
+                Modifier.fillMaxWidth().padding(end = margin - 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Artwork(url = metadata.artworkUri?.toString())
-                Column(Modifier.weight(1f)) {
-                    // Long titles scroll instead of being cut off.
-                    Text(
-                        metadata.title?.toString().orEmpty(),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee(),
-                    )
-                    Text(
-                        metadata.artist?.toString().orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee(),
-                    )
-                }
-                PreviousButton(player)
+                SongPager(state, onSkipTo, startPadding = margin, modifier = Modifier.weight(1f))
                 PlayPauseButton(player)
-                NextButton(player)
             }
             ProgressLine(player, Modifier.padding(horizontal = margin))
+        }
+    }
+}
+
+/**
+ * The swipeable part: one page per song, in playback order. A swipe that settles on another song plays it; when the
+ * song changes any other way (it ended, or was chosen elsewhere), the pager moves to it.
+ */
+@Composable
+private fun SongPager(
+    state: PlayerState,
+    onSkipTo: (Int) -> Unit,
+    startPadding: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val order = state.playOrder
+    val currentPage = order.indexOf(state.currentIndex).coerceAtLeast(0)
+    val pagerState = rememberPagerState(initialPage = currentPage) { order.size }
+    val latestOrder by rememberUpdatedState(order)
+    val latestCurrent by rememberUpdatedState(state.currentIndex)
+    val latestSkip by rememberUpdatedState(onSkipTo)
+
+    // The player moved on (a song ended, or one was picked in the queue): follow it.
+    LaunchedEffect(currentPage, order.size) {
+        if (pagerState.currentPage != currentPage && !pagerState.isScrollInProgress) pagerState.animateScrollToPage(currentPage)
+    }
+    // The user swiped to another song: play it.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val index = latestOrder.getOrNull(page) ?: return@collect
+            if (index != latestCurrent) latestSkip(index)
+        }
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        modifier = modifier,
+        key = { page -> state.queue.getOrNull(order.getOrNull(page) ?: -1)?.key ?: page },
+    ) { page ->
+        val track = state.queue.getOrNull(order.getOrNull(page) ?: -1)?.track
+        if (track != null) SongPage(track, Modifier.padding(start = startPadding, top = 8.dp, bottom = 8.dp))
+    }
+}
+
+/** Artwork, title and artist of one song. */
+@Composable
+private fun SongPage(track: Track, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Artwork(url = track.imageUrl)
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            // Long titles scroll instead of being cut off.
+            Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.basicMarquee())
+            Text(
+                track.artists,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.basicMarquee(),
+            )
         }
     }
 }
@@ -102,3 +176,7 @@ private fun ProgressLine(player: Player, modifier: Modifier = Modifier) {
         )
     }
 }
+
+/** How far up the mini player must be dragged, or how fast flung (px/s), to open the full player. */
+private val OpenDragThreshold = 24.dp
+private const val OpenFlingVelocity = 1000f

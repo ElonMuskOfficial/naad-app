@@ -1,5 +1,8 @@
 package com.sahaj.naad.playback
 
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import com.sahaj.naad.model.Track
 import kotlin.math.roundToInt
 
@@ -28,4 +31,19 @@ fun dragTargetIndex(startIndex: Int, totalDragPx: Float, rowHeightPx: Float, ite
     if (itemCount <= 0 || rowHeightPx <= 0f) return 0
     val slot = ((startIndex * rowHeightPx + totalDragPx) / rowHeightPx).roundToInt()
     return slot.coerceIn(0, itemCount - 1)
+}
+
+/**
+ * The queue's indices in playback order, from Media3's [Timeline]: list order, or the shuffled order when [shuffle]
+ * is on. Stops at the end rather than wrapping round, so swiping the mini player stops at the last song.
+ */
+fun playOrder(timeline: Timeline, shuffle: Boolean): List<Int> {
+    if (timeline.isEmpty) return emptyList()
+    val order = ArrayList<Int>(timeline.windowCount)
+    var index = timeline.getFirstWindowIndex(shuffle)
+    while (index != C.INDEX_UNSET && order.size < timeline.windowCount) {
+        order += index
+        index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, shuffle)
+    }
+    return order
 }
