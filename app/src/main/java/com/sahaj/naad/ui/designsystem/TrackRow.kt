@@ -11,31 +11,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sahaj.naad.model.Track
 import com.sahaj.naad.ui.common.TrackActions
-import kotlinx.coroutines.launch
 
 /** One song. Pass [number] for tracklists (album) to show a track number instead of artwork. */
 @Composable
@@ -92,11 +83,7 @@ fun TrackRow(
     }
 }
 
-/**
- * The ⋮ menu on a song row: a modal bottom sheet, as YouTube Music has it, headed by the song and listing what can
- * be done with it. Choosing an action closes the sheet first, with its slide-down, and then runs it.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The ⋮ button on a song row, opening the song's options sheet. */
 @Composable
 private fun TrackMenu(track: Track, actions: TrackActions) {
     var open by remember { mutableStateOf(false) }
@@ -107,45 +94,5 @@ private fun TrackMenu(track: Track, actions: TrackActions) {
             tint = MaterialTheme.colorScheme.onSurface,
         )
     }
-    if (!open) return
-
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
-    fun choose(action: () -> Unit) {
-        scope.launch { sheetState.hide() }.invokeOnCompletion {
-            open = false
-            action()
-        }
-    }
-    ModalBottomSheet(onDismissRequest = { open = false }, sheetState = sheetState, scrimColor = sheetScrim) {
-        ListItem(
-            leadingContent = { Artwork(url = track.imageUrl) },
-            supportingContent = { Text(track.artists, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            colors = transparent,
-            content = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        )
-        HorizontalDivider()
-        val liked = actions.isLiked(track)
-        ListItem(
-            onClick = { choose { actions.toggleLike(track) } },
-            leadingContent = {
-                Icon(painterResource(if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite), contentDescription = null)
-            },
-            colors = transparent,
-            content = { Text(if (liked) "Remove from liked songs" else "Add to liked songs") },
-        )
-        ListItem(
-            onClick = { choose { actions.playNext(track) } },
-            leadingContent = { Icon(painterResource(R.drawable.ic_playlist_play), contentDescription = null) },
-            colors = transparent,
-            content = { Text("Play next") },
-        )
-        ListItem(
-            onClick = { choose { actions.addToQueue(track) } },
-            leadingContent = { Icon(painterResource(R.drawable.ic_playlist_add), contentDescription = null) },
-            colors = transparent,
-            content = { Text("Add to queue") },
-        )
-    }
+    if (open) TrackOptionsSheet(track, actions, onDismiss = { open = false })
 }

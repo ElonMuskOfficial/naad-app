@@ -7,6 +7,7 @@ import com.sahaj.naad.model.Artist
 import com.sahaj.naad.model.Playlist
 import com.sahaj.naad.model.Track
 import com.sahaj.naad.ui.common.LoadState
+import com.sahaj.naad.ui.common.formatDuration
 import com.sahaj.naad.ui.common.toLoadState
 import com.sahaj.naad.ui.common.userMessage
 import com.sahaj.naad.ui.designsystem.subtitleText
@@ -17,6 +18,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UiHelpersTest {
+    @Test
+    fun `formats durations`() {
+        assertEquals("0:00", formatDuration(0))
+        assertEquals("0:05", formatDuration(5))
+        assertEquals("4:28", formatDuration(268))
+        assertEquals("59:59", formatDuration(3599))
+        assertEquals("1:02:05", formatDuration(3725))
+        assertEquals("0:00", formatDuration(-3))
+    }
+
     @Test
     fun `each error has a user-facing message`() {
         assertTrue(SourceError.Network.userMessage().contains("connection"))

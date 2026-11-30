@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
@@ -143,12 +144,13 @@ private fun SongPage(track: Track, modifier: Modifier = Modifier) {
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
             // Long titles scroll instead of being cut off.
             Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.basicMarquee())
+            // The artist line stays still and is cut off, as in YouTube Music; only the title scrolls.
             Text(
                 track.artists,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                modifier = Modifier.basicMarquee(),
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

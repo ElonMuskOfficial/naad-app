@@ -28,13 +28,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.sahaj.naad.ui.designsystem.TrackOptionsSheet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -75,6 +78,8 @@ fun FullPlayerScreen(
     val state by container.playerConnection.state.collectAsStateWithLifecycle()
     val mediaPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
     val actions = rememberTrackActions(container)
+    // The ⋮ in the top bar opens the song's options sheet (like, play next, add to queue), as in YouTube Music.
+    var optionsOpen by remember { mutableStateOf(false) }
 
     val track = state.track
     if (track == null) {
@@ -101,8 +106,7 @@ fun FullPlayerScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         PlayerTopBar(
-            liked = actions.isLiked(track),
-            onToggleLike = { actions.toggleLike(track) },
+            onMore = { optionsOpen = true },
             onCollapse = onCollapse,
             margin = margin,
         )
@@ -142,29 +146,34 @@ fun FullPlayerScreen(
             UpNextButton(nextTitle, onOpenQueue, margin)
         }
     }
+
+    if (optionsOpen) TrackOptionsSheet(track, actions, onDismiss = { optionsOpen = false })
 }
 
 /**
  * Collapse on the left (the sheet is full screen with no drag handle, so this is how the player is closed besides
- * dragging down and Back) and the like toggle on the right, as a top app bar has its navigation icon and an action.
+ * dragging down and Back) and the ⋮ for the song's options on the right, as a top app bar has its navigation icon
+ * and an action.
  * Padded below the status bar; the sheet's surface still runs under it.
  */
 @Composable
-private fun PlayerTopBar(liked: Boolean, onToggleLike: () -> Unit, onCollapse: () -> Unit, margin: Dp) {
+private fun PlayerTopBar(onMore: () -> Unit, onCollapse: () -> Unit, margin: Dp) {
     Row(
-        // Each icon sits in a 48 dp button. The chevron's glyph starts about 18 dp inside its button and the heart's
-        // about 12 dp, so these paddings put the glyphs themselves on the screen margin.
+        // Each icon sits in a 48 dp button. The chevron's glyph starts about 18 dp inside its button and the ⋮'s dots
+        // about 22 dp, so these paddings bring the glyphs as close to the screen margin as the buttons allow.
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = (margin - 18.dp).coerceAtLeast(0.dp), end = (margin - 12.dp).coerceAtLeast(0.dp)),
+            .padding(start = (margin - 18.dp).coerceAtLeast(0.dp), end = (margin - 22.dp).coerceAtLeast(0.dp)),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onCollapse) {
             Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Collapse player")
         }
-        LikeToggle(liked = liked, onToggle = onToggleLike)
+        IconButton(onClick = onMore) {
+            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
+        }
     }
 }
 
@@ -245,15 +254,5 @@ private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp
     }
 }
 
-/** Material's icon toggle button for the like heart, a plain action in the top bar. */
-@Composable
-private fun LikeToggle(liked: Boolean, onToggle: () -> Unit) {
-    IconToggleButton(checked = liked, onCheckedChange = { onToggle() }) {
-        Icon(
-            painter = painterResource(if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
-            contentDescription = if (liked) "Remove from liked songs" else "Add to liked songs",
-        )
-    }
-}
 
 private val SliderTrackInset = 2.dp

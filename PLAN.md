@@ -476,6 +476,17 @@ Naad now does the same:
 
 Checked on the emulator: left, right, the first-song edge, a partial drag snapping back, a swipe while paused starting playback, swipe up, tap, swipe down, and the pager following a Next pressed in the full player. With shuffle on, a left swipe lands on the same song the full player's Next picks.
 
+Song options sheet and still artist lines (2026-11-30), from YouTube Music observed in the emulator:
+- **Artist lines:** YouTube Music scrolls long titles but keeps the artist line still and cut off, in the mini player and the full player. Naad's mini player artist line no longer scrolls (`TextOverflow.Ellipsis`); titles still do.
+- **Full player:** the like heart in the top bar is now a ⋮ that opens the song's options.
+- **`TrackOptionsSheet`** is shared by the row ⋮ and the player ⋮, laid out as YouTube Music's song menu. It is a Material `ModalBottomSheet` (no drag handle, a close button, dimmed scrim) with:
+  - a `ListItem` header: the title in bold on up to two lines, then all artists and the length ("Artist, Artist • 3:20", wrapping);
+  - a heart `IconToggleButton` and a close `IconButton`;
+  - a divider, then Play next and Add to queue.
+
+  Like lives in the header, so the "Add to liked songs" row is gone. The like toggle keeps the sheet open; the actions close it first.
+- **`formatDuration`** is back for the length.
+
 Before calling it shippable:
 1. ~~**Create your release key**~~ done 2026-11-30: `D:\projects\personal\naad-release.jks` (PKCS12, RSA 4096, alias `naad`, `CN=Naad`, valid 10,000 days), its random password only in the gitignored `keystore.properties`. Certificate SHA-256 `3a6e510fae1acbb2fe3ec54dc392683a6dcc61f204a67567c3e911ae544b1c8f`. `./gradlew assembleRelease` now gives a signed `app-release.apk` (v2 verifies), which installed and played on the emulator. **Back up both files together**; without them the installed app can't be updated (only uninstalled and reinstalled, losing liked songs). Original note: The build is already wired: `app/build.gradle.kts` signs the release build with the key described in a gitignored `keystore.properties` (copy `keystore.properties.example`, which also has the `keytool` command) and leaves it unsigned if that file is absent. Checked with a throwaway key: unsigned without the file, signed (v2 scheme verifies) with it. `*.jks`, `*.keystore` and `keystore.properties` are gitignored. Back the keystore up somewhere safe; losing it means the app can't be updated. The release APK tested earlier was signed with the debug key for local testing only.
 2. Pick items from **Future** (queue editing and resume, lyrics, quality setting and autocomplete are the likeliest next).
