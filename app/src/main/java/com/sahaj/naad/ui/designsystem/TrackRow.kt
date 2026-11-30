@@ -45,6 +45,8 @@ fun TrackRow(
     modifier: Modifier = Modifier,
     number: Int? = null,
     actions: TrackActions? = null,
+    /** False where the heart lives only in the ⋮ sheet (search results). */
+    showLike: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -92,7 +94,7 @@ fun TrackRow(
             )
         }
         if (actions != null) {
-            LikeButton(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
+            if (showLike) LikeButton(liked = actions.isLiked(track), onToggle = { actions.toggleLike(track) })
             TrackMenu(track, actions)
         }
     }
@@ -132,6 +134,15 @@ private fun TrackMenu(track: Track, actions: TrackActions) {
             content = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         )
         HorizontalDivider()
+        val liked = actions.isLiked(track)
+        ListItem(
+            onClick = { choose { actions.toggleLike(track) } },
+            leadingContent = {
+                Icon(painterResource(if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite), contentDescription = null)
+            },
+            colors = transparent,
+            content = { Text(if (liked) "Remove from liked songs" else "Add to liked songs") },
+        )
         ListItem(
             onClick = { choose { actions.playNext(track) } },
             leadingContent = { Icon(painterResource(R.drawable.ic_playlist_play), contentDescription = null) },

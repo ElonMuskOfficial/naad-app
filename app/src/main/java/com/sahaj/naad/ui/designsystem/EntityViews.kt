@@ -59,9 +59,15 @@ fun EntityCard(entity: MediaEntity, onClick: () -> Unit, modifier: Modifier = Mo
 
 /** A list row for any entity (search results). Songs use [TrackRow]. */
 @Composable
-fun EntityRow(entity: MediaEntity, onClick: () -> Unit, modifier: Modifier = Modifier, actions: TrackActions? = null) {
+fun EntityRow(
+    entity: MediaEntity,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: TrackActions? = null,
+    showLike: Boolean = true,
+) {
     if (entity is Track) {
-        TrackRow(entity, onClick, modifier, actions = actions)
+        TrackRow(entity, onClick, modifier, actions = actions, showLike = showLike)
         return
     }
     Row(
