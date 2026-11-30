@@ -60,6 +60,9 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
 
     private var resultsRequested by mutableStateOf(false)
 
+    /** What the user had typed before choosing a suggestion; going back to the suggestions puts it back. */
+    private var typedQuery: String? = null
+
     /** True while the page shows the results of [submittedQuery]; editing the text, or going back, ends it. */
     val showingResults: Boolean
         get() = resultsRequested && queryState.text.toString().trim() == submittedQuery
@@ -87,9 +90,11 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
 
     /** Searches for what the user picked, on the tab that matches its kind. */
     fun chooseSuggestion(suggestion: Suggestion) {
+        val typed = queryState.text.toString()
         queryState.setTextAndPlaceCursorAtEnd(suggestion.title)
         type = suggestion.type
         submit()
+        typedQuery = typed
     }
 
     fun submit() {
@@ -97,6 +102,7 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
         if (q.isEmpty()) return
         submittedQuery = q
         resultsRequested = true
+        typedQuery = null
         run()
     }
 
@@ -108,9 +114,14 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
 
     fun retry() = run()
 
-    /** Back from the results to the suggestions for the same text. */
+    /**
+     * Back from the results to the suggestions, as YouTube Music does: for what the user had typed (so after choosing
+     * "tum hi ho" from the suggestions for "tum", the field shows "tum" again).
+     */
     fun backToSuggestions() {
         resultsRequested = false
+        typedQuery?.let { queryState.setTextAndPlaceCursorAtEnd(it) }
+        typedQuery = null
     }
 
     fun clear() {

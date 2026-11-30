@@ -108,6 +108,10 @@ fun NaadApp(container: AppContainer) {
             openPlaylist = { backStack.add(PlaylistKey(it)) },
             back = { backStack.removeLastOrNull() },
             openPlayer = { playerExpanded = true },
+            goHome = {
+                backStack.clear()
+                backStack.add(HomeKey)
+            },
         )
     }
 

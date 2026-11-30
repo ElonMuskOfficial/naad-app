@@ -14,6 +14,8 @@ class Destinations(
     val back: () -> Unit,
     /** Opens the full player, for a screen that has just started something. */
     val openPlayer: () -> Unit,
+    /** Switches to the Home tab, as YouTube Music's search back arrow does. */
+    val goHome: () -> Unit,
 ) {
     /** Opens the detail screen for an album, artist or playlist. Songs play instead; callers handle those. */
     fun open(entity: MediaEntity) {

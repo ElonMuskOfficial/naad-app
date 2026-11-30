@@ -237,6 +237,23 @@ class ViewModelsTest {
     }
 
     @Test
+    fun `back from a chosen suggestion's results puts back what was typed`() = runTest {
+        val (vm, _) = searchVm()
+        vm.queryState.setTextAndPlaceCursorAtEnd("tum")
+        vm.chooseSuggestion(Suggestion("Tum Hi Ho", SearchType.Songs, null))
+        assertEquals("Tum Hi Ho", vm.queryState.text.toString())
+
+        vm.backToSuggestions()
+        assertEquals("tum", vm.queryState.text.toString())
+
+        // A query searched from the keyboard is what was typed, so going back keeps it.
+        vm.queryState.setTextAndPlaceCursorAtEnd("sitaare")
+        vm.submit()
+        vm.backToSuggestions()
+        assertEquals("sitaare", vm.queryState.text.toString())
+    }
+
+    @Test
     fun `one character is too short for a suggestion call`() = runTest {
         val (vm, server) = searchVm()
         vm.suggestions.test {

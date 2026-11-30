@@ -44,7 +44,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sahaj.naad.AppContainer
 import com.sahaj.naad.R
 import com.sahaj.naad.model.MediaEntity
+import com.sahaj.naad.data.map
 import com.sahaj.naad.model.SearchPage
+import com.sahaj.naad.model.Section
 import com.sahaj.naad.model.SearchType
 import com.sahaj.naad.model.Suggestion
 import com.sahaj.naad.model.Track
@@ -52,15 +54,20 @@ import com.sahaj.naad.ui.Destinations
 import com.sahaj.naad.ui.common.EmptyMessage
 import com.sahaj.naad.ui.common.LoadState
 import com.sahaj.naad.ui.common.LoadStateContent
+import com.sahaj.naad.ui.common.ResourceContent
+import com.sahaj.naad.ui.common.ResourceViewModel
 import com.sahaj.naad.ui.common.TrackActions
 import com.sahaj.naad.ui.common.rememberTrackActions
+import com.sahaj.naad.ui.designsystem.EntityCard
 import com.sahaj.naad.ui.designsystem.EntityRow
+import com.sahaj.naad.ui.designsystem.SectionTitle
 
 /**
  * Search, laid out as in YouTube Music: an ordinary page with one text field at the top, focused when the page opens.
  * While you type, the page lists autocomplete suggestions; searching (the keyboard's search key, or choosing a
  * suggestion) swaps them for the results, under the type chips, on the same page. Back from the results returns to the
- * suggestions, with the keyboard open. The field is Material's search bar input field in a rounded container; the
+ * suggestions for what was typed, with the keyboard open; Back, or the field's arrow, anywhere else leaves Search for
+ * Home. With nothing typed the page shows browse rows. The field is Material's search bar input field in a rounded container; the
  * modal search view is not used, because it holds the suggestions and results in a window of its own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,7 +90,12 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
         vm.backToSuggestions()
         focusRequester.requestFocus()
     }
-    BackHandler(enabled = showingResults) { backToSuggestions() }
+    /** The back arrow and the system Back: results go back to the suggestions; anything else leaves Search for Home. */
+    fun back() {
+        if (vm.showingResults) backToSuggestions() else destinations.goHome()
+    }
+    // The keyboard takes the first system Back itself, as everywhere; this handles the ones after it.
+    BackHandler { back() }
 
     /** A song starts and opens the full player, as in YouTube Music; anything else opens its own page. */
     val open: (MediaEntity, List<Track>) -> Unit = { entity, tracks ->
@@ -115,14 +127,9 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                         .onFocusChanged { if (it.isFocused && vm.showingResults) vm.backToSuggestions() },
                     placeholder = { Text("Songs, albums, artists, playlists") },
                     leadingIcon = {
-                        IconButton(
-                            onClick = {
-                                if (vm.showingResults) backToSuggestions() else {
-                                    vm.clear()
-                                    focusManager.clearFocus()
-                                }
-                            },
-                        ) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
+                        IconButton(onClick = ::back) {
+                            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+                        }
                     },
                     trailingIcon = {
                         if (vm.queryState.text.isNotEmpty()) {
@@ -144,6 +151,7 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                     TypeChips(vm.type, vm::selectType)
                     ResultsList(current, vm.submittedQuery.orEmpty(), actions, vm::retry, open)
                 }
+                vm.queryState.text.isBlank() -> BrowseSections(container, open)
                 suggestions.isNotEmpty() -> SuggestionList(
                     suggestions = suggestions,
                     onChoose = {
@@ -152,11 +160,47 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                     },
                     onFill = { vm.queryState.setTextAndPlaceCursorAtEnd(it.title) },
                 )
-                else -> EmptyMessage("Type what you want to hear, then press search.")
+                // Typing, before the suggestions for it have arrived.
+                else -> Unit
             }
         }
     }
 }
+
+/**
+ * What the page shows with nothing typed, as YouTube Music shows browse content there: the New releases, Charts and Top
+ * playlists rows of the home feed (the same call as Home, no other API).
+ */
+@Composable
+private fun BrowseSections(container: AppContainer, open: (MediaEntity, List<Track>) -> Unit) {
+    val vm = viewModel<ResourceViewModel<List<Section>>>(
+        key = "searchBrowse",
+        factory = ResourceViewModel.factory {
+            container.jioSaavn.home().map { sections -> sections.filter { it.title in BROWSE_SECTIONS } }
+        },
+    )
+    ResourceContent(vm) { sections ->
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(sections) { section ->
+                val tracks = section.items.filterIsInstance<Track>()
+                Column {
+                    SectionTitle(section.title)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(section.items) { entity -> EntityCard(entity, onClick = { open(entity, tracks) }) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val BROWSE_SECTIONS = setOf("New releases", "Charts", "Top playlists")
 
 @Composable
 private fun TypeChips(selected: SearchType, onSelect: (SearchType) -> Unit) {
