@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class JioSaavnStreamResolverTest {
-    // Vector from the archive's examples/10_media_decryption.js, decrypted with its pure-JS DES engine.
+    // Known vector: a real encrypted media URL and its plaintext, checked against an independent DES implementation.
     private val token =
         "ID2ieOjCrwfgWvL5sXl4B1ImC5QfbsDyryhkSYK5IH2E7FCO52VR6yhNbcEbes5iCcja4+W8xhE0SwtCJToN4Bw7tS9a8Gtq"
     private val decrypted = "https://aac.saavncdn.com/871/c2febd353f3a076a406fa37510f31f9f_96.mp4"

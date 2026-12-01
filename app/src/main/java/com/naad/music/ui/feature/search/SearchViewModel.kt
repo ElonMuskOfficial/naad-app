@@ -116,7 +116,7 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
 
     /**
      * Back from the results to the suggestions, for what the user had typed (so after choosing
-     * "tum hi ho" from the suggestions for "tum", the field shows "tum" again).
+     * "shape of you" from the suggestions for "shape", the field shows "shape" again).
      */
     fun backToSuggestions() {
         resultsRequested = false

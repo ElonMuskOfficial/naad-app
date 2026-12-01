@@ -54,8 +54,8 @@ private fun String?.toImageUrl(): String? =
 private fun String?.clean(): String? = this?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() }
 
 /**
- * JioSaavn joins several artists in one name with `|` ("Sachin-Jigar|Arijit Singh"); this shows them the way the rest
- * of the app lists artists, "Sachin-Jigar, Arijit Singh". Only for artist names: titles keep a `|` they use on purpose.
+ * JioSaavn joins several artists in one name with `|` ("Imagine Dragons|Kendrick Lamar"); this shows them the way the rest
+ * of the app lists artists, "Imagine Dragons, Kendrick Lamar". Only for artist names: titles keep a `|` they use on purpose.
  */
 fun artistName(name: String): String =
     name.split('|').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
@@ -137,7 +137,7 @@ fun cleanDescription(text: String?): String? = text?.let(::decodeHtmlEntities)
 /**
  * `autocomplete.get` answers with a group per kind (`songs`, `artists`, `albums`, `playlists`, plus a top query and
  * shows we ignore), each with a `data` array. This flattens the groups we search for into one list, at most
- * [perGroup] of each and without repeats (the API lists "Tum Hi Ho" and "Tum Hi Ho (From "Aashiqui 2")" separately,
+ * [perGroup] of each and without repeats (the API lists "Shape of You" and "Shape of You (Acoustic)" separately,
  * but also the same title twice).
  */
 fun autocompleteSuggestions(body: JsonObject, perGroup: Int = 3): List<Suggestion> {
