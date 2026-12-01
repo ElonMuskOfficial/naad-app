@@ -7,6 +7,7 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
+import com.naad.music.model.ArtistRef
 import com.naad.music.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -37,8 +38,10 @@ internal data class StoredTrack(
     val albumId: String? = null,
     val durationSec: Int = 0,
     val imageUrl: String? = null,
+    /** Added later: files written before it load with none, and those songs show their artists as plain text. */
+    val artistRefs: List<StoredArtistRef> = emptyList(),
 ) {
-    fun toTrack() = Track(id, title, artists, album, albumId, durationSec, imageUrl)
+    fun toTrack() = Track(id, title, artists, album, albumId, durationSec, imageUrl, artistRefs.map { ArtistRef(it.id, it.name) })
 
     companion object {
         fun from(track: Track) = StoredTrack(
@@ -49,9 +52,14 @@ internal data class StoredTrack(
             albumId = track.albumId,
             durationSec = track.durationSec,
             imageUrl = track.imageUrl,
+            artistRefs = track.artistRefs.map { StoredArtistRef(it.id, it.name) },
         )
     }
 }
+
+/** The persisted shape of an [ArtistRef]. */
+@Serializable
+internal data class StoredArtistRef(val id: String, val name: String)
 
 /** Newest first. */
 @Serializable

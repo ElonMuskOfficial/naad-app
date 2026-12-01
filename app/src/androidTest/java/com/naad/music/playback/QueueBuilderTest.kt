@@ -2,6 +2,7 @@ package com.naad.music.playback
 
 import androidx.media3.common.MimeTypes
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.naad.music.model.ArtistRef
 import com.naad.music.model.Track
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -73,5 +74,18 @@ class QueueBuilderTest {
         val items = QueueBuilder.build(listOf(track("saavn:1"), track("saavn:2"), track("saavn:3")))
 
         assertEquals(listOf("saavn:1", "saavn:2", "saavn:3"), items.map { it.mediaId })
+    }
+
+    @Test
+    fun artistIdsGoThroughTheQueue() {
+        val original = track("saavn:abc", image = null)
+            .copy(artistRefs = listOf(ArtistRef("saavn:1", "Pritam"), ArtistRef("saavn:2", "Arijit Singh")))
+
+        assertEquals(original.artistRefs, QueueBuilder.track(QueueBuilder.mediaItem(original)).artistRefs)
+    }
+
+    @Test
+    fun aSongWithoutArtistIdsComesBackWithout() {
+        assertEquals(emptyList<ArtistRef>(), QueueBuilder.track(QueueBuilder.mediaItem(track("saavn:abc"))).artistRefs)
     }
 }

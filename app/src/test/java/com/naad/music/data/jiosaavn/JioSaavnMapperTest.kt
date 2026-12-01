@@ -6,6 +6,7 @@ import com.naad.music.data.jiosaavn.dto.ItemDto
 import com.naad.music.data.jiosaavn.dto.MoreInfoDto
 import com.naad.music.model.Album
 import com.naad.music.model.Artist
+import com.naad.music.model.ArtistRef
 import com.naad.music.model.Playlist
 import com.naad.music.model.Track
 import com.naad.music.model.sized
@@ -149,5 +150,30 @@ class JioSaavnMapperTest {
     fun `a title keeps a pipe it uses on purpose`() {
         val playlist = ItemDto(id = "1", title = "Top 50 | Hindi", type = "playlist").toPlaylist()!!
         assertEquals("Top 50 | Hindi", playlist.title)
+    }
+
+    @Test
+    fun `main artists keep their ids, each once, for the artist links`() {
+        val dto = songDto().copy(
+            more_info = MoreInfoDto(
+                artistMap = ArtistMapDto(
+                    primary_artists = listOf(
+                        ArtistRefDto(id = "459320", name = "Pritam"),
+                        ArtistRefDto(id = "459320", name = "Pritam"),
+                        ArtistRefDto(id = "", name = "No id"),
+                        ArtistRefDto(id = "455130", name = "Sachin-Jigar|Arijit Singh"),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf(ArtistRef("saavn:459320", "Pritam"), ArtistRef("saavn:455130", "Sachin-Jigar, Arijit Singh")),
+            dto.toTrack()!!.artistRefs,
+        )
+    }
+
+    @Test
+    fun `a song whose artists have no ids has no artist links`() {
+        assertEquals(emptyList<ArtistRef>(), songDto().toTrack()!!.artistRefs)
     }
 }

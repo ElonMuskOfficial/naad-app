@@ -47,6 +47,14 @@ import com.naad.music.ui.designsystem.TrackOptionsSheet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import com.naad.music.model.ArtistRef
+import com.naad.music.ui.common.LocalTrackNavigation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -133,6 +141,7 @@ fun FullPlayerScreen(
                 PlayerControls(
                     track.title,
                     track.artists,
+                    track.artistRefs,
                     mediaPlayer,
                     margin,
                     onMore = { optionsOpen = true },
@@ -161,7 +170,7 @@ fun FullPlayerScreen(
                         .aspectRatio(1f, matchHeightConstraintsFirst = true),
                 )
                 Spacer(Modifier.height(24.dp))
-                PlayerControls(track.title, track.artists, mediaPlayer, margin)
+                PlayerControls(track.title, track.artists, track.artistRefs, mediaPlayer, margin)
             }
             UpNextButton(nextTitle, onOpenQueue, margin)
         }
@@ -224,6 +233,7 @@ private fun PlayerArtwork(url: String?, modifier: Modifier) {
 private fun PlayerControls(
     title: String,
     artists: String,
+    artistRefs: List<ArtistRef>,
     mediaPlayer: Player?,
     margin: Dp,
     onMore: (() -> Unit)? = null,
@@ -248,13 +258,7 @@ private fun PlayerControls(
                 softWrap = false,
                 overflow = TextOverflow.Clip,
             )
-            Text(
-                artists,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ArtistLine(artists, artistRefs)
         }
         if (onMore != null) MoreButton(onMore)
     }
@@ -347,4 +351,34 @@ private fun PlayerTimes(mediaPlayer: Player?, modifier: Modifier = Modifier) {
             Text(Util.getStringForTime(durationMs), style = style, color = color, maxLines = 1)
         }
     }
+}
+
+/**
+ * The artists under the title. As in YouTube Music, each name is its own link to that artist's page (which shrinks
+ * the player). Songs without artist ids (the API gave none, or saved before ids were kept) show the plain text.
+ */
+@Composable
+internal fun ArtistLine(artists: String, refs: List<ArtistRef>) {
+    val style = MaterialTheme.typography.bodyLarge
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val navigation = LocalTrackNavigation.current
+    if (navigation == null || refs.isEmpty()) {
+        Text(artists, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    val text = remember(refs, navigation, color) {
+        val linkStyles = TextLinkStyles(
+            style = SpanStyle(color = color),
+            pressedStyle = SpanStyle(color = color, textDecoration = TextDecoration.Underline),
+        )
+        buildAnnotatedString {
+            refs.forEachIndexed { i, ref ->
+                if (i > 0) append(", ")
+                withLink(LinkAnnotation.Clickable(tag = ref.id, styles = linkStyles) { navigation.openArtist(ref.id) }) {
+                    append(ref.name)
+                }
+            }
+        }
+    }
+    Text(text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

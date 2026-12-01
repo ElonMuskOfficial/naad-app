@@ -4,6 +4,7 @@ import com.naad.music.data.jiosaavn.dto.ArtistMapDto
 import com.naad.music.data.jiosaavn.dto.ItemDto
 import com.naad.music.model.Album
 import com.naad.music.model.Artist
+import com.naad.music.model.ArtistRef
 import com.naad.music.model.MediaEntity
 import com.naad.music.model.Playlist
 import com.naad.music.model.SearchType
@@ -62,6 +63,14 @@ fun artistName(name: String): String =
 private fun ArtistMapDto?.primaryNames(): String? =
     this?.primary_artists?.mapNotNull { it.name.clean()?.let(::artistName) }?.distinct()?.joinToString(", ")?.takeIf { it.isNotEmpty() }
 
+/** The main artists with their ids, in the API's order, each once. */
+private fun ArtistMapDto?.primaryRefs(): List<ArtistRef> =
+    this?.primary_artists.orEmpty().mapNotNull { ref ->
+        val id = ref.id?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val name = ref.name.clean()?.let(::artistName)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        ArtistRef(prefixId(id), name)
+    }.distinctBy { it.id }
+
 private fun ItemDto.artistsText(): String =
     more_info?.artistMap.primaryNames() ?: more_info?.music.clean() ?: subtitle.clean() ?: ""
 
@@ -76,6 +85,7 @@ fun ItemDto.toTrack(): Track? {
         albumId = more_info?.album_id?.takeIf { it.isNotBlank() }?.let(::prefixId),
         durationSec = more_info?.duration?.toIntOrNull() ?: 0,
         imageUrl = image.toImageUrl(),
+        artistRefs = more_info?.artistMap.primaryRefs(),
     )
 }
 

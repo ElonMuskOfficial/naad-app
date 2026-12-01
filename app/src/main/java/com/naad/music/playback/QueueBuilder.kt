@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import com.naad.music.model.ArtistRef
 import com.naad.music.model.Track
 import com.naad.music.model.MAX_ARTWORK_PX
 import com.naad.music.model.sized
@@ -18,6 +19,8 @@ import com.naad.music.model.sized
  */
 object QueueBuilder {
     private const val EXTRA_ALBUM_ID = "albumId"
+    private const val EXTRA_ARTIST_IDS = "artistIds"
+    private const val EXTRA_ARTIST_NAMES = "artistNames"
 
     fun mediaItem(track: Track): MediaItem = MediaItem.Builder()
         .setMediaId(track.id)
@@ -30,7 +33,14 @@ object QueueBuilder {
                 .setAlbumTitle(track.album)
                 .setArtworkUri(track.imageUrl?.sized(MAX_ARTWORK_PX)?.toUri())
                 .setDurationMs(track.durationSec.takeIf { it > 0 }?.let { it * 1000L })
-                .setExtras(Bundle().apply { putString(EXTRA_ALBUM_ID, track.albumId) })
+                .setExtras(
+                    Bundle().apply {
+                        putString(EXTRA_ALBUM_ID, track.albumId)
+                        // Two parallel arrays: a Bundle carries these across to the controller without a custom type.
+                        putStringArray(EXTRA_ARTIST_IDS, track.artistRefs.map { it.id }.toTypedArray())
+                        putStringArray(EXTRA_ARTIST_NAMES, track.artistRefs.map { it.name }.toTypedArray())
+                    },
+                )
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
                 .build(),
@@ -53,6 +63,13 @@ object QueueBuilder {
             albumId = metadata.extras?.getString(EXTRA_ALBUM_ID),
             durationSec = ((metadata.durationMs ?: 0L) / 1000).toInt(),
             imageUrl = metadata.artworkUri?.toString(),
+            artistRefs = artistRefs(metadata.extras),
         )
+    }
+
+    private fun artistRefs(extras: Bundle?): List<ArtistRef> {
+        val ids = extras?.getStringArray(EXTRA_ARTIST_IDS) ?: return emptyList()
+        val names = extras.getStringArray(EXTRA_ARTIST_NAMES) ?: return emptyList()
+        return ids.zip(names) { id, name -> ArtistRef(id, name) }
     }
 }

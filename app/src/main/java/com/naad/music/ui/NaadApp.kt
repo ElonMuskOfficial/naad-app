@@ -59,6 +59,8 @@ import androidx.navigation3.ui.NavDisplay
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.ui.common.LocalSnackbars
+import com.naad.music.ui.common.LocalTrackNavigation
+import com.naad.music.ui.common.TrackNavigation
 import com.naad.music.ui.common.Snackbars
 import com.naad.music.ui.designsystem.LocalNowPlaying
 import com.naad.music.ui.designsystem.NowPlaying
@@ -180,10 +182,27 @@ fun NaadApp(container: AppContainer) {
             ShortNavigationBarItemDefaults.colors(selectedIndicatorColor = Color.Transparent)
         }
 
+    // "Go to artist" / "Go to album" from the song menu or the full player: shrink the player to the mini player and
+    // close the queue, then open the page on top of the current screen, so Back returns to where the user was.
+    val trackNavigation = remember(destinations) {
+        TrackNavigation(
+            openArtist = { id ->
+                playerExpanded = false
+                queueOpen = false
+                destinations.openArtist(id)
+            },
+            openAlbum = { id ->
+                playerExpanded = false
+                queueOpen = false
+                destinations.openAlbum(id)
+            },
+        )
+    }
     CompositionLocalProvider(
         LocalSnackbars provides snackbars,
         LocalScreenMargin provides screenMarginFor(adaptiveInfo),
         LocalNowPlaying provides NowPlaying(playerState.track?.id, playerState.isPlaying),
+        LocalTrackNavigation provides trackNavigation,
     ) {
         NavigationSuiteScaffold(
             navigationSuiteType = navigationSuiteType,

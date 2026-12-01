@@ -20,6 +20,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.naad.music.R
+import com.naad.music.ui.common.LocalTrackNavigation
 import com.naad.music.model.Track
 import com.naad.music.ui.common.TrackActions
 import com.naad.music.ui.common.formatDuration
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
  * A song's options: a Material modal bottom sheet headed by the song's title (up to two lines), all its artists and its length ("Artist, Artist • 3:45"), with the like toggle and a
  * close button beside it, then a divider and the actions. Opened from a song row's ⋮ and from the full player's ⋮.
  * Choosing an action closes the sheet first, with its slide-down, and then runs it; the like toggle keeps it open.
+ * "Go to album" and "Go to artist" appear when the song has an album id / artist ids ([LocalTrackNavigation]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,6 +86,26 @@ fun TrackOptionsSheet(track: Track, actions: TrackActions, onDismiss: () -> Unit
             colors = transparent,
             content = { Text("Add to queue") },
         )
+        // As in YouTube Music: "Go to artist" opens the first (main) artist; the full player's artist line has each.
+        val navigation = LocalTrackNavigation.current
+        val albumId = track.albumId
+        if (navigation != null && albumId != null) {
+            ListItem(
+                onClick = { close { navigation.openAlbum(albumId) } },
+                leadingContent = { Icon(painterResource(R.drawable.ic_album), contentDescription = null) },
+                colors = transparent,
+                content = { Text("Go to album") },
+            )
+        }
+        val artist = track.artistRefs.firstOrNull()
+        if (navigation != null && artist != null) {
+            ListItem(
+                onClick = { close { navigation.openArtist(artist.id) } },
+                leadingContent = { Icon(painterResource(R.drawable.ic_person), contentDescription = null) },
+                colors = transparent,
+                content = { Text("Go to artist") },
+            )
+        }
     }
 }
 

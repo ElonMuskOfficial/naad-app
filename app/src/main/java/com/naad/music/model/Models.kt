@@ -12,12 +12,21 @@ sealed interface MediaEntity {
 data class Track(
     override val id: String,
     val title: String,
+    /** The artists as one line of text, for display. */
     val artists: String,
     val album: String?,
     val albumId: String?,
     val durationSec: Int,
     override val imageUrl: String?,
+    /**
+     * The main artists one by one, so each can open its own page. Empty when the API gave no artist ids, and for
+     * songs saved before ids were kept: those show [artists] as plain text.
+     */
+    val artistRefs: List<ArtistRef> = emptyList(),
 ) : MediaEntity
+
+/** One artist of a song: enough to show the name and open the artist's page. */
+data class ArtistRef(val id: String, val name: String)
 
 data class Album(
     override val id: String,

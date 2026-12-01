@@ -3,6 +3,7 @@ package com.naad.music.data
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import app.cash.turbine.test
+import com.naad.music.model.ArtistRef
 import com.naad.music.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -153,5 +154,37 @@ class LikedSongsStoreTest {
         val text = file.readText()
         assertTrue(text.contains("\"id\":\"saavn:1\""))
         assertTrue(listOf("encrypted", "stream", "_320", ".mp4").none { it in text })
+    }
+
+    @Test
+    fun `artist ids survive a restart`() = runBlocking {
+        val file = folder.newFile()
+        val withArtists = track(1).copy(artistRefs = listOf(ArtistRef("saavn:a", "A"), ArtistRef("saavn:b", "B")))
+        val first = Instance(file)
+        first.store.toggle(withArtists)
+        first.close()
+
+        val second = Instance(file)
+        try {
+            assertEquals(listOf(withArtists), second.store.tracks.first())
+        } finally {
+            second.close()
+        }
+    }
+
+    @Test
+    fun `songs saved before artist ids were kept still load, without links`() = runBlocking {
+        val file = folder.newFile().apply {
+            writeText("""{"tracks":[{"id":"saavn:9","title":"T","artists":"A, B","albumId":"saavn:7"}]}""")
+        }
+        val db = Instance(file)
+        try {
+            val loaded = db.store.tracks.first().single()
+            assertEquals("A, B", loaded.artists)
+            assertEquals("saavn:7", loaded.albumId)
+            assertEquals(emptyList<ArtistRef>(), loaded.artistRefs)
+        } finally {
+            db.close()
+        }
     }
 }
