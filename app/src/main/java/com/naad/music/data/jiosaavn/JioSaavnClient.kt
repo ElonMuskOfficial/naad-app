@@ -37,19 +37,20 @@ class JioSaavnClient internal constructor(
         this(JioSaavnHttp(client, json, userAgent), json)
 
     /**
-     * Called at play time from Media3's ResolvingDataSource. Always the 320 kbps URL.
+     * Called at play time from Media3's ResolvingDataSource: the [kbps] URL, 320 unless the CDN has no such file
+     * for this song (see `StreamQuality`).
      */
-    suspend fun resolveStream(trackId: String): SourceResult<Uri> =
-        resolveStreamUrl(trackId).map { it.toUri() }
+    suspend fun resolveStream(trackId: String, kbps: Int = 320): SourceResult<Uri> =
+        resolveStreamUrl(trackId, kbps).map { it.toUri() }
 
-    internal suspend fun resolveStreamUrl(trackId: String): SourceResult<String> {
+    internal suspend fun resolveStreamUrl(trackId: String, kbps: Int = 320): SourceResult<String> {
         val rawId = stripIdPrefix(trackId)
         return http.get("song.getDetails", mapOf("pids" to rawId)).flatMap { body ->
             val song = findSong(body, rawId) ?: return@flatMap bad()
             val encrypted = song.more_info?.encrypted_media_url?.takeIf { it.isNotBlank() }
                 ?: return@flatMap bad()
             val direct = JioSaavnStreamResolver.decrypt(encrypted) ?: return@flatMap bad()
-            SourceResult.Success(JioSaavnStreamResolver.to320(direct))
+            SourceResult.Success(JioSaavnStreamResolver.toBitrate(direct, kbps))
         }
     }
 
@@ -119,26 +120,44 @@ class JioSaavnClient internal constructor(
             }
         }
 
-    /** One request with `n=100`: the API returns the whole list for playlists up to that size. */
-    suspend fun playlist(playlistId: String): SourceResult<PlaylistDetails> =
+    /**
+     * The whole playlist, 100 songs per request: the first page has the details and the total (`list_count`); later
+     * pages are fetched until that many songs are in, a page comes back empty or adds nothing new (in case the API
+     * ignores `p` and repeats a page), or [MAX_PLAYLIST_PAGES] is reached. A later page that fails just ends the list
+     * there, so a big playlist still opens with what loaded.
+     */
+    suspend fun playlist(playlistId: String): SourceResult<PlaylistDetails> {
+        val rawId = stripIdPrefix(playlistId)
+        return playlistPage(rawId, page = 1).flatMap { dto ->
+            val item = dto.asItem()
+            val playlist = item.toPlaylist() ?: return@flatMap bad()
+            val total = dto.list_count?.toIntOrNull() ?: playlist.songCount ?: 0
+            val tracks = dto.list.mapNotNull { it.toTrack() }.toMutableList()
+            val seen = tracks.mapTo(HashSet()) { it.id }
+            var page = 1
+            while (tracks.size < total && page < MAX_PLAYLIST_PAGES) {
+                page++
+                val more = (playlistPage(rawId, page) as? SourceResult.Success)?.value?.list.orEmpty()
+                    .mapNotNull { it.toTrack() }
+                    .filter { seen.add(it.id) }
+                if (more.isEmpty()) break
+                tracks += more
+            }
+            SourceResult.Success(
+                PlaylistDetails(
+                    playlist = playlist.copy(songCount = playlist.songCount ?: dto.list_count?.toIntOrNull()),
+                    description = cleanDescription(dto.header_desc),
+                    tracks = tracks,
+                ),
+            )
+        }
+    }
+
+    private suspend fun playlistPage(rawId: String, page: Int): SourceResult<ListDetailsDto> =
         http.get(
             "playlist.getDetails",
-            mapOf("listid" to stripIdPrefix(playlistId), "p" to "1", "n" to "100"),
-        ).flatMap { body ->
-            decode<ListDetailsDto>(body).flatMap { dto ->
-                val item = dto.asItem()
-                val playlist = item.toPlaylist() ?: return@flatMap bad()
-                SourceResult.Success(
-                    PlaylistDetails(
-                        playlist = playlist.copy(
-                            songCount = playlist.songCount ?: dto.list_count?.toIntOrNull(),
-                        ),
-                        description = cleanDescription(dto.header_desc),
-                        tracks = dto.list.mapNotNull { it.toTrack() },
-                    ),
-                )
-            }
-        }
+            mapOf("listid" to rawId, "p" to page.toString(), "n" to PLAYLIST_PAGE_SIZE),
+        ).flatMap { decode<ListDetailsDto>(it) }
 
     // --- helpers -------------------------------------------------------------------------
 
@@ -190,6 +209,10 @@ class JioSaavnClient internal constructor(
 
     private companion object {
         const val PAGE_SIZE = "20"
+        const val PLAYLIST_PAGE_SIZE = "100"
+
+        /** 10 pages of 100: enough for any real playlist, and a hard stop if the API misbehaves. */
+        const val MAX_PLAYLIST_PAGES = 10
         val HOME_SECTIONS = listOf(
             "new_trending" to "Trending now",
             "new_albums" to "New releases",

@@ -48,4 +48,10 @@ class JioSaavnStreamResolverTest {
     fun `appends 320 when there is no bitrate suffix`() {
         assertEquals("https://x/y_320.mp4", JioSaavnStreamResolver.to320("https://x/y.mp4"))
     }
+
+    @Test
+    fun `builds the lower bitrates used when 320 is missing`() {
+        assertEquals("https://x/abc_160.mp4", JioSaavnStreamResolver.toBitrate("https://x/abc_96.mp4", 160))
+        assertEquals("https://x/abc_96.mp4", JioSaavnStreamResolver.toBitrate("https://x/abc_320.mp4", 96))
+    }
 }

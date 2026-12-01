@@ -13,20 +13,21 @@ import java.io.IOException
 import java.io.InterruptedIOException
 
 /**
- * Resolves `saavn:<id>` URIs to the 320 kbps CDN URL at the moment ExoPlayer opens the data source, so
- * queue items stay valid even if CDN URLs expire. Runs on ExoPlayer's loader
- * thread, which is why blocking here is fine. Other URIs pass through untouched.
+ * Resolves `saavn:<id>` URIs to a CDN URL at the moment ExoPlayer opens the data source, so queue items stay valid
+ * even if CDN URLs expire. The URL is the 320 kbps one unless [quality] has stepped that song down. Runs on
+ * ExoPlayer's loader thread, which is why blocking here is fine. Other URIs pass through untouched.
  */
 @UnstableApi
 class SaavnUriResolver(
     private val client: JioSaavnClient,
     private val cache: ExpiringCache<String, Uri> = ExpiringCache(ttlMs = 5 * 60_000L),
+    private val quality: StreamQuality = StreamQuality(),
 ) : ResolvingDataSource.Resolver {
 
     override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
         if (dataSpec.uri.scheme != SCHEME) return dataSpec
         val trackId = dataSpec.uri.toString()
-        val resolved = cache.get(trackId) ?: resolve(trackId).also { cache.put(trackId, it) }
+        val resolved = cache.get(trackId) ?: resolve(trackId, quality.kbpsFor(trackId)).also { cache.put(trackId, it) }
         return dataSpec.withUri(resolved)
     }
 
@@ -35,9 +36,20 @@ class SaavnUriResolver(
         if (uri.scheme == SCHEME) cache.remove(uri.toString())
     }
 
-    private fun resolve(trackId: String): Uri {
+    /**
+     * The CDN has no file at the current bitrate for [uri]: drop its URL and use the next lower bitrate on the next
+     * open. False when there is no lower bitrate left (or [uri] isn't a `saavn:` URI).
+     */
+    fun stepDown(uri: Uri): Boolean {
+        if (uri.scheme != SCHEME) return false
+        val trackId = uri.toString()
+        cache.remove(trackId)
+        return quality.stepDown(trackId)
+    }
+
+    private fun resolve(trackId: String, kbps: Int): Uri {
         val result = try {
-            runBlocking { client.resolveStream(trackId) }
+            runBlocking { client.resolveStream(trackId, kbps) }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             throw InterruptedIOException("Interrupted while resolving $trackId")

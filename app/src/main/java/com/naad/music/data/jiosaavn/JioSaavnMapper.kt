@@ -52,8 +52,15 @@ private fun String?.toImageUrl(): String? =
 
 private fun String?.clean(): String? = this?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() }
 
+/**
+ * JioSaavn joins several artists in one name with `|` ("Sachin-Jigar|Arijit Singh"); this shows them the way the rest
+ * of the app lists artists, "Sachin-Jigar, Arijit Singh". Only for artist names: titles keep a `|` they use on purpose.
+ */
+fun artistName(name: String): String =
+    name.split('|').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+
 private fun ArtistMapDto?.primaryNames(): String? =
-    this?.primary_artists?.mapNotNull { it.name.clean() }?.distinct()?.joinToString(", ")?.takeIf { it.isNotEmpty() }
+    this?.primary_artists?.mapNotNull { it.name.clean()?.let(::artistName) }?.distinct()?.joinToString(", ")?.takeIf { it.isNotEmpty() }
 
 private fun ItemDto.artistsText(): String =
     more_info?.artistMap.primaryNames() ?: more_info?.music.clean() ?: subtitle.clean() ?: ""
@@ -86,7 +93,7 @@ fun ItemDto.toAlbum(): Album? {
 
 fun ItemDto.toArtist(): Artist? {
     val rawId = id?.takeIf { it.isNotBlank() } ?: return null
-    val name = (name ?: title).clean() ?: return null
+    val name = (name ?: title).clean()?.let(::artistName)?.takeIf { it.isNotEmpty() } ?: return null
     return Artist(id = prefixId(rawId), name = name, imageUrl = image.toImageUrl())
 }
 
@@ -135,6 +142,7 @@ fun autocompleteSuggestions(body: JsonObject, perGroup: Int = 3): List<Suggestio
         items.mapNotNull { element ->
             val item = element as? JsonObject ?: return@mapNotNull null
             val title = (item["title"] as? JsonPrimitive)?.contentOrNull?.let(::decodeHtmlEntities)?.trim()
+                ?.let { if (type == SearchType.Artists) artistName(it) else it }
             if (title.isNullOrEmpty()) return@mapNotNull null
             val info = item["more_info"] as? JsonObject
             val detail = when (type) {

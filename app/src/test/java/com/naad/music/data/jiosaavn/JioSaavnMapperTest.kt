@@ -135,4 +135,19 @@ class JioSaavnMapperTest {
         assertNull(cleanDescription("   "))
         assertNull(cleanDescription(null))
     }
+
+    @Test
+    fun `pipe-joined artist names read as a list`() {
+        assertEquals("Sachin-Jigar, Arijit Singh", artistName("Sachin-Jigar|Arijit Singh"))
+        assertEquals("A, B", artistName(" A | | B "))
+        assertEquals("Arijit Singh", artistName("Arijit Singh"))
+        val artist = ItemDto(id = "1", name = "Pritam|Arijit Singh", type = "artist").toArtist()!!
+        assertEquals("Pritam, Arijit Singh", artist.name)
+    }
+
+    @Test
+    fun `a title keeps a pipe it uses on purpose`() {
+        val playlist = ItemDto(id = "1", title = "Top 50 | Hindi", type = "playlist").toPlaylist()!!
+        assertEquals("Top 50 | Hindi", playlist.title)
+    }
 }

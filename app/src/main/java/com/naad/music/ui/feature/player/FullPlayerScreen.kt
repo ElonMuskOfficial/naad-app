@@ -54,14 +54,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.ui.compose.indicators.TimeText
 import androidx.media3.ui.compose.material3.buttons.NextButton
 import androidx.media3.ui.compose.material3.buttons.PlayPauseButton
 import androidx.media3.ui.compose.material3.buttons.PreviousButton
 import androidx.media3.ui.compose.material3.buttons.RepeatButton
 import androidx.media3.ui.compose.material3.buttons.ShuffleButton
-import androidx.media3.ui.compose.material3.indicator.DurationText
-import androidx.media3.ui.compose.material3.indicator.PositionText
-import androidx.media3.ui.compose.material3.indicator.ProgressSlider
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.ui.common.rememberTrackActions
@@ -70,7 +69,7 @@ import com.naad.music.ui.designsystem.SectionGap
 
 /**
  * The content of the full player's bottom sheet: artwork, title, a like button, and Media3's own controls
- * (progress slider, times, previous / play-pause / next, shuffle and repeat). Those controls read and drive the
+ * (seek bar, times, previous / play-pause / next, shuffle and repeat). Those controls read and drive the
  * player themselves, so there is no seek or button state to keep here. The sheet around it is full screen and
  * supplies dragging down to close and the back gesture.
  */
@@ -216,7 +215,7 @@ private fun PlayerArtwork(url: String?, modifier: Modifier) {
 }
 
 /**
- * Title and artist, Media3's progress slider and times, and its transport buttons. With [onMore] set, the song's ⋮
+ * Title and artist, the seek bar ([PlayerProgressBar]) and times, and its transport buttons. With [onMore] set, the song's ⋮
  * sits at the end of the title row (the two-pane layout has no top bar over the controls). [titleGap] is the space
  * between the title and the slider.
  */
@@ -262,18 +261,12 @@ private fun PlayerControls(
 
     Spacer(Modifier.height(titleGap))
 
-    // The slider's track starts about 2 dp inside the slider, so this puts the track itself on the margin.
-    ProgressSlider(mediaPlayer, Modifier.padding(horizontal = margin - SliderTrackInset))
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = margin),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
-        PositionText(mediaPlayer, color = timeColor)
-        DurationText(mediaPlayer, color = timeColor)
-    }
+    // Spacing and sizes measured from YouTube Music's player: about 12 dp from the line to the times, 12 sp times,
+    // and about 5 dp from the times to the buttons.
+    PlayerProgressBar(mediaPlayer, Modifier.padding(horizontal = margin))
+    PlayerTimes(mediaPlayer, Modifier.fillMaxWidth().padding(horizontal = margin))
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(1.dp))
 
     Row(
         // Shuffle and repeat are 48 dp buttons whose icons start about 16 dp inside, so this puts the icons' edges on
@@ -338,5 +331,20 @@ private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp
 private val QueueOpenDrag = 24.dp
 private const val QueueOpenFling = 1000f
 
-
-private val SliderTrackInset = 2.dp
+/**
+ * Position on the left, length on the right, under the seek bar. Media3's own `PositionText`/`DurationText` fix their
+ * text style, so this draws the same two strings (Media3's formatter, its once-a-second updates) at 12 sp, the size
+ * YouTube Music uses. Tabular digits keep the numbers from shifting as they change.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayerTimes(mediaPlayer: Player?, modifier: Modifier = Modifier) {
+    TimeText(mediaPlayer) {
+        val style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(Util.getStringForTime(currentPositionMs), style = style, color = color, maxLines = 1)
+            Text(Util.getStringForTime(durationMs), style = style, color = color, maxLines = 1)
+        }
+    }
+}

@@ -6,7 +6,8 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Turns a song's `encrypted_media_url` into a playable CDN URL.
- * Base64 -> DES/ECB/PKCS5Padding with the constant key -> UTF-8 URL -> `_320.mp4`.
+ * Base64 -> DES/ECB/PKCS5Padding with the constant key -> UTF-8 URL -> `_<kbps>.mp4` (320 unless a lower quality is
+ * asked for, see [StreamQuality]).
  */
 object JioSaavnStreamResolver {
     private const val DES_KEY = "38346591"
@@ -25,9 +26,12 @@ object JioSaavnStreamResolver {
     }
 
     /** `..._96.mp4` -> `..._320.mp4`. */
-    fun to320(directUrl: String): String = when {
-        BITRATE_SUFFIX.containsMatchIn(directUrl) -> directUrl.replace(BITRATE_SUFFIX, "_320.mp4")
-        directUrl.endsWith(".mp4") -> directUrl.removeSuffix(".mp4") + "_320.mp4"
+    fun to320(directUrl: String): String = toBitrate(directUrl, 320)
+
+    /** `..._96.mp4` -> `..._<kbps>.mp4`; a URL without a bitrate suffix gets one, anything else is left alone. */
+    fun toBitrate(directUrl: String, kbps: Int): String = when {
+        BITRATE_SUFFIX.containsMatchIn(directUrl) -> directUrl.replace(BITRATE_SUFFIX, "_$kbps.mp4")
+        directUrl.endsWith(".mp4") -> directUrl.removeSuffix(".mp4") + "_$kbps.mp4"
         else -> directUrl
     }
 }

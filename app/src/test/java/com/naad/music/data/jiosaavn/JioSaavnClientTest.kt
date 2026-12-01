@@ -145,7 +145,7 @@ class JioSaavnClientTest {
     }
 
     @Test
-    fun `playlist returns the whole list in one request`() = runTest {
+    fun `playlist that fits in one page is one request`() = runTest {
         val details = client.playlist("saavn:932189657").value()
 
         assertEquals("Best Of Dance - Hindi", details.playlist.title)
@@ -154,6 +154,64 @@ class JioSaavnClientTest {
         assertTrue(details.description!!.startsWith("Top dance songs in Hindi."))
         assertEquals("932189657", server.requests.last().url.queryParameter("listid"))
         assertEquals("100", server.requests.last().url.queryParameter("n"))
+        assertEquals("1", server.requests.last().url.queryParameter("p"))
+        assertEquals(1, server.requests.count { it.url.queryParameter("__call") == "playlist.getDetails" })
+    }
+
+    /** A playlist of [total] songs served [pageSize] at a time; [pageFor] can override what a page returns. */
+    private fun pagedPlaylist(
+        total: Int,
+        pageSize: Int = 100,
+        pageFor: (Int) -> IntRange? = { p -> ((p - 1) * pageSize until minOf(p * pageSize, total)) },
+    ) = FakeServer { request ->
+        val page = request.url.queryParameter("p")!!.toInt()
+        val range = pageFor(page)
+        if (range == null) {
+            textResponse(request, "", code = 500)
+        } else {
+            val songs = range.joinToString(",") { """{"id":"s$it","title":"Song $it","type":"song"}""" }
+            textResponse(
+                request,
+                """{"id":"77","title":"Big list","type":"playlist","list_count":"$total","list":[$songs]}""",
+            )
+        }
+    }
+
+    @Test
+    fun `playlist over 100 songs loads every page in order`() = runTest {
+        val server = pagedPlaylist(total = 250)
+        val details = server.jioSaavn().playlist("saavn:77").value()
+
+        assertEquals(250, details.tracks.size)
+        assertEquals((0 until 250).map { "saavn:s$it" }, details.tracks.map { it.id })
+        assertEquals(listOf("1", "2", "3"), server.requests.map { it.url.queryParameter("p") })
+    }
+
+    @Test
+    fun `playlist paging stops when the api repeats a page`() = runTest {
+        // The API ignores p and always sends the first 100: no duplicates, and no endless loop.
+        val server = pagedPlaylist(total = 300, pageFor = { 0 until 100 })
+        val details = server.jioSaavn().playlist("saavn:77").value()
+
+        assertEquals(100, details.tracks.size)
+        assertEquals(2, server.requests.size)
+    }
+
+    @Test
+    fun `playlist paging stops at the page limit`() = runTest {
+        val server = pagedPlaylist(total = 5_000)
+        val details = server.jioSaavn().playlist("saavn:77").value()
+
+        assertEquals(1_000, details.tracks.size)
+        assertEquals(10, server.requests.size)
+    }
+
+    @Test
+    fun `a later playlist page that fails keeps what loaded`() = runTest {
+        val server = pagedPlaylist(total = 250, pageFor = { p -> if (p == 1) 0 until 100 else null })
+        val details = server.jioSaavn().playlist("saavn:77").value()
+
+        assertEquals(100, details.tracks.size)
     }
 
     @Test
@@ -162,6 +220,14 @@ class JioSaavnClientTest {
 
         assertEquals("https://aac.saavncdn.com/871/c2febd353f3a076a406fa37510f31f9f_320.mp4", url)
         assertEquals("rjkrTnma", server.requests.last().url.queryParameter("pids"))
+    }
+
+    @Test
+    fun `resolveStreamUrl asks for a lower bitrate when told to`() = runTest {
+        assertEquals(
+            "https://aac.saavncdn.com/871/c2febd353f3a076a406fa37510f31f9f_160.mp4",
+            client.resolveStreamUrl("saavn:rjkrTnma", kbps = 160).value(),
+        )
     }
 
     @Test

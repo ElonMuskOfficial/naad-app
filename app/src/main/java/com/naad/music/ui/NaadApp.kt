@@ -60,6 +60,8 @@ import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.ui.common.LocalSnackbars
 import com.naad.music.ui.common.Snackbars
+import com.naad.music.ui.designsystem.LocalNowPlaying
+import com.naad.music.ui.designsystem.NowPlaying
 import com.naad.music.ui.designsystem.LocalScreenMargin
 import com.naad.music.ui.designsystem.MiniPlayer
 import com.naad.music.ui.designsystem.screenMarginFor
@@ -178,7 +180,11 @@ fun NaadApp(container: AppContainer) {
             ShortNavigationBarItemDefaults.colors(selectedIndicatorColor = Color.Transparent)
         }
 
-    CompositionLocalProvider(LocalSnackbars provides snackbars, LocalScreenMargin provides screenMarginFor(adaptiveInfo)) {
+    CompositionLocalProvider(
+        LocalSnackbars provides snackbars,
+        LocalScreenMargin provides screenMarginFor(adaptiveInfo),
+        LocalNowPlaying provides NowPlaying(playerState.track?.id, playerState.isPlaying),
+    ) {
         NavigationSuiteScaffold(
             navigationSuiteType = navigationSuiteType,
             navigationItems = {
