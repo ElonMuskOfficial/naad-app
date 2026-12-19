@@ -15,6 +15,7 @@ import com.naad.music.AppContainer
 import com.naad.music.model.AlbumDetails
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.ResourceContent
+import com.naad.music.ui.common.sectionRows
 import com.naad.music.ui.common.ResourceViewModel
 import com.naad.music.ui.common.rememberTrackActions
 import com.naad.music.ui.designsystem.BackBar
@@ -56,6 +57,7 @@ fun AlbumScreen(albumId: String, container: AppContainer, destinations: Destinat
                     itemsIndexed(tracks) { index, track ->
                         TrackRow(track, number = index + 1, actions = actions, onClick = { player.play(tracks, index) })
                     }
+                    sectionRows(details.sections, player, destinations)
                 }
             }
         }

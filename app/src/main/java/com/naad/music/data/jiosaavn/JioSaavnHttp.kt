@@ -6,6 +6,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -22,7 +24,8 @@ import kotlin.coroutines.resume
 /**
  * One GET against `api.php` that returns the decoded body as a [JsonObject], or a [SourceError].
  *
- * - Every call sends `__call`, `_format=json`, `_marker=0`, `ctx=android`, `api_version=4`.
+ * - Every call sends `__call`, `_format=json`, `_marker=0`, `ctx=android`, `api_version=4`. A `web` call goes to
+ *   `www.jiosaavn.com` with `ctx=web6dot0` instead: some data (home `modules`, page modules) only comes back there.
  * - Errors arrive as HTTP 200, so the body is inspected before anything decodes it.
  * - Network errors and 5xx are retried (1 s, then 2 s); API errors and 4xx never are;
  *   403/429 map to [SourceError.Unavailable].
@@ -32,6 +35,7 @@ class JioSaavnHttp(
     private val json: Json,
     private val userAgent: String,
     private val baseUrl: HttpUrl = DEFAULT_BASE_URL.toHttpUrl(),
+    private val webBaseUrl: HttpUrl = WEB_BASE_URL.toHttpUrl(),
     private val retryDelaysMs: List<Long> = listOf(1_000L, 2_000L),
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
@@ -39,8 +43,25 @@ class JioSaavnHttp(
      * [retry] is on for calls that a screen waits on. Turn it off for ones that are only a convenience and go stale
      * within a second (autocomplete): a failure is reported at once instead of after the 1 s and 2 s waits.
      */
-    suspend fun get(call: String, params: Map<String, String> = emptyMap(), retry: Boolean = true): SourceResult<JsonObject> {
-        val request = buildRequest(call, params)
+    suspend fun get(
+        call: String,
+        params: Map<String, String> = emptyMap(),
+        retry: Boolean = true,
+        web: Boolean = false,
+    ): SourceResult<JsonObject> = when (val result = getElement(call, params, retry, web)) {
+        is SourceResult.Success -> (result.value as? JsonObject)?.let { SourceResult.Success(it) }
+            ?: SourceResult.Failure(SourceError.BadPayload)
+        is SourceResult.Failure -> result
+    }
+
+    /** Like [get], for calls whose answer can be a JSON array (recommendation lists). */
+    suspend fun getElement(
+        call: String,
+        params: Map<String, String> = emptyMap(),
+        retry: Boolean = true,
+        web: Boolean = false,
+    ): SourceResult<JsonElement> {
+        val request = buildRequest(call, params, web)
         var attempt = 0
         while (true) {
             val result = execute(request)
@@ -51,19 +72,19 @@ class JioSaavnHttp(
         }
     }
 
-    private fun buildRequest(call: String, params: Map<String, String>): Request {
-        val url = baseUrl.newBuilder().apply {
+    private fun buildRequest(call: String, params: Map<String, String>, web: Boolean): Request {
+        val url = (if (web) webBaseUrl else baseUrl).newBuilder().apply {
             addQueryParameter("__call", call)
             addQueryParameter("_format", "json")
             addQueryParameter("_marker", "0")
-            addQueryParameter("ctx", "android")
+            addQueryParameter("ctx", if (web) "web6dot0" else "android")
             addQueryParameter("api_version", "4")
             params.forEach { (k, v) -> addQueryParameter(k, v) }
         }.build()
         return Request.Builder().url(url).header("User-Agent", userAgent).get().build()
     }
 
-    private suspend fun execute(request: Request): SourceResult<JsonObject> {
+    private suspend fun execute(request: Request): SourceResult<JsonElement> {
         val response = try {
             client.newCall(request).await()
         } catch (_: IOException) {
@@ -72,7 +93,7 @@ class JioSaavnHttp(
         return response.use { parse(it) }
     }
 
-    private fun parse(response: Response): SourceResult<JsonObject> {
+    private fun parse(response: Response): SourceResult<JsonElement> {
         val code = response.code
         if (code == 403 || code == 429) return SourceResult.Failure(SourceError.Unavailable)
         if (!response.isSuccessful) return SourceResult.Failure(SourceError.Http(code))
@@ -82,17 +103,17 @@ class JioSaavnHttp(
         } catch (_: IOException) {
             return SourceResult.Failure(SourceError.Network)
         }
-        val obj = parseObject(text) ?: return SourceResult.Failure(SourceError.BadPayload)
-        detectApiError(obj)?.let { return SourceResult.Failure(it) }
-        return SourceResult.Success(obj)
+        val element = parseBody(text) ?: return SourceResult.Failure(SourceError.BadPayload)
+        if (element is JsonObject) detectApiError(element)?.let { return SourceResult.Failure(it) }
+        return SourceResult.Success(element)
     }
 
-    /** Parses [text] as a JSON object; tolerates junk before the first `{`. */
-    private fun parseObject(text: String): JsonObject? {
-        val start = text.indexOf('{')
+    /** Parses [text] as a JSON object or array; tolerates junk before the first `{` or `[`. */
+    private fun parseBody(text: String): JsonElement? {
+        val start = text.indexOfFirst { it == '{' || it == '[' }
         if (start < 0) return null
         return try {
-            json.parseToJsonElement(text.substring(start)) as? JsonObject
+            json.parseToJsonElement(text.substring(start)).takeIf { it is JsonObject || it is JsonArray }
         } catch (_: SerializationException) {
             null
         } catch (_: IllegalArgumentException) {
@@ -115,6 +136,7 @@ class JioSaavnHttp(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://www.saavn.com/api.php"
+        const val WEB_BASE_URL = "https://www.jiosaavn.com/api.php"
     }
 }
 

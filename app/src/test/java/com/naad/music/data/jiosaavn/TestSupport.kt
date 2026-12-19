@@ -46,6 +46,7 @@ class FakeServer(private val handler: (Request) -> Response) {
             val name = overrides[call] ?: buildString {
                 append(call.replace('.', '_'))
                 if (call == "search.getMoreResults" && type != null) append("_$type")
+                if (call == "webapi.get") append("_" + request.url.queryParameter("type"))
                 append(".json")
             }
             textResponse(request, fixture(name))

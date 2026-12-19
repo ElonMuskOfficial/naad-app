@@ -16,6 +16,7 @@ import com.naad.music.model.SearchPage
 import com.naad.music.model.SearchType
 import com.naad.music.model.Suggestion
 import com.naad.music.ui.common.LoadState
+import com.naad.music.ui.common.appendPage
 import com.naad.music.ui.common.toLoadState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -68,6 +69,21 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
         get() = resultsRequested && queryState.text.toString().trim() == submittedQuery
 
     private var job: Job? = null
+
+    /** True while the next page of [results] loads (see [loadMore]). */
+    var loadingMore by mutableStateOf(false)
+        private set
+
+    /** True if loading the next page failed; [loadMore] tries it again. */
+    var loadMoreFailed by mutableStateOf(false)
+        private set
+
+    /** True while [results] has more pages to load. */
+    var hasMore by mutableStateOf(false)
+        private set
+
+    private var nextPage = 2
+    private var moreJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -126,6 +142,8 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
 
     fun clear() {
         job?.cancel()
+        moreJob?.cancel()
+        hasMore = false
         resultsRequested = false
         _suggestions.value = emptyList()
         queryState.clearText()
@@ -137,8 +155,43 @@ class SearchViewModel(private val client: JioSaavnClient) : ViewModel() {
         val q = submittedQuery ?: return
         val searchType = type
         job?.cancel()
+        moreJob?.cancel()
+        loadingMore = false
+        loadMoreFailed = false
+        hasMore = false
+        nextPage = 2
         _results.value = LoadState.Loading
-        job = viewModelScope.launch { _results.value = client.search(q, searchType).toLoadState() }
+        job = viewModelScope.launch {
+            val result = client.search(q, searchType).toLoadState()
+            _results.value = result
+            val page = (result as? LoadState.Loaded)?.value
+            hasMore = page != null && page.items.isNotEmpty() && page.items.size < page.total
+        }
+    }
+
+    /**
+     * Adds the next page (20 more) to the results, when the list nears its end. It stops at the search's `total`, or
+     * when a page adds nothing new (the song search answers any page number, so an empty page alone can't end it).
+     */
+    fun loadMore() {
+        if (!hasMore || loadingMore) return
+        val loaded = (_results.value as? LoadState.Loaded)?.value ?: return
+        val q = submittedQuery ?: return
+        val page = nextPage
+        loadingMore = true
+        loadMoreFailed = false
+        moreJob = viewModelScope.launch {
+            when (val result = client.search(q, loaded.type, page)) {
+                is SourceResult.Success -> {
+                    val appended = appendPage(loaded.items, result.value.items, loaded.total) { it.id }
+                    _results.value = LoadState.Loaded(loaded.copy(items = appended.items))
+                    hasMore = !appended.complete
+                    nextPage = page + 1
+                }
+                is SourceResult.Failure -> loadMoreFailed = true
+            }
+            loadingMore = false
+        }
     }
 
     companion object {

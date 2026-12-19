@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -58,7 +59,9 @@ import com.naad.music.model.Track
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.EmptyMessage
 import com.naad.music.ui.common.LoadState
+import com.naad.music.ui.common.LoadMoreEffect
 import com.naad.music.ui.common.LoadStateContent
+import com.naad.music.ui.common.LoadingMoreRow
 import com.naad.music.ui.common.ResourceContent
 import com.naad.music.ui.common.ResourceViewModel
 import com.naad.music.ui.common.TrackActions
@@ -101,10 +104,13 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
     // The keyboard takes the first system Back itself, as everywhere; this handles the ones after it.
     BackHandler { back() }
 
-    /** A song starts and opens the full player; anything else opens its own page. */
-    val open: (MediaEntity, List<Track>) -> Unit = { entity, tracks ->
+    /**
+     * A song starts on its own and opens the full player; autoplay (`AutoplayRadio`) follows it with similar songs, as in
+     * JioSaavn, instead of the other results. Anything else opens its own page.
+     */
+    val open: (MediaEntity, List<Track>) -> Unit = { entity, _ ->
         if (entity is Track) {
-            container.playerConnection.play(tracks, tracks.indexOf(entity))
+            container.playerConnection.play(listOf(entity))
             destinations.openPlayer()
         } else {
             destinations.open(entity)
@@ -154,7 +160,14 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
             when {
                 showingResults && current != null -> {
                     TypeChips(vm.type, vm::selectType)
-                    ResultsList(current, vm.submittedQuery.orEmpty(), actions, vm::retry, open)
+                    ResultsList(
+                        results = current,
+                        query = vm.submittedQuery.orEmpty(),
+                        actions = actions,
+                        onRetry = vm::retry,
+                        onOpen = open,
+                        paging = ResultsPaging(vm.hasMore, vm.loadMoreFailed, vm::loadMore),
+                    )
                 }
                 vm.queryState.text.isBlank() -> BrowseSections(container, open)
                 suggestions.isNotEmpty() -> SuggestionList(
@@ -251,6 +264,10 @@ private fun SuggestionList(suggestions: List<Suggestion>, onChoose: (Suggestion)
     }
 }
 
+/** Whether more results can load, whether the last try failed, and how to load them. */
+private class ResultsPaging(val hasMore: Boolean, val failed: Boolean, val loadMore: () -> Unit)
+
+/** The results, 20 at a time: the next page loads as the list nears its end. */
 @Composable
 private fun ResultsList(
     results: LoadState<SearchPage>,
@@ -258,6 +275,7 @@ private fun ResultsList(
     actions: TrackActions,
     onRetry: () -> Unit,
     onOpen: (MediaEntity, List<Track>) -> Unit,
+    paging: ResultsPaging,
 ) {
     LoadStateContent(results, onRetry = onRetry) { page ->
         if (page.items.isEmpty()) {
@@ -265,10 +283,14 @@ private fun ResultsList(
             return@LoadStateContent
         }
         val tracks = page.items.filterIsInstance<Track>()
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = PageBottomPadding)) {
+        // A new search (another query or type) starts at the top of a fresh list.
+        val listState = remember(query, page.type) { LazyListState() }
+        if (paging.hasMore && !paging.failed) LoadMoreEffect(listState, paging.loadMore)
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = PageBottomPadding)) {
             itemsIndexed(page.items) { _, entity ->
                 EntityRow(entity, actions = actions, onClick = { onOpen(entity, tracks) })
             }
+            if (paging.hasMore) item(key = "loading-more") { LoadingMoreRow(paging.failed, paging.loadMore) }
         }
     }
 }

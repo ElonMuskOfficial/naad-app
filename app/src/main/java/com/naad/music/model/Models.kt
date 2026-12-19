@@ -49,7 +49,24 @@ data class Playlist(
     override val imageUrl: String?,
 ) : MediaEntity
 
-/** A home-feed row. */
+/**
+ * A JioSaavn radio station (home rows "Radio Stations" and "Recommended Artist Stations"). Playing one asks JioSaavn
+ * for its songs; there is no page to open. [name] is what the station is created from: the station's name for a
+ * featured station, the artist's name for an artist station.
+ */
+data class RadioStation(
+    override val id: String,
+    val title: String,
+    val subtitle: String?,
+    override val imageUrl: String?,
+    val kind: Kind,
+    val name: String,
+    val language: String?,
+) : MediaEntity {
+    enum class Kind { Featured, Artist }
+}
+
+/** A titled row of a page (home, or the rows below an album, playlist or artist), as JioSaavn names and orders them. */
 data class Section(val title: String, val items: List<MediaEntity>)
 
 enum class SearchType { Songs, Albums, Artists, Playlists }
@@ -59,16 +76,35 @@ data class Suggestion(val title: String, val type: SearchType, val detail: Strin
 
 data class SearchPage(val type: SearchType, val total: Int, val items: List<MediaEntity>)
 
-data class AlbumDetails(val album: Album, val copyright: String?, val tracks: List<Track>)
+/** [sections] are JioSaavn's rows for the page (You Might Like, Top Albums from Same Year, …), empty if they failed. */
+data class AlbumDetails(
+    val album: Album,
+    val copyright: String?,
+    val tracks: List<Track>,
+    val sections: List<Section> = emptyList(),
+)
 
 data class ArtistDetails(
     val artist: Artist,
     val subtitle: String?,
     val topSongs: List<Track>,
+    /** How many songs the artist has in all ([topSongs] is the first few); null if the API didn't say. */
+    val songCount: Int? = null,
     val topAlbums: List<Album>,
+    /** JioSaavn's other rows for the artist (Just *artist*, Featured In, Singles, Latest Releases). */
+    val sections: List<Section> = emptyList(),
 )
 
-data class PlaylistDetails(val playlist: Playlist, val description: String?, val tracks: List<Track>)
+data class PlaylistDetails(
+    val playlist: Playlist,
+    val description: String?,
+    val tracks: List<Track>,
+    /** JioSaavn's rows for the page (Related Playlist, Currently Trending Playlists). */
+    val sections: List<Section> = emptyList(),
+)
+
+/** One page of a longer song list, and how many songs the whole list has. */
+data class SongPage(val tracks: List<Track>, val total: Int)
 
 /** The largest artwork JioSaavn serves; bigger size tokens return 404. */
 const val MAX_ARTWORK_PX = 500

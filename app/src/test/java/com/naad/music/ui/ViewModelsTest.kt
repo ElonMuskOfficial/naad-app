@@ -399,4 +399,79 @@ class ViewModelsTest {
         assertNull(vm.submittedQuery)
         assertNull(vm.results.value)
     }
+
+    // --- SearchViewModel: more pages -----------------------------------------------------
+
+    /** A song search of [total] results, 20 a page; [failPage] answers with a server error. */
+    private fun pagedSearch(total: Int, failPage: Int? = null) = com.naad.music.data.jiosaavn.FakeServer { request ->
+        val page = request.url.queryParameter("p")!!.toInt()
+        if (page == failPage) return@FakeServer com.naad.music.data.jiosaavn.textResponse(request, "oops", code = 500)
+        val from = (page - 1) * 20
+        val songs = (from until minOf(from + 20, total)).joinToString(",") { """{"id":"s$it","title":"Song $it","type":"song"}""" }
+        com.naad.music.data.jiosaavn.textResponse(request, """{"total":"$total","start":"${from + 1}","results":[$songs]}""")
+    }
+
+    private fun SearchViewModel.loadedCount() = (results.value as LoadState.Loaded).value.items.size
+
+    /** The fake server answers on OkHttp's threads, so wait (in real time, briefly) for the call to land. */
+    private suspend fun waitUntil(condition: () -> Boolean) = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        kotlinx.coroutines.withTimeout(5_000) { while (!condition()) kotlinx.coroutines.delay(5) }
+    }
+
+    private suspend fun SearchViewModel.searchAndWait() {
+        submit()
+        waitUntil { results.value is LoadState.Loaded }
+    }
+
+    private suspend fun SearchViewModel.loadMoreAndWait() {
+        loadMore()
+        waitUntil { !loadingMore }
+    }
+
+    @Test
+    fun `more results load a page at a time and stop at the total`() = runTest {
+        val server = pagedSearch(total = 45)
+        val vm = SearchViewModel(server.jioSaavn())
+        vm.queryState.setTextAndPlaceCursorAtEnd("q")
+        vm.searchAndWait()
+        assertEquals(20, vm.loadedCount())
+        assertTrue(vm.hasMore)
+
+        vm.loadMoreAndWait()
+        assertEquals(40, vm.loadedCount())
+        vm.loadMoreAndWait()
+        assertEquals(45, vm.loadedCount())
+        assertFalse(vm.hasMore)
+
+        vm.loadMore() // nothing left: no call
+        assertEquals(listOf("1", "2", "3"), server.requests.map { it.url.queryParameter("p") })
+    }
+
+    @Test
+    fun `a failed page keeps the results and can be tried again`() = runTest {
+        val vm = SearchViewModel(pagedSearch(total = 100, failPage = 2).jioSaavn())
+        vm.queryState.setTextAndPlaceCursorAtEnd("q")
+        vm.searchAndWait()
+        vm.loadMoreAndWait()
+
+        assertEquals(20, vm.loadedCount())
+        assertTrue(vm.loadMoreFailed)
+        assertTrue(vm.hasMore)
+    }
+
+    @Test
+    fun `a new search starts again from the first page`() = runTest {
+        val server = pagedSearch(total = 100)
+        val vm = SearchViewModel(server.jioSaavn())
+        vm.queryState.setTextAndPlaceCursorAtEnd("q")
+        vm.searchAndWait()
+        vm.loadMoreAndWait()
+        vm.selectType(com.naad.music.model.SearchType.Albums)
+        waitUntil { vm.results.value is LoadState.Loaded }
+        vm.selectType(com.naad.music.model.SearchType.Songs)
+        waitUntil { vm.results.value is LoadState.Loaded }
+
+        assertEquals(20, vm.loadedCount())
+        assertEquals("1", server.requests.last().url.queryParameter("p"))
+    }
 }

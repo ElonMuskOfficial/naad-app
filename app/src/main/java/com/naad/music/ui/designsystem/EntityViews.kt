@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naad.music.model.Artist
 import com.naad.music.model.MediaEntity
+import com.naad.music.model.RadioStation
 import com.naad.music.model.Track
 import com.naad.music.ui.common.TrackActions
 
@@ -40,7 +41,7 @@ fun EntityCard(entity: MediaEntity, onClick: () -> Unit, modifier: Modifier = Mo
         Artwork(
             url = entity.imageUrl,
             size = CardSize,
-            shape = if (entity is Artist) CircleShape else RoundedCornerShape(8.dp),
+            shape = if (entity.isRound()) CircleShape else RoundedCornerShape(8.dp),
         )
         Text(
             text = entity.titleText(),
@@ -59,6 +60,10 @@ fun EntityCard(entity: MediaEntity, onClick: () -> Unit, modifier: Modifier = Mo
         )
     }
 }
+
+/** Artists, and artist radio stations, show round artwork, as in JioSaavn. */
+private fun MediaEntity.isRound(): Boolean =
+    this is Artist || (this is RadioStation && kind == RadioStation.Kind.Artist)
 
 /**
  * A titled row of cards (home sections, the browse rows on Search, an artist's albums): the title, [TitleGap], then
@@ -104,7 +109,7 @@ fun EntityRow(
     ) {
         Artwork(
             url = entity.imageUrl,
-            shape = if (entity is Artist) CircleShape else RoundedCornerShape(6.dp),
+            shape = if (entity.isRound()) CircleShape else RoundedCornerShape(6.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

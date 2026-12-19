@@ -13,10 +13,18 @@ import com.naad.music.data.map
 import com.naad.music.model.AlbumDetails
 import com.naad.music.model.ArtistDetails
 import com.naad.music.model.PlaylistDetails
+import com.naad.music.model.RadioStation
 import com.naad.music.model.SearchPage
 import com.naad.music.model.SearchType
 import com.naad.music.model.Suggestion
 import com.naad.music.model.Section
+import com.naad.music.model.SongPage
+import com.naad.music.model.Track
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -54,24 +62,67 @@ class JioSaavnClient internal constructor(
         }
     }
 
-    suspend fun home(): SourceResult<List<Section>> =
-        http.get("app.getLaunchData", mapOf("user_stage" to "0", "p" to "1", "n" to "10")).flatMap { body ->
+    /**
+     * JioSaavn's home feed as the website gets it (`webapi.getLaunchData` on the web host): every section, with the
+     * server's titles and order from its `modules`. If that fails or comes back empty, the app feed (`app.getLaunchData`)
+     * with the four fixed sections of v1 is used instead.
+     */
+    suspend fun home(): SourceResult<List<Section>> {
+        val web = http.get("webapi.getLaunchData", web = true)
+        if (web is SourceResult.Success) {
+            val sections = moduleSections(web.value)
+            if (sections.isNotEmpty()) return SourceResult.Success(sections)
+        }
+        return http.get("app.getLaunchData", mapOf("user_stage" to "0", "p" to "1", "n" to "10")).flatMap { body ->
             val sections = launchSections(body)
             if (sections.isEmpty()) bad() else SourceResult.Success(sections)
         }
+    }
 
-    /** First page only (`p=1`, `n=20`). */
-    suspend fun search(query: String, type: SearchType): SourceResult<SearchPage> {
+    /**
+     * The songs to start [station] with: the station is created (`webradio.createFeaturedStation` or
+     * `createArtistStation`) and asked for its first batch. Autoplay then carries on from those songs.
+     */
+    suspend fun stationTracks(station: RadioStation): SourceResult<List<Track>> {
+        val created = when (station.kind) {
+            RadioStation.Kind.Featured -> http.get(
+                "webradio.createFeaturedStation",
+                buildMap {
+                    put("name", station.name)
+                    station.language?.let { put("language", it) }
+                },
+            )
+            RadioStation.Kind.Artist -> http.get(
+                "webradio.createArtistStation",
+                buildMap {
+                    put("name", station.name)
+                    put("query", station.name)
+                    station.language?.let { put("language", it) }
+                },
+            )
+        }
+        return created.flatMap { body ->
+            val id = (body["stationid"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: return@flatMap bad()
+            radioTracks(id, first = true)
+        }
+    }
+
+    /**
+     * One page of results (`n=20`), [page] counting from 1. The song search never runs out (a page far past `total` still
+     * returns songs), so callers stop at [SearchPage.total].
+     */
+    suspend fun search(query: String, type: SearchType, page: Int = 1): SourceResult<SearchPage> {
         val response = when (type) {
             SearchType.Songs -> http.get(
                 "search.getResults",
-                mapOf("q" to query, "p" to "1", "n" to PAGE_SIZE),
+                mapOf("q" to query, "p" to page.toString(), "n" to PAGE_SIZE),
             )
             else -> http.get(
                 "search.getMoreResults",
                 mapOf(
                     "query" to query,
-                    "p" to "1",
+                    "p" to page.toString(),
                     "n" to PAGE_SIZE,
                     "params" to """{"type":"${type.name.lowercase()}"}""",
                 ),
@@ -99,6 +150,7 @@ class JioSaavnClient internal constructor(
                         copyright = dto.more_info?.copyright_text?.let(::decodeHtmlEntities)?.trim()
                             ?.takeIf { it.isNotEmpty() },
                         tracks = dto.list.mapNotNull { it.toTrack() },
+                        sections = pageSections(pageToken(dto.perma_url), "album"),
                     ),
                 )
             }
@@ -114,9 +166,31 @@ class JioSaavnClient internal constructor(
                         artist = artist,
                         subtitle = dto.subtitle?.takeIf { it.isNotBlank() },
                         topSongs = dto.topSongs?.songs.orEmpty().mapNotNull { it.toTrack() },
+                        songCount = dto.topSongs?.total?.toIntOrNull(),
                         topAlbums = dto.topAlbums?.albums.orEmpty().mapNotNull { it.toAlbum() },
+                        sections = pageSections(pageToken(dto.urls?.songs), "artist"),
                     ),
                 )
+            }
+        }
+
+    /**
+     * One page of all the artist's songs, [ARTIST_SONGS_PAGE] at a time, most popular first; [page] counts from 0.
+     * `artist.getArtistPageDetails` takes the numeric id here (the token returns no songs) and pages with `page`.
+     */
+    suspend fun artistSongs(artistId: String, page: Int): SourceResult<SongPage> =
+        http.get(
+            "artist.getArtistPageDetails",
+            mapOf(
+                "artistId" to stripIdPrefix(artistId),
+                "n_song" to ARTIST_SONGS_PAGE.toString(),
+                "n_album" to "0",
+                "page" to page.toString(),
+            ),
+        ).flatMap { body ->
+            decode<ArtistPageDto>(body).map { dto ->
+                val tracks = dto.topSongs?.songs.orEmpty().mapNotNull { it.toTrack() }
+                SongPage(tracks, total = dto.topSongs?.total?.toIntOrNull() ?: tracks.size)
             }
         }
 
@@ -148,9 +222,52 @@ class JioSaavnClient internal constructor(
                     playlist = playlist.copy(songCount = playlist.songCount ?: dto.list_count?.toIntOrNull()),
                     description = cleanDescription(dto.header_desc),
                     tracks = tracks,
+                    sections = pageSections(pageToken(dto.perma_url), "playlist"),
                 ),
             )
         }
+    }
+
+    /**
+     * A radio station seeded with [trackIds], the way JioSaavn's own app starts autoplay: `entity_type=queue` and the
+     * songs' ids as a JSON array. Returns the station id for [radioTracks].
+     */
+    suspend fun queueStation(trackIds: List<String>): SourceResult<String> {
+        val ids = JsonArray(trackIds.map { JsonPrimitive(stripIdPrefix(it)) }).toString()
+        return http.get("webradio.createEntityStation", mapOf("entity_type" to "queue", "entity_id" to ids))
+            .flatMap { body ->
+                val id = (body["stationid"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                if (id == null) bad() else SourceResult.Success(id)
+            }
+    }
+
+    /**
+     * The station's next [count] songs; every call returns new ones. [first] is true on a station's first call, as the
+     * official app sends it. The answer is an object keyed "0", "1", … whose values hold `song`. A station the server no
+     * longer knows answers `{"stationid":"","error":"…"}` (a string, which [JioSaavnHttp] does not treat as an error), so
+     * that is checked here.
+     */
+    suspend fun radioTracks(stationId: String, first: Boolean, count: Int = RADIO_BATCH): SourceResult<List<Track>> =
+        http.get(
+            "webradio.getSong",
+            mapOf("stationid" to stationId, "k" to count.toString(), "first_fetch" to if (first) "1" else "0"),
+        ).flatMap { body ->
+            (body["error"] as? JsonPrimitive)?.contentOrNull?.let { message ->
+                return@flatMap SourceResult.Failure(SourceError.Api(code = null, message = message))
+            }
+            val tracks = body.entries
+                .mapNotNull { (key, value) -> key.toIntOrNull()?.let { it to value } }
+                .sortedBy { it.first }
+                .mapNotNull { (_, value) -> (value as? JsonObject)?.get("song")?.let(::itemOrNull)?.toTrack() }
+            SourceResult.Success(tracks)
+        }
+
+    private fun itemOrNull(element: JsonElement): ItemDto? = try {
+        json.decodeFromJsonElement(ItemDto.serializer(), element)
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
     }
 
     private suspend fun playlistPage(rawId: String, page: Int): SourceResult<ListDetailsDto> =
@@ -158,6 +275,64 @@ class JioSaavnClient internal constructor(
             "playlist.getDetails",
             mapOf("listid" to rawId, "p" to page.toString(), "n" to PLAYLIST_PAGE_SIZE),
         ).flatMap { decode<ListDetailsDto>(it) }
+
+    /**
+     * JioSaavn's extra rows for an album, playlist or artist page: `webapi.get` (web host) for the page's `modules`,
+     * then [moduleSections]. These rows are a bonus, so any failure gives no rows rather than failing the page. The
+     * page's own data (`list`, `artists`, and the artist's songs and albums, marked `client`) is already shown and skipped.
+     */
+    private suspend fun pageSections(token: String?, type: String): List<Section> {
+        if (token == null) return emptyList()
+        // The smallest page: only the modules and the data they point at are used.
+        val params = mapOf("token" to token, "type" to type, "p" to "1", "n" to "1", "n_song" to "1", "n_album" to "1")
+        val body = (http.get("webapi.get", params, retry = false, web = true) as? SourceResult.Success)?.value
+            ?: return emptyList()
+        return moduleSections(body)
+    }
+
+    /**
+     * Rows from a response's `modules` map, in the server's `position` order and with its titles. A module's `source` is
+     * either a key of the same response holding its items, or another call to make with `source_params` (run in
+     * parallel, at most [MAX_PARALLEL_MODULES] at a time). A module that fails, or whose items the app can't show
+     * (podcasts), is left out.
+     */
+    private suspend fun moduleSections(body: JsonObject): List<Section> {
+        val modules = (body["modules"] as? JsonObject)?.entries.orEmpty()
+            .mapNotNull { (key, value) -> (value as? JsonObject)?.let { key to it } }
+            .sortedBy { (_, module) -> module.text("position")?.toIntOrNull() ?: Int.MAX_VALUE }
+        val permits = Semaphore(MAX_PARALLEL_MODULES)
+        return coroutineScope {
+            modules.map { (key, module) ->
+                async {
+                    val title = module.text("title")?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: return@async null
+                    val source = module.text("source") ?: key
+                    if (source in PAGE_OWN_SOURCES) return@async null
+                    val items = body[source] ?: if ('.' in source) {
+                        permits.withPermit { fetchModule(source, module["source_params"] as? JsonObject) }
+                    } else {
+                        null
+                    }
+                    val entities = itemArray(items)?.mapNotNull { itemOrNull(it)?.toEntity() }.orEmpty()
+                    if (entities.isEmpty()) null else Section(title, entities)
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
+
+    private suspend fun fetchModule(call: String, params: JsonObject?): JsonElement? {
+        val query = params?.entries.orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()
+        return (http.getElement(call, query, retry = false) as? SourceResult.Success)?.value
+    }
+
+    /** A module's items: an array, or (`reco.getreco`) an object holding one array. */
+    private fun itemArray(element: JsonElement?): JsonArray? = when (element) {
+        is JsonArray -> element
+        is JsonObject -> element.values.firstOrNull { it is JsonArray } as? JsonArray
+        else -> null
+    }
+
+    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
     // --- helpers -------------------------------------------------------------------------
 
@@ -210,6 +385,18 @@ class JioSaavnClient internal constructor(
     private companion object {
         const val PAGE_SIZE = "20"
         const val PLAYLIST_PAGE_SIZE = "100"
+
+        /** Songs per page of an artist's full song list. */
+        const val ARTIST_SONGS_PAGE = 50
+
+        /** Module calls in flight at once on one page. */
+        const val MAX_PARALLEL_MODULES = 4
+
+        /** Module sources for data the page already shows itself. */
+        val PAGE_OWN_SOURCES = setOf("client", "list", "artists")
+
+        /** Songs per `webradio.getSong` call; the official app asks for 20. */
+        const val RADIO_BATCH = 20
 
         /** 10 pages of 100: enough for any real playlist, and a hard stop if the API misbehaves. */
         const val MAX_PLAYLIST_PAGES = 10

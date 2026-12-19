@@ -59,6 +59,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.ui.common.LocalSnackbars
+import com.naad.music.data.SourceResult
 import com.naad.music.ui.common.LocalTrackNavigation
 import com.naad.music.ui.common.TrackNavigation
 import com.naad.music.ui.common.Snackbars
@@ -70,6 +71,7 @@ import com.naad.music.ui.designsystem.screenMarginFor
 import com.naad.music.ui.designsystem.sheetScrim
 import com.naad.music.ui.feature.album.AlbumScreen
 import com.naad.music.ui.feature.artist.ArtistScreen
+import com.naad.music.ui.feature.artist.ArtistSongsScreen
 import com.naad.music.ui.feature.home.HomeScreen
 import com.naad.music.ui.feature.liked.LikedScreen
 import com.naad.music.ui.feature.player.FullPlayerScreen
@@ -77,6 +79,7 @@ import com.naad.music.ui.feature.player.QueueScreen
 import com.naad.music.ui.feature.playlist.PlaylistScreen
 import com.naad.music.ui.feature.search.SearchScreen
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.launch
 
 @Serializable
 data object HomeKey : NavKey
@@ -96,6 +99,10 @@ data class ArtistKey(val id: String) : NavKey
 
 @Serializable
 data class PlaylistKey(val id: String) : NavKey
+
+/** An artist's full song list; the name is carried so the page can title itself before anything loads. */
+@Serializable
+data class ArtistSongsKey(val id: String, val name: String) : NavKey
 
 /** The selected tab is the one with a *filled* icon; the others are outlines. */
 private data class TopLevelTab(
@@ -125,16 +132,31 @@ fun NaadApp(container: AppContainer) {
     val connectedPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
     val currentTopLevel = backStack.firstOrNull() ?: HomeKey
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    val snackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val snackbars = remember(snackbarHost, scope) { Snackbars(snackbarHost, scope) }
     val destinations = remember(backStack) {
         Destinations(
             openAlbum = { backStack.add(AlbumKey(it)) },
             openArtist = { backStack.add(ArtistKey(it)) },
             openPlaylist = { backStack.add(PlaylistKey(it)) },
+            openArtistSongs = { id, name -> backStack.add(ArtistSongsKey(id, name)) },
             back = { backStack.removeLastOrNull() },
             openPlayer = { playerExpanded = true },
             goHome = {
                 backStack.clear()
                 backStack.add(HomeKey)
+            },
+            playStation = { station ->
+                scope.launch {
+                    val tracks = (container.jioSaavn.stationTracks(station) as? SourceResult.Success)?.value.orEmpty()
+                    if (tracks.isEmpty()) {
+                        snackbars.show("Couldn't start “${station.title}”. Try again.")
+                    } else {
+                        container.playerConnection.play(tracks)
+                        playerExpanded = true
+                    }
+                }
             },
         )
     }
@@ -150,9 +172,6 @@ fun NaadApp(container: AppContainer) {
     }
     val sheetOpen = hasTrack && (playerExpanded || queueOpen)
 
-    val snackbarHost = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val snackbars = remember(snackbarHost, scope) { Snackbars(snackbarHost, scope) }
     LaunchedEffect(container) {
         container.playerConnection.messages.collect { message ->
             snackbarHost.currentSnackbarData?.dismiss()
@@ -265,6 +284,7 @@ fun NaadApp(container: AppContainer) {
                     entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
                     entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
                     entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
+                    entry<ArtistSongsKey> { ArtistSongsScreen(it.id, it.name, container, destinations) }
                 },
             )
         }

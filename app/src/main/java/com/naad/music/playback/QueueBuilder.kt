@@ -21,8 +21,10 @@ object QueueBuilder {
     private const val EXTRA_ALBUM_ID = "albumId"
     private const val EXTRA_ARTIST_IDS = "artistIds"
     private const val EXTRA_ARTIST_NAMES = "artistNames"
+    private const val EXTRA_AUTOPLAY = "autoplay"
 
-    fun mediaItem(track: Track): MediaItem = MediaItem.Builder()
+    /** [autoplay] marks a song the radio added after the user's own queue (see `AutoplayRadio`). */
+    fun mediaItem(track: Track, autoplay: Boolean = false): MediaItem = MediaItem.Builder()
         .setMediaId(track.id)
         .setUri(track.id)
         .setMimeType(MimeTypes.AUDIO_MP4)
@@ -39,6 +41,7 @@ object QueueBuilder {
                         // Two parallel arrays: a Bundle carries these across to the controller without a custom type.
                         putStringArray(EXTRA_ARTIST_IDS, track.artistRefs.map { it.id }.toTypedArray())
                         putStringArray(EXTRA_ARTIST_NAMES, track.artistRefs.map { it.name }.toTypedArray())
+                        if (autoplay) putBoolean(EXTRA_AUTOPLAY, true)
                     },
                 )
                 .setIsPlayable(true)
@@ -47,7 +50,10 @@ object QueueBuilder {
         )
         .build()
 
-    fun build(tracks: List<Track>): List<MediaItem> = tracks.map(::mediaItem)
+    fun build(tracks: List<Track>): List<MediaItem> = tracks.map { mediaItem(it) }
+
+    /** True for a song the radio added. The flag is not saved with the queue, so after a restart every song is the user's. */
+    fun isAutoplay(item: MediaItem): Boolean = item.mediaMetadata.extras?.getBoolean(EXTRA_AUTOPLAY) == true
 
     /**
      * The track behind a queue item, for the player's like button. The artwork URL is the 500px one;

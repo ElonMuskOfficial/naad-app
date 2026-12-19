@@ -43,6 +43,10 @@ data class MoreInfoDto(
     val song_count: String? = null,
     val follower_count: String? = null,
     val artistMap: ArtistMapDto? = null,
+    /** Radio station rows: `featured` or `artist`, the artist's name for an artist station, and the language. */
+    val featured_station_type: String? = null,
+    val query: String? = null,
+    val language: String? = null,
 )
 
 @Serializable
@@ -78,6 +82,7 @@ data class ListDetailsDto(
     val type: String? = null,
     val image: String? = null,
     val year: String? = null,
+    val perma_url: String? = null,
     val list_count: String? = null,
     val more_info: MoreInfoDto? = null,
     val list: List<ItemDto> = emptyList(),
@@ -92,7 +97,12 @@ data class ArtistPageDto(
     val image: String? = null,
     val topSongs: TopSongsDto? = null,
     val topAlbums: TopAlbumsDto? = null,
+    /** Page links; their last path segment is the artist's token for `webapi.get`. */
+    val urls: ArtistUrlsDto? = null,
 )
+
+@Serializable
+data class ArtistUrlsDto(val songs: String? = null, val albums: String? = null)
 
 @Serializable
 data class TopSongsDto(val songs: List<ItemDto> = emptyList(), val total: String? = null)

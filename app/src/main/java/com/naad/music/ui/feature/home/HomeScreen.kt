@@ -12,14 +12,17 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naad.music.AppContainer
 import com.naad.music.model.Section
-import com.naad.music.model.Track
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.EmptyMessage
 import com.naad.music.ui.common.ResourceContent
+import com.naad.music.ui.common.openFromRow
 import com.naad.music.ui.common.ResourceViewModel
 import com.naad.music.ui.designsystem.NaadHeader
 
-/** JioSaavn's home feed: rows of songs, albums and playlists. A song plays the rest of its row. */
+/**
+ * JioSaavn's home feed, every section the server sends, with its titles and order: songs, albums, playlists, artists
+ * and radio stations. A song plays the rest of its row; a station starts.
+ */
 @Composable
 fun HomeScreen(container: AppContainer, destinations: Destinations) {
     val vm = viewModel<ResourceViewModel<List<Section>>>(
@@ -40,13 +43,8 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
         ) {
             item { NaadHeader() }
             items(sections) { section ->
-                val tracks = section.items.filterIsInstance<Track>()
                 CarouselSection(section.title, section.items, onClick = { entity ->
-                    if (entity is Track) {
-                        container.playerConnection.play(tracks, tracks.indexOf(entity))
-                    } else {
-                        destinations.open(entity)
-                    }
+                    openFromRow(entity, section.items, container.playerConnection, destinations)
                 })
             }
         }

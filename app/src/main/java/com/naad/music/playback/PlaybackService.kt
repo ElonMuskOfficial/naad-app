@@ -60,6 +60,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.addListener(SkipOnError(player, ::publishError))
         player.addListener(QueueSaver(player, container.queueState))
+        player.addListener(AutoplayRadio(player, serviceScope, container.jioSaavn))
         restoreQueue(player, container.queueState)
         session = MediaSession.Builder(this, player).setCallback(SessionCallback()).build()
     }

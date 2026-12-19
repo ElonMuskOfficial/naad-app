@@ -63,4 +63,22 @@ class UiHelpersTest {
         assertEquals("1 song", Playlist("saavn:4", "Mix", 1, null).subtitleText())
         assertEquals("Playlist", Playlist("saavn:4", "Mix", null, null).subtitleText())
     }
+
+    @Test
+    fun `appendPage adds only new items and ends at the total`() {
+        val first = com.naad.music.ui.common.appendPage(emptyList(), listOf("a", "b"), total = 3) { it }
+        assertEquals(listOf("a", "b"), first.items)
+        assertEquals(false, first.complete)
+
+        val second = com.naad.music.ui.common.appendPage(first.items, listOf("b", "c"), total = 3) { it }
+        assertEquals(listOf("a", "b", "c"), second.items)
+        assertEquals(true, second.complete)
+    }
+
+    @Test
+    fun `appendPage ends a list whose next page repeats it, even below the total`() {
+        val repeat = com.naad.music.ui.common.appendPage(listOf("a", "b"), listOf("a", "b"), total = 5_000) { it }
+        assertEquals(listOf("a", "b"), repeat.items)
+        assertEquals(true, repeat.complete)
+    }
 }

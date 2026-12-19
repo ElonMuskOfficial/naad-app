@@ -7,6 +7,7 @@ import com.naad.music.model.Artist
 import com.naad.music.model.ArtistRef
 import com.naad.music.model.MediaEntity
 import com.naad.music.model.Playlist
+import com.naad.music.model.RadioStation
 import com.naad.music.model.SearchType
 import com.naad.music.model.Suggestion
 import com.naad.music.model.Track
@@ -118,14 +119,42 @@ fun ItemDto.toPlaylist(): Playlist? {
     )
 }
 
-/** Maps by `type`; types the app has no screen for (channels, radio stations, shows) become null. */
+/**
+ * A `radio_station` row. Featured stations have the station's name as their id; artist stations have the artist's id,
+ * with the artist's name in `more_info.query`. Other station types become null.
+ */
+fun ItemDto.toRadioStation(): RadioStation? {
+    val rawId = id?.takeIf { it.isNotBlank() } ?: return null
+    val title = title.clean() ?: return null
+    val (kind, name) = when (more_info?.featured_station_type) {
+        "featured" -> RadioStation.Kind.Featured to rawId
+        "artist" -> RadioStation.Kind.Artist to (more_info.query.clean() ?: title)
+        else -> return null
+    }
+    return RadioStation(
+        id = prefixId(rawId),
+        title = title,
+        subtitle = subtitle.clean(),
+        imageUrl = image.toImageUrl(),
+        kind = kind,
+        name = name,
+        language = more_info.language?.takeIf { it.isNotBlank() },
+    )
+}
+
+/** Maps by `type`; types the app can't show (channels, shows, episodes) become null. */
 fun ItemDto.toEntity(): MediaEntity? = when (type) {
     "song" -> toTrack()
     "album" -> toAlbum()
     "artist" -> toArtist()
     "playlist" -> toPlaylist()
+    "radio_station" -> toRadioStation()
     else -> null
 }
+
+/** The last path segment of a JioSaavn page link, which `webapi.get` takes as `token`. */
+fun pageToken(url: String?): String? =
+    url?.trimEnd('/')?.substringAfterLast('/')?.substringBefore('?')?.takeIf { it.isNotBlank() }
 
 /** Collapses the runs of spaces JioSaavn pads descriptions with. */
 fun cleanDescription(text: String?): String? = text?.let(::decodeHtmlEntities)

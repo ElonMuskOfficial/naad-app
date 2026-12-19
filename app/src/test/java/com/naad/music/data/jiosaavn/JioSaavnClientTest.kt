@@ -5,6 +5,7 @@ import com.naad.music.data.SourceResult
 import com.naad.music.model.Album
 import com.naad.music.model.Artist
 import com.naad.music.model.Playlist
+import com.naad.music.model.RadioStation
 import com.naad.music.model.SearchType
 import com.naad.music.model.Track
 import kotlinx.coroutines.test.runTest
@@ -22,13 +23,28 @@ class JioSaavnClientTest {
     private fun <T> SourceResult<T>.value(): T = (this as SourceResult.Success).value
     private fun SourceResult<*>.error(): SourceError = (this as SourceResult.Failure).error
 
+    /** The first request made for [call] (pages now make more calls after their own, for JioSaavn's rows). */
+    private fun FakeServer.request(call: String) = requests.first { it.url.queryParameter("__call") == call }.url
+
     @Test
-    fun `home returns the known sections in a fixed order with fixed titles`() = runTest {
+    fun `home has every section the server lists, in its position order with its titles`() = runTest {
         val sections = client.home().value()
 
-        assertEquals(listOf("Trending now", "New releases", "Top playlists", "Charts"), sections.map { it.title })
+        // The fixture's modules, by position; Trending Podcasts (shows only) is left out because nothing in it can play.
+        assertEquals(
+            listOf(
+                "Trending Now", "Top Charts", "New Releases", "Editorial Picks", "Radio Stations",
+                "Recommended Artist Stations", "What's Hot In Ahmedabad", "Fresh Hits", "Top Genres & Moods", "Best Of 90s",
+                "New Releases Pop - Hindi",
+            ),
+            sections.map { it.title },
+        )
         assertTrue(sections.all { it.items.isNotEmpty() })
-        assertTrue(sections.single { it.title == "Top playlists" }.items.all { it is Playlist })
+        assertTrue(sections.single { it.title == "Editorial Picks" }.items.all { it is Playlist })
+        val webCall = server.request("webapi.getLaunchData")
+        assertEquals("www.jiosaavn.com", webCall.host)
+        assertEquals("web6dot0", webCall.queryParameter("ctx"))
+        assertTrue(server.requests.none { it.url.queryParameter("__call") == "app.getLaunchData" })
         assertTrue(sections.flatMap { it.items }.all { it.id.startsWith(ID_PREFIX) })
         assertTrue(sections.flatMap { it.items }.all { it.imageUrl?.startsWith("https://") != false })
     }
@@ -76,7 +92,7 @@ class JioSaavnClientTest {
     }
 
     @Test
-    fun `home order does not depend on the order of keys in the response`() = runTest {
+    fun `home falls back to the app feed and its fixed order when the web feed has no modules`() = runTest {
         val original = JioSaavnJson.parseToJsonElement(fixture("app_getLaunchData.json")).jsonObject
         val reversed = JsonObject(original.entries.reversed().associate { it.key to it.value })
         val c = FakeServer { textResponse(it, reversed.toString()) }.jioSaavn()
@@ -130,7 +146,34 @@ class JioSaavnClientTest {
         assertEquals(9, details.tracks.size)
         assertTrue(details.tracks.all { it.durationSec > 0 && it.artists.isNotEmpty() })
         assertTrue(details.copyright!!.contains("Sony Music"))
-        assertEquals("38845390", server.requests.last().url.queryParameter("albumid"))
+        assertEquals("38845390", server.request("content.getAlbumDetails").queryParameter("albumid"))
+
+        // JioSaavn's rows for the album: the page's modules, each fetched from its source.
+        assertEquals(
+            listOf("You Might Like", "Currently Trending Albums", "Top Albums from Same Year"),
+            details.sections.map { it.title },
+        )
+        assertTrue(details.sections.all { it.items.isNotEmpty() })
+        val page = server.request("webapi.get")
+        assertEquals("xq4v9ZFC9iA_", page.queryParameter("token"))
+        assertEquals("album", page.queryParameter("type"))
+        assertEquals("38845390", server.request("reco.getAlbumReco").queryParameter("albumid"))
+        assertEquals("2022", server.request("search.topAlbumsoftheYear").queryParameter("album_year"))
+    }
+
+    @Test
+    fun `a page whose rows fail still opens, without them`() = runTest {
+        val rowsFail = FakeServer { request ->
+            val call = request.url.queryParameter("__call")!!
+            if (call == "content.getAlbumDetails") textResponse(request, fixture("content_getAlbumDetails.json"))
+            else textResponse(request, "oops", code = 500)
+        }
+        val details = rowsFail.jioSaavn().album("saavn:38845390").value()
+
+        assertEquals(9, details.tracks.size)
+        assertEquals(emptyList<Any>(), details.sections)
+        // Rows are a bonus: their calls are not retried.
+        assertEquals(1, rowsFail.requests.count { it.url.queryParameter("__call") == "webapi.get" })
     }
 
     @Test
@@ -141,7 +184,16 @@ class JioSaavnClientTest {
         assertEquals("Pritam", details.artist.name)
         assertEquals(10, details.topSongs.size)
         assertEquals(12, details.topAlbums.size)
-        assertEquals("456323", server.requests.last().url.queryParameter("artistId"))
+        assertEquals("456323", server.request("artist.getArtistPageDetails").queryParameter("artistId"))
+
+        // The artist's other rows, by position; Top Songs and Top Albums (source "client") are the page's own.
+        assertEquals(
+            listOf("Just Arijit Singh", "Featured In", "Singles", "Latest Releases"),
+            details.sections.map { it.title },
+        )
+        assertTrue(details.sections.single { it.title == "Singles" }.items.all { it is Album })
+        // The token comes from the page links, not the numeric id.
+        assertEquals("OaFg9HPZgq8_", server.request("webapi.get").queryParameter("token"))
     }
 
     @Test
@@ -152,10 +204,15 @@ class JioSaavnClientTest {
         assertEquals(50, details.playlist.songCount)
         assertEquals(50, details.tracks.size)
         assertTrue(details.description!!.startsWith("Top dance songs in Hindi."))
-        assertEquals("932189657", server.requests.last().url.queryParameter("listid"))
-        assertEquals("100", server.requests.last().url.queryParameter("n"))
-        assertEquals("1", server.requests.last().url.queryParameter("p"))
+        val call = server.request("playlist.getDetails")
+        assertEquals("932189657", call.queryParameter("listid"))
+        assertEquals("100", call.queryParameter("n"))
+        assertEquals("1", call.queryParameter("p"))
         assertEquals(1, server.requests.count { it.url.queryParameter("__call") == "playlist.getDetails" })
+        assertEquals(
+            listOf("Related Playlist", "Currently Trending Playlists"),
+            details.sections.map { it.title },
+        )
     }
 
     /** A playlist of [total] songs served [pageSize] at a time; [pageFor] can override what a page returns. */
@@ -272,5 +329,125 @@ class JioSaavnClientTest {
 
         assertEquals(SourceError.BadPayload, c.search("q", SearchType.Songs).error())
         assertEquals(SourceError.BadPayload, c.home().error())
+    }
+
+    @Test
+    fun `queueStation sends the songs as a JSON array of raw ids and returns the station id`() = runTest {
+        val id = client.queueStation(listOf("saavn:gh3Xg3e1", "saavn:aRZbUYD7")).value()
+
+        assertTrue(id.isNotBlank())
+        val url = server.requests.last().url
+        assertEquals("webradio.createEntityStation", url.queryParameter("__call"))
+        assertEquals("queue", url.queryParameter("entity_type"))
+        assertEquals("""["gh3Xg3e1","aRZbUYD7"]""", url.queryParameter("entity_id"))
+    }
+
+    @Test
+    fun `queueStation without a station id is a bad payload`() = runTest {
+        val blank = FakeServer { textResponse(it, """{"stationid":""}""") }.jioSaavn()
+        assertEquals(SourceError.BadPayload, blank.queueStation(listOf("saavn:a")).error())
+    }
+
+    @Test
+    fun `radioTracks returns the station's songs in key order as playable tracks`() = runTest {
+        val tracks = client.radioTracks("station", first = true).value()
+
+        assertEquals(listOf("Apna Bana Le", "Zara Sa", "Saiyaara", "Sanam Re", "Gehra Hua"), tracks.map { it.title })
+        assertEquals("saavn:qZtKBMZ_", tracks.first().id)
+        assertTrue(tracks.all { it.durationSec > 0 && it.artists.isNotBlank() })
+        val url = server.requests.last().url
+        assertEquals("webradio.getSong", url.queryParameter("__call"))
+        assertEquals("station", url.queryParameter("stationid"))
+        assertEquals("20", url.queryParameter("k"))
+        assertEquals("1", url.queryParameter("first_fetch"))
+
+        client.radioTracks("station", first = false)
+        assertEquals("0", server.requests.last().url.queryParameter("first_fetch"))
+    }
+
+    @Test
+    fun `radioTracks reports a station the server no longer knows as an API error`() = runTest {
+        val gone = FakeServer {
+            textResponse(it, """{"stationid":"","error":"No radio found for current station id."}""")
+        }.jioSaavn()
+        assertEquals(
+            SourceError.Api(code = null, message = "No radio found for current station id."),
+            gone.radioTracks("old", first = false).error(),
+        )
+    }
+
+    @Test
+    fun `home radio rows are stations that know how they are created`() = runTest {
+        val sections = client.home().value()
+        val featured = sections.single { it.title == "Radio Stations" }.items.first() as RadioStation
+        val artist = sections.single { it.title == "Recommended Artist Stations" }.items.first() as RadioStation
+
+        assertEquals(RadioStation.Kind.Featured, featured.kind)
+        assertEquals(featured.title, featured.name)
+        assertEquals("hindi", featured.language)
+        assertEquals(RadioStation.Kind.Artist, artist.kind)
+        assertEquals("Arijit Singh", artist.name)
+        assertEquals("Artist Radio", artist.subtitle)
+    }
+
+    @Test
+    fun `a featured station is created by name and language, then asked for its first songs`() = runTest {
+        val station = RadioStation("saavn:x", "Hindi Musical Covers", "Hindi Radio", null, RadioStation.Kind.Featured, "Hindi Musical Covers", "hindi")
+        val tracks = client.stationTracks(station).value()
+
+        assertEquals(5, tracks.size)
+        val create = server.request("webradio.createFeaturedStation")
+        assertEquals("Hindi Musical Covers", create.queryParameter("name"))
+        assertEquals("hindi", create.queryParameter("language"))
+        assertEquals("1", server.request("webradio.getSong").queryParameter("first_fetch"))
+    }
+
+    @Test
+    fun `an artist station is created from the artist's name`() = runTest {
+        val station = RadioStation("saavn:459320", "Arijit Singh", "Artist Radio", null, RadioStation.Kind.Artist, "Arijit Singh", null)
+        client.stationTracks(station).value()
+
+        val create = server.request("webradio.createArtistStation")
+        assertEquals("Arijit Singh", create.queryParameter("name"))
+        assertEquals("Arijit Singh", create.queryParameter("query"))
+        assertEquals(null, create.queryParameter("language"))
+        // The station id from the fixture, artist suffix and all, goes to getSong unchanged.
+        assertTrue(server.request("webradio.getSong").queryParameter("stationid")!!.endsWith("~^~artist_radio~^~459320"))
+    }
+
+    @Test
+    fun `page tokens are the last segment of a page link`() {
+        assertEquals("LlRWpHzy3Hk_", pageToken("https://www.saavn.com/s/artist/arijit-singh-songs/LlRWpHzy3Hk_"))
+        assertEquals("xq4v9ZFC9iA_", pageToken("https://www.jiosaavn.com/p/album/hindi/brahmastra-2022/xq4v9ZFC9iA_/"))
+        assertEquals(null, pageToken(""))
+        assertEquals(null, pageToken(null))
+    }
+
+    @Test
+    fun `search asks for the page it is given`() = runTest {
+        client.search("kesariya", SearchType.Songs, page = 3)
+        assertEquals("3", server.request("search.getResults").queryParameter("p"))
+        client.search("kesariya", SearchType.Albums, page = 2)
+        assertEquals("2", server.request("search.getMoreResults").queryParameter("p"))
+    }
+
+    @Test
+    fun `artistSongs pages the numeric id 50 songs at a time`() = runTest {
+        val page = client.artistSongs("saavn:456323", page = 2).value()
+
+        assertEquals(10, page.tracks.size)
+        assertTrue(page.total >= page.tracks.size)
+        val url = server.request("artist.getArtistPageDetails")
+        assertEquals("456323", url.queryParameter("artistId"))
+        assertEquals("50", url.queryParameter("n_song"))
+        assertEquals("2", url.queryParameter("page"))
+        // A song list needs no rows.
+        assertTrue(server.requests.none { it.url.queryParameter("__call") == "webapi.get" })
+    }
+
+    @Test
+    fun `artist carries its total song count for See all`() = runTest {
+        val details = client.artist("saavn:456323").value()
+        assertTrue(details.songCount!! > details.topSongs.size)
     }
 }
