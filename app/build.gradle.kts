@@ -17,7 +17,7 @@ fun keystoreProp(name: String): String =
     keystoreProps.getProperty(name) ?: error("keystore.properties is missing '$name'")
 
 /** The version users see; also goes into the APK file name below. */
-val appVersionName = "1.1"
+val appVersionName = "1.2"
 
 // APKs are named <archivesName>-<buildType>.apk, so this gives Naad-v1.0-release.apk (and -debug).
 base {
@@ -37,7 +37,7 @@ android {
         applicationId = "com.naad.music"
         minSdk = 24
         targetSdk = 37
-        versionCode = 2
+        versionCode = 3
         versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
