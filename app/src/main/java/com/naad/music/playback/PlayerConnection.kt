@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 
 /** What the mini player and the full player need to draw. */
@@ -105,10 +106,15 @@ class PlayerConnection(context: Context) {
         val pending = MediaController.Builder(appContext, token).setListener(controllerListener).buildAsync()
         future = pending
         pending.addListener({
+            // disconnect() (the activity stopping, e.g. the screen going off) cancels a connection still in progress,
+            // and a later connect() replaces it: either way this one is no longer wanted.
+            if (future !== pending || pending.isCancelled) return@addListener
             val connected = try {
                 pending.get()
             } catch (_: ExecutionException) {
                 future = null // service refused or failed; the next connect() tries again
+                return@addListener
+            } catch (_: CancellationException) {
                 return@addListener
             }
             controller = connected
@@ -234,6 +240,8 @@ class PlayerConnection(context: Context) {
                 block(pending.get())
             } catch (_: ExecutionException) {
                 // never connected: nothing to control
+            } catch (_: CancellationException) {
+                // disconnected before it connected (the activity stopped): nothing to control
             }
         }, mainExecutor)
     }
