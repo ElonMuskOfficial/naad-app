@@ -155,6 +155,17 @@ class PlayerConnection(context: Context) {
         _messages.tryEmit("Radio from “${track.title}”")
     }
 
+    /**
+     * Tells the radio the user liked or removed [trackId], if autoplay added that song (other songs have no station to
+     * tell). Call before removing the song, while it is still in the queue.
+     */
+    fun radioFeedback(trackId: String, like: Boolean) {
+        if (state.value.queue.none { it.autoplay && it.track.id == trackId }) return
+        val c = controller ?: return
+        if (!c.isSessionCommandAvailable(RadioFeedback.COMMAND)) return
+        c.sendCustomCommand(RadioFeedback.COMMAND, RadioFeedback.args(trackId, like))
+    }
+
     /** Queues [track] right after the current song. With shuffle on there is no "next", so it just joins the queue. */
     fun playNext(track: Track) = withController { c ->
         if (c.mediaItemCount == 0) {

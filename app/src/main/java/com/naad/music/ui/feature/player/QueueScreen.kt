@@ -1,5 +1,8 @@
 package com.naad.music.ui.feature.player
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.res.painterResource
 import com.naad.music.R
 import androidx.compose.foundation.background
@@ -68,19 +71,33 @@ fun QueueScreen(container: AppContainer, modifier: Modifier = Modifier) {
     val drag = remember { DragState() }
     val snackbars = LocalSnackbars.current
     val removeWithUndo: (Int, QueueItem) -> Unit = { index, item ->
+        // Removing a song autoplay added tells its station to pick fewer like it (Undo puts the song back, not the hint).
+        if (item.autoplay) player.radioFeedback(item.track.id, like = false)
         player.removeQueueItem(index)
         snackbars?.showWithAction("Removed \u201c${item.track.title}\u201d", "Undo") {
             player.insertQueueItem(index, item.track)
         }
     }
 
+    val autoplay by container.settings.autoplay.collectAsStateWithLifecycle()
+
     Column(modifier.fillMaxSize()) {
-        Text(
-            "Up next",
-            style = MaterialTheme.typography.titleLarge,
-            // The sheet's drag handle above already has its own 22 dp of space below it, so no top padding here.
-            modifier = Modifier.padding(start = screenMargin(), end = screenMargin(), bottom = 8.dp),
-        )
+        // The sheet's drag handle above already has its own 22 dp of space below it, so no top padding here.
+        Row(
+            Modifier.fillMaxWidth().padding(start = screenMargin(), end = screenMargin(), bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Up next", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            // As in YouTube Music: the autoplay switch sits at the top of the queue. The whole label and switch toggle it.
+            Row(
+                Modifier.toggleable(value = autoplay, role = Role.Switch, onValueChange = container.settings::setAutoplay),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Autoplay", style = MaterialTheme.typography.labelLarge)
+                Switch(checked = autoplay, onCheckedChange = null)
+            }
+        }
         if (state.shuffle) {
             Text(
                 "Shuffle is on: songs play in a shuffled order.",

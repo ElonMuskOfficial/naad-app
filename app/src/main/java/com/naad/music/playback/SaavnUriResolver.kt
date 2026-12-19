@@ -14,7 +14,8 @@ import java.io.InterruptedIOException
 
 /**
  * Resolves `saavn:<id>` URIs to a CDN URL at the moment ExoPlayer opens the data source, so queue items stay valid
- * even if CDN URLs expire. The URL is the 320 kbps one unless [quality] has stepped that song down. Runs on
+ * even if CDN URLs expire. The bitrate comes from [quality]: the user's choice for the network, or lower for a song
+ * whose file at that bitrate is missing. Runs on
  * ExoPlayer's loader thread, which is why blocking here is fine. Other URIs pass through untouched.
  */
 @UnstableApi
@@ -30,6 +31,9 @@ class SaavnUriResolver(
         val resolved = cache.get(trackId) ?: resolve(trackId, quality.kbpsFor(trackId)).also { cache.put(trackId, it) }
         return dataSpec.withUri(resolved)
     }
+
+    /** Forgets every resolved CDN URL, so each song asks the API again (at the new quality). */
+    fun clearLinks() = cache.clear()
 
     /** Forgets the CDN URL resolved for [uri] (a `saavn:` URI), so the next open asks the API again. */
     fun invalidate(uri: Uri) {

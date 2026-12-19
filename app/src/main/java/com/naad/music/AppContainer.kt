@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.naad.music.data.SettingsStore
 import com.naad.music.data.LanguageStore
 import com.naad.music.data.LikedSongsStore
 import com.naad.music.data.QueueStateStore
@@ -14,6 +15,9 @@ import com.naad.music.data.jiosaavn.JioSaavnJson
 import com.naad.music.model.Track
 import com.naad.music.playback.PlayerConnection
 import com.naad.music.playback.SaavnUriResolver
+import com.naad.music.playback.StreamQuality
+import android.net.ConnectivityManager
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +40,17 @@ class AppContainer(context: Context) {
     /** Lives as long as the process; owns the DataStore files and fire-and-forget writes to them. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Autoplay (the switch in Up next) and the streaming quality on Wi-Fi and mobile data (Settings). */
+    val settings: SettingsStore = SettingsStore.create(context, appScope)
+
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+
+    /** The bitrate to start each song at: the mobile-data choice on a metered network, the Wi-Fi one otherwise. */
+    private fun preferredKbps(): Int {
+        val quality = settings.quality.value
+        return if (connectivity?.isActiveNetworkMetered == true) quality.mobileKbps else quality.wifiKbps
+    }
+
     /** The music languages, sent to JioSaavn with every API call. */
     val languages: LanguageStore = LanguageStore.create(context, appScope)
 
@@ -47,7 +62,7 @@ class AppContainer(context: Context) {
     )
 
     /** Resolves `saavn:` URIs to CDN URLs; the playback service's load-error policy evicts URLs the CDN refuses. */
-    val uriResolver = SaavnUriResolver(jioSaavn)
+    val uriResolver = SaavnUriResolver(jioSaavn, quality = StreamQuality(preferredKbps = ::preferredKbps))
 
     /** What ExoPlayer streams through: `saavn:` URIs are resolved to CDN URLs just in time. No cache layer. */
     val dataSourceFactory: DataSource.Factory = ResolvingDataSource.Factory(
@@ -56,6 +71,11 @@ class AppContainer(context: Context) {
     )
 
     val playerConnection = PlayerConnection(context)
+
+    init {
+        // A new quality applies from the next song: resolved links are for the old bitrate, so they are dropped.
+        appScope.launch { settings.quality.drop(1).collect { uriResolver.clearLinks() } }
+    }
 
     val likedSongs: LikedSongsStore = LikedSongsStore.create(context, appScope)
 

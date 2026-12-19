@@ -38,4 +38,30 @@ class StreamQualityTest {
         clock = 1_000
         assertEquals(320, quality.kbpsFor("saavn:a"))
     }
+
+    @Test
+    fun `songs start at the chosen quality`() {
+        var chosen = 160
+        val q = StreamQuality(ttlMs = 1_000, now = { clock }, preferredKbps = { chosen })
+        assertEquals(160, q.kbpsFor("a"))
+        chosen = 48
+        assertEquals(48, q.kbpsFor("b"))
+    }
+
+    @Test
+    fun `a missing file steps down from the choice to 96, and a choice below 96 doesn't step at all`() {
+        val from160 = StreamQuality(ttlMs = 1_000, now = { clock }, preferredKbps = { 160 })
+        assertEquals(true, from160.stepDown("a"))
+        assertEquals(96, from160.kbpsFor("a"))
+        assertEquals(false, from160.stepDown("a"))
+
+        val low = StreamQuality(ttlMs = 1_000, now = { clock }, preferredKbps = { 48 })
+        assertEquals(false, low.stepDown("a"))
+        assertEquals(48, low.kbpsFor("a"))
+    }
+
+    @Test
+    fun `a choice the ladder doesn't have starts at the best`() {
+        assertEquals(320, StreamQuality(preferredKbps = { 999 }).kbpsFor("a"))
+    }
 }

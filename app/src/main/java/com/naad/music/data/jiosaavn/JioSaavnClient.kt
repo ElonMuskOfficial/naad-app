@@ -196,6 +196,19 @@ class JioSaavnClient internal constructor(
     }
 
     /**
+     * JioSaavn's rows for a song (You Might Like, Top Songs By Same Artists, Currently Trending, …): the song's page link
+     * from `song.getDetails` gives the `webapi.get` token, then the page's modules are fetched like any page's. Empty if
+     * JioSaavn has none.
+     */
+    suspend fun songSections(trackId: String): SourceResult<List<Section>> {
+        val rawId = stripIdPrefix(trackId)
+        return http.get("song.getDetails", mapOf("pids" to rawId)).flatMap { body ->
+            val token = pageToken(findSong(body, rawId)?.perma_url) ?: return@flatMap bad()
+            SourceResult.Success(pageSections(token, "song"))
+        }
+    }
+
+    /**
      * A song's lyrics, time-synced when JioSaavn has them that way (`subtitles_cdn_uri`, LRC), plain otherwise
      * (`lyrics_cdn_uri`). Both are signed links that expire within minutes, so they are fetched right away and never
      * kept. `Success(null)` means the song has no lyrics: JioSaavn answers those with an "Invalid CDN Signature" error.
@@ -320,6 +333,22 @@ class JioSaavnClient internal constructor(
                 .sortedBy { it.first }
                 .mapNotNull { (_, value) -> (value as? JsonObject)?.get("song")?.let(::itemOrNull)?.toTrack() }
             SourceResult.Success(tracks)
+        }
+
+    /**
+     * Tells a station the user liked or disliked one of its songs (`webradio.likeSong` / `dislikeSong`), which steers
+     * what it picks next. A dislike also answers with a replacement song, which is not used. Not retried: it's a hint.
+     */
+    suspend fun radioFeedback(stationId: String, trackId: String, like: Boolean): SourceResult<Unit> =
+        http.get(
+            if (like) "webradio.likeSong" else "webradio.dislikeSong",
+            mapOf("stationid" to stationId, "pid" to stripIdPrefix(trackId)),
+            retry = false,
+        ).flatMap { body ->
+            (body["error"] as? JsonPrimitive)?.contentOrNull?.let { message ->
+                return@flatMap SourceResult.Failure(SourceError.Api(code = null, message = message))
+            }
+            SourceResult.Success(Unit)
         }
 
     private fun itemOrNull(element: JsonElement): ItemDto? = try {

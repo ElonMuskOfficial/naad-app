@@ -14,7 +14,8 @@ import kotlinx.coroutines.launch
  * queue's songs (`webradio.createEntityStation`, `entity_type=queue`) adds its next 20 songs (`webradio.getSong`), and
  * again each time those run low. JioSaavn picks the songs; this only decides when to ask.
  *
- * Lives in the playback service, so it works with the screen off. It asks only while the user is listening
+ * Lives in the playback service, so it works with the screen off. It asks only when autoplay is switched on (Up next),
+ * only while the user is listening
  * (play requested), not with repeat on (the queue loops), and not with shuffle on (added songs land at random places in
  * the shuffle order, so the end of the queue never gets further away).
  *
@@ -25,6 +26,8 @@ internal class AutoplayRadio(
     private val player: Player,
     private val scope: CoroutineScope,
     private val source: JioSaavnClient,
+    /** The user's switch in Up next; off means nothing is added (songs already added stay). */
+    private val enabled: () -> Boolean = { true },
 ) : Player.Listener {
     private var stationId: String? = null
     private var stationSeeds: List<String> = emptyList()
@@ -48,7 +51,9 @@ internal class AutoplayRadio(
         }
     }
 
-    private fun refillIfNeeded() {
+    /** Also called when the switch is turned on, so a queue that is already near its end gets its songs. */
+    fun refillIfNeeded() {
+        if (!enabled()) return
         if (job?.isActive == true) return
         if (player.mediaItemCount == 0 || !player.playWhenReady) return
         if (player.repeatMode != Player.REPEAT_MODE_OFF || player.shuffleModeEnabled) return
@@ -102,6 +107,15 @@ internal class AutoplayRadio(
         player.addMediaItems(fresh.map { QueueBuilder.mediaItem(it, autoplay = true) })
         // The queue ran out before the songs arrived: carry on with the first of them.
         if (ended) player.seekToDefaultPosition(firstNew)
+    }
+
+    /**
+     * The user liked (the heart) or removed a song this station added: tell the station, if it is still the current
+     * one. Fire and forget.
+     */
+    fun feedback(trackId: String, like: Boolean) {
+        val station = stationId ?: return
+        scope.launch { source.radioFeedback(station, trackId, like) }
     }
 
     companion object {

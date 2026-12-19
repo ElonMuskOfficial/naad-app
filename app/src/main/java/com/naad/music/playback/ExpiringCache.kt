@@ -23,6 +23,12 @@ class ExpiringCache<K : Any, V : Any>(
         return entry.value
     }
 
+    /** Forgets everything (the streaming quality changed, so every resolved link is for the wrong bitrate). */
+    @Synchronized
+    fun clear() {
+        entries.clear()
+    }
+
     @Synchronized
     fun remove(key: K) {
         entries.remove(key)

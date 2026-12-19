@@ -36,10 +36,10 @@ fun NaadLogo(modifier: Modifier = Modifier, size: Dp = 32.dp) {
  * item of the feed, so it scrolls away with it.
  */
 @Composable
-fun NaadHeader(modifier: Modifier = Modifier, onLanguages: (() -> Unit)? = null) {
+fun NaadHeader(modifier: Modifier = Modifier, onSettings: (() -> Unit)? = null) {
     Row(
-        // The languages button's glyph sits 12 dp inside its 48 dp button, so it lines up with the screen margin.
-        modifier = modifier.fillMaxWidth().padding(start = screenMargin(), end = if (onLanguages != null) screenMargin() - 12.dp else screenMargin()),
+        // The settings button's glyph sits 12 dp inside its 48 dp button, so it lines up with the screen margin.
+        modifier = modifier.fillMaxWidth().padding(start = screenMargin(), end = if (onSettings != null) screenMargin() - 12.dp else screenMargin()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -53,10 +53,10 @@ fun NaadHeader(modifier: Modifier = Modifier, onLanguages: (() -> Unit)? = null)
             ),
             color = MaterialTheme.colorScheme.onBackground,
         )
-        if (onLanguages != null) {
+        if (onSettings != null) {
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onLanguages) {
-                Icon(painterResource(R.drawable.ic_language), contentDescription = "Music languages")
+            IconButton(onClick = onSettings) {
+                Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
             }
         }
     }

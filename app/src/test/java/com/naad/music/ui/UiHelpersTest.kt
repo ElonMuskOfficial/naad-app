@@ -106,4 +106,10 @@ class UiHelpersTest {
         assertEquals("Sony Music · Released 6 Oct 2022 · 215M plays", track.detailsText())
         assertNull(Track("saavn:b", "T", "", null, null, 0, null).detailsText())
     }
+
+    @Test
+    fun `saved qualities the app doesn't offer fall back to the best`() {
+        assertEquals(160, com.naad.music.data.SettingsStore.validKbps(160))
+        assertEquals(320, com.naad.music.data.SettingsStore.validKbps(12))
+    }
 }

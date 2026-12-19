@@ -17,6 +17,8 @@ class Destinations(
     val openArtistSongs: (String, String) -> Unit,
     /** The music languages page. */
     val openLanguages: () -> Unit,
+    /** Settings (languages, autoplay, audio quality). */
+    val openSettings: () -> Unit,
     /** A row's full list (its "See all"). */
     val openSeeAll: (title: String, more: MoreLink) -> Unit,
     val back: () -> Unit,

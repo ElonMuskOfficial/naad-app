@@ -27,6 +27,7 @@ object QueueBuilder {
     private const val EXTRA_LABEL = "label"
     private const val EXTRA_RELEASE_DATE = "releaseDate"
     private const val EXTRA_COMPOSER = "composer"
+    private const val EXTRA_HAS_LYRICS = "hasLyrics"
 
     /** [autoplay] marks a song the radio added after the user's own queue (see `AutoplayRadio`). */
     fun mediaItem(track: Track, autoplay: Boolean = false): MediaItem = MediaItem.Builder()
@@ -52,6 +53,7 @@ object QueueBuilder {
                         putString(EXTRA_LABEL, track.label)
                         putString(EXTRA_RELEASE_DATE, track.releaseDate)
                         putString(EXTRA_COMPOSER, track.composer)
+                        track.hasLyrics?.let { putBoolean(EXTRA_HAS_LYRICS, it) }
                     },
                 )
                 .setIsPlayable(true)
@@ -62,7 +64,7 @@ object QueueBuilder {
 
     fun build(tracks: List<Track>): List<MediaItem> = tracks.map { mediaItem(it) }
 
-    /** True for a song the radio added. The flag is not saved with the queue, so after a restart every song is the user's. */
+    /** True for a song the radio added. The saved queue keeps which songs these were (`QueueSnapshot.autoplay`). */
     fun isAutoplay(item: MediaItem): Boolean = item.mediaMetadata.extras?.getBoolean(EXTRA_AUTOPLAY) == true
 
     /**
@@ -85,6 +87,7 @@ object QueueBuilder {
             label = metadata.extras?.getString(EXTRA_LABEL),
             releaseDate = metadata.extras?.getString(EXTRA_RELEASE_DATE),
             composer = metadata.extras?.getString(EXTRA_COMPOSER),
+            hasLyrics = metadata.extras?.takeIf { it.containsKey(EXTRA_HAS_LYRICS) }?.getBoolean(EXTRA_HAS_LYRICS),
         )
     }
 

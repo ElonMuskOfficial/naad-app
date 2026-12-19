@@ -525,4 +525,41 @@ class JioSaavnClientTest {
         assertTrue(top.any { it is Album } && top.any { it is Track })
         assertTrue(top.all { it.imageUrl?.startsWith("https://") != false })
     }
+
+    @Test
+    fun `a song's related rows come from its page modules, found through its page link`() = runTest {
+        val sections = client.songSections("saavn:rjkrTnma").value()
+
+        assertEquals(
+            listOf("You Might Like", "Currently Trending Songs", "Top Songs By Same Artists", "Top Songs By Same Actors"),
+            sections.map { it.title },
+        )
+        assertTrue(sections.single { it.title == "You Might Like" }.items.all { it is Track })
+        assertEquals("rjkrTnma", server.request("song.getDetails").queryParameter("pids"))
+        val page = server.request("webapi.get")
+        assertEquals("AgIAQyBeWlI", page.queryParameter("token"))
+        assertEquals("song", page.queryParameter("type"))
+        assertEquals("456323,459320", server.request("search.artistOtherTopSongs").queryParameter("artist_ids"))
+    }
+
+    @Test
+    fun `radio feedback likes or dislikes a station's song`() = runTest {
+        val server = FakeServer { textResponse(it, """{"success":1}""") }
+        val c = server.jioSaavn()
+
+        assertTrue(c.radioFeedback("st", "saavn:abc", like = true) is SourceResult.Success)
+        assertEquals("webradio.likeSong", server.requests.last().url.queryParameter("__call"))
+        assertEquals("st", server.requests.last().url.queryParameter("stationid"))
+        assertEquals("abc", server.requests.last().url.queryParameter("pid"))
+
+        c.radioFeedback("st", "saavn:abc", like = false)
+        assertEquals("webradio.dislikeSong", server.requests.last().url.queryParameter("__call"))
+    }
+
+    @Test
+    fun `radio feedback for a station the server dropped is an error, and not retried`() = runTest {
+        val server = FakeServer { textResponse(it, """{"stationid":"","error":"No radio found for current station id."}""") }
+        assertTrue(server.jioSaavn().radioFeedback("old", "saavn:abc", like = false) is SourceResult.Failure)
+        assertEquals(1, server.requests.size)
+    }
 }

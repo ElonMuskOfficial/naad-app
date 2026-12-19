@@ -30,6 +30,11 @@ data class Track(
     val label: String? = null,
     val releaseDate: String? = null,
     val composer: String? = null,
+    /**
+     * JioSaavn's `has_lyrics`: false means no lyrics (checked on 19 songs, none had any), true means there may be some
+     * (2 of 3 checked had none), null means unknown (songs saved before this was kept).
+     */
+    val hasLyrics: Boolean? = null,
 ) : MediaEntity
 
 /** One artist of a song: enough to show the name and open the artist's page. */

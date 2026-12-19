@@ -17,6 +17,10 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import com.naad.music.NaadApplication
 import com.naad.music.data.QueueSnapshot
 import com.naad.music.data.QueueStateStore
@@ -60,9 +64,14 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.addListener(SkipOnError(player, ::publishError))
         player.addListener(QueueSaver(player, container.queueState))
-        player.addListener(AutoplayRadio(player, serviceScope, container.jioSaavn))
+        val radio = AutoplayRadio(player, serviceScope, container.jioSaavn, enabled = { container.settings.autoplay.value })
+        player.addListener(radio)
+        // Turning the switch on near the end of the queue adds songs at once, not only at the next song change.
+        serviceScope.launch { container.settings.autoplay.collect { if (it) radio.refillIfNeeded() } }
         restoreQueue(player, container.queueState)
-        session = MediaSession.Builder(this, player).setCallback(SessionCallback()).build()
+        session = MediaSession.Builder(this, player)
+            .setCallback(SessionCallback(packageName, onRadioFeedback = radio::feedback))
+            .build()
     }
 
     /**
@@ -75,7 +84,8 @@ class PlaybackService : MediaSessionService() {
             val saved = store.load().forResume() ?: return@launch
             // A controller may have queued something while the file was being read: that wins.
             if (player.mediaItemCount > 0) return@launch
-            player.setMediaItems(saved.tracks.map(QueueBuilder::mediaItem), saved.index, saved.positionMs)
+            val items = saved.tracks.mapIndexed { i, track -> QueueBuilder.mediaItem(track, autoplay = i in saved.autoplay) }
+            player.setMediaItems(items, saved.index, saved.positionMs)
             player.playWhenReady = false
             player.prepare()
         }
@@ -155,10 +165,41 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
-     * Connections use Media3's default `onConnect` (since 1.11: full access for this app and trusted system
-     * controllers, read-only for other apps), so only [onAddMediaItems] is customised.
+     * Connections keep Media3's default (since 1.11: full access for this app and trusted system controllers, read-only
+     * for other apps); this app's own controller also gets [RadioFeedback.COMMAND].
      */
-    private class SessionCallback : MediaSession.Callback {
+    private class SessionCallback(
+        private val appPackage: String,
+        private val onRadioFeedback: (trackId: String, like: Boolean) -> Unit,
+    ) : MediaSession.Callback {
+        override fun onConnectAsync(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.ConnectionResult> {
+            val default = super.onConnectAsync(session, controller)
+            if (controller.packageName != appPackage) return default
+            return Futures.transform(default, { result ->
+                if (!result.isAccepted) return@transform result
+                MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    .setAvailableSessionCommands(result.availableSessionCommands.buildUpon().add(RadioFeedback.COMMAND).build())
+                    .setAvailablePlayerCommands(result.availablePlayerCommands)
+                    .build()
+            }, MoreExecutors.directExecutor())
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != RadioFeedback.ACTION) return super.onCustomCommand(session, controller, customCommand, args)
+            val trackId = args.getString(RadioFeedback.EXTRA_TRACK_ID)
+                ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+            onRadioFeedback(trackId, args.getBoolean(RadioFeedback.EXTRA_LIKE))
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
         /**
          * Controllers send items without a URI; the media id *is* the `saavn:` URI. Anything else is dropped, so a
          * controller can't make the player fetch an arbitrary URL (or have it saved into the restored queue).
@@ -181,7 +222,12 @@ internal fun isPlayableMediaId(mediaId: String): Boolean =
 
 /** The player's queue and position as they are now. Once the queue has ended the position is the song's start. */
 internal fun queueSnapshot(player: Player): QueueSnapshot {
-    val tracks = List(player.mediaItemCount) { QueueBuilder.track(player.getMediaItemAt(it)) }
+    val items = List(player.mediaItemCount) { player.getMediaItemAt(it) }
     val ended = player.playbackState == Player.STATE_ENDED
-    return QueueSnapshot(tracks, player.currentMediaItemIndex, if (ended) 0L else player.currentPosition)
+    return QueueSnapshot(
+        tracks = items.map(QueueBuilder::track),
+        index = player.currentMediaItemIndex,
+        positionMs = if (ended) 0L else player.currentPosition,
+        autoplay = items.indices.filterTo(HashSet()) { QueueBuilder.isAutoplay(items[it]) },
+    )
 }

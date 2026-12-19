@@ -114,6 +114,13 @@ class JioSaavnMapperTest {
     }
 
     @Test
+    fun `has_lyrics is true, false or unknown`() {
+        assertEquals(true, songDto().copy(more_info = MoreInfoDto(has_lyrics = "true")).toTrack()!!.hasLyrics)
+        assertEquals(false, songDto().copy(more_info = MoreInfoDto(has_lyrics = "false")).toTrack()!!.hasLyrics)
+        assertEquals(null, songDto().copy(more_info = MoreInfoDto()).toTrack()!!.hasLyrics)
+    }
+
+    @Test
     fun `artist text falls back to music then subtitle`() {
         val noMap = songDto().copy(more_info = MoreInfoDto(music = "Pritam"))
         assertEquals("Pritam", noMap.toTrack()!!.artists)

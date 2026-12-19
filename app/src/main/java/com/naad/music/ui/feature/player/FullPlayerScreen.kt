@@ -54,6 +54,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import com.naad.music.model.ArtistRef
+import com.naad.music.model.Track
 import com.naad.music.ui.common.LocalTrackNavigation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +96,7 @@ fun FullPlayerScreen(
     // The ⋮ in the top bar opens the song's options sheet (like, play next, add to queue).
     var optionsOpen by remember { mutableStateOf(false) }
     var lyricsOpen by remember { mutableStateOf(false) }
+    var relatedOpen by remember { mutableStateOf(false) }
 
     val track = state.track
     if (track == null) {
@@ -149,7 +151,7 @@ fun FullPlayerScreen(
                     titleGap = 16.dp,
                 )
                 Spacer(Modifier.weight(1f))
-                UpNextButton(nextTitle, onOpenQueue, { lyricsOpen = true }, margin, bottomGap = 8.dp)
+                UpNextButton(nextTitle, onOpenQueue, lyricsAction(track) { lyricsOpen = true }, { relatedOpen = true }, margin, bottomGap = 8.dp)
             }
         }
     } else {
@@ -173,12 +175,13 @@ fun FullPlayerScreen(
                 Spacer(Modifier.height(24.dp))
                 PlayerControls(track.title, track.artists, track.artistRefs, mediaPlayer, margin)
             }
-            UpNextButton(nextTitle, onOpenQueue, { lyricsOpen = true }, margin)
+            UpNextButton(nextTitle, onOpenQueue, lyricsAction(track) { lyricsOpen = true }, { relatedOpen = true }, margin)
         }
     }
 
     if (optionsOpen) TrackOptionsSheet(track, actions, onDismiss = { optionsOpen = false })
     if (lyricsOpen) LyricsSheet(track, container.jioSaavn, mediaPlayer, onDismiss = { lyricsOpen = false })
+    if (relatedOpen) RelatedSheet(track, container, onDismiss = { relatedOpen = false })
 }
 
 /**
@@ -297,13 +300,15 @@ private fun PlayerControls(
 /**
  * The way into Up next: a drag handle just above the "Up next" label, a little up from the bottom edge. Swiping up on
  * this area, or tapping the label, opens the queue; swipes on the artwork and controls don't. With shuffle on the list
- * order isn't the play order, so the label stays generic. Lyrics sits beside it, as YouTube Music's tabs do.
+ * order isn't the play order, so the label stays generic. Lyrics and Related sit beside it, as YouTube Music's tabs do.
  */
 @Composable
 private fun UpNextButton(
     nextTitle: String?,
     onOpenQueue: () -> Unit,
-    onOpenLyrics: () -> Unit,
+    /** Null hides Lyrics, for a song JioSaavn says has none. */
+    onOpenLyrics: (() -> Unit)?,
+    onOpenRelated: () -> Unit,
     margin: Dp,
     bottomGap: Dp = SectionGap,
 ) {
@@ -337,10 +342,17 @@ private fun UpNextButton(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TextButton(onClick = onOpenLyrics) { Text("Lyrics") }
+            if (onOpenLyrics != null) TextButton(onClick = onOpenLyrics) { Text("Lyrics") }
+            TextButton(onClick = onOpenRelated) { Text("Related") }
         }
     }
 }
+
+/**
+ * Lyrics is offered unless JioSaavn says the song has none (`has_lyrics` false has meant no lyrics every time it was
+ * checked); when it says yes, or isn't known, the sheet may still say "No lyrics".
+ */
+private fun lyricsAction(track: Track, open: () -> Unit): (() -> Unit)? = if (track.hasLyrics == false) null else open
 
 /** How far up the Up next area must be dragged, or how fast flung (px/s), to open the queue. */
 private val QueueOpenDrag = 24.dp

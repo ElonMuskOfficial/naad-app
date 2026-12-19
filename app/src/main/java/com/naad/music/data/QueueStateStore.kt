@@ -22,12 +22,24 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-/** Where playback stopped: the queue, the current song in it, and how far into that song. */
-data class QueueSnapshot(val tracks: List<Track>, val index: Int, val positionMs: Long) {
-    /** The same snapshot with the index and position forced into range; null when there is nothing to resume. */
+/**
+ * Where playback stopped: the queue, the current song in it, and how far into that song. [autoplay] holds the indices
+ * of songs autoplay added, so they are still marked as such (and don't seed the next station) after a restart.
+ */
+data class QueueSnapshot(
+    val tracks: List<Track>,
+    val index: Int,
+    val positionMs: Long,
+    val autoplay: Set<Int> = emptySet(),
+) {
+    /** The same snapshot with the index, position and autoplay indices forced into range; null when there is nothing to resume. */
     fun forResume(): QueueSnapshot? {
         if (tracks.isEmpty()) return null
-        return copy(index = index.coerceIn(0, tracks.lastIndex), positionMs = positionMs.coerceAtLeast(0))
+        return copy(
+            index = index.coerceIn(0, tracks.lastIndex),
+            positionMs = positionMs.coerceAtLeast(0),
+            autoplay = autoplay.filterTo(HashSet()) { it in tracks.indices },
+        )
     }
 
     companion object {
@@ -41,11 +53,14 @@ internal data class SavedQueue(
     val tracks: List<StoredTrack> = emptyList(),
     val index: Int = 0,
     val positionMs: Long = 0,
+    /** Added with autoplay: files written before it load with none. */
+    val autoplay: List<Int> = emptyList(),
 ) {
-    fun toSnapshot() = QueueSnapshot(tracks.map(StoredTrack::toTrack), index, positionMs)
+    fun toSnapshot() = QueueSnapshot(tracks.map(StoredTrack::toTrack), index, positionMs, autoplay.toSet())
 
     companion object {
-        fun from(snapshot: QueueSnapshot) = SavedQueue(snapshot.tracks.map(StoredTrack::from), snapshot.index, snapshot.positionMs)
+        fun from(snapshot: QueueSnapshot) =
+            SavedQueue(snapshot.tracks.map(StoredTrack::from), snapshot.index, snapshot.positionMs, snapshot.autoplay.sorted())
     }
 }
 

@@ -46,10 +46,12 @@ internal data class StoredTrack(
     val label: String? = null,
     val releaseDate: String? = null,
     val composer: String? = null,
+    val hasLyrics: Boolean? = null,
 ) {
     fun toTrack() = Track(
         id, title, artists, album, albumId, durationSec, imageUrl, artistRefs.map { ArtistRef(it.id, it.name) },
         explicit = explicit, playCount = playCount, label = label, releaseDate = releaseDate, composer = composer,
+        hasLyrics = hasLyrics,
     )
 
     companion object {
@@ -67,6 +69,7 @@ internal data class StoredTrack(
             label = track.label,
             releaseDate = track.releaseDate,
             composer = track.composer,
+            hasLyrics = track.hasLyrics,
         )
     }
 }

@@ -92,6 +92,11 @@ fun ItemDto.toTrack(): Track? {
         label = more_info?.label.clean(),
         releaseDate = more_info?.release_date?.takeIf { it.isNotBlank() } ?: year?.takeIf { it.isNotBlank() },
         composer = more_info?.music.clean(),
+        hasLyrics = when (more_info?.has_lyrics) {
+            "true" -> true
+            "false" -> false
+            else -> null
+        },
     )
 }
 

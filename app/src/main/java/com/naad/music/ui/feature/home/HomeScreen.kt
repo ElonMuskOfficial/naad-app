@@ -47,7 +47,7 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
             contentPadding = PaddingValues(top = PageTopPadding, bottom = PageBottomPadding),
             verticalArrangement = Arrangement.spacedBy(SectionGap),
         ) {
-            item { NaadHeader(onLanguages = destinations.openLanguages) }
+            item { NaadHeader(onSettings = destinations.openSettings) }
             items(sections) { section ->
                 CarouselSection(
                     section.title,

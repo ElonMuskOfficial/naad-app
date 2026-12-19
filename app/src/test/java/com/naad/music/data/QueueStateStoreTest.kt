@@ -110,6 +110,27 @@ class QueueStateStoreTest {
     }
 
     @Test
+    fun `songs autoplay added stay marked after a restart`() = runBlocking {
+        val file = folder.newFile()
+        val first = Instance(file)
+        first.store.write(QueueSnapshot(listOf(track(1), track(2), track(3)), index = 0, positionMs = 0, autoplay = setOf(1, 2)))
+        first.close()
+
+        val second = Instance(file)
+        try {
+            assertEquals(setOf(1, 2), second.store.load().autoplay)
+        } finally {
+            second.close()
+        }
+    }
+
+    @Test
+    fun `autoplay indices outside the queue are dropped on resume`() {
+        val snapshot = QueueSnapshot(listOf(track(1), track(2)), index = 0, positionMs = 0, autoplay = setOf(1, 5, -1))
+        assertEquals(setOf(1), snapshot.forResume()?.autoplay)
+    }
+
+    @Test
     fun `forResume puts the index and position back in range`() {
         val tracks = listOf(track(1), track(2))
         assertEquals(1, QueueSnapshot(tracks, index = 9, positionMs = 0).forResume()?.index)

@@ -30,10 +30,18 @@ fun rememberTrackActions(container: AppContainer): TrackActions {
     return remember(ids) {
         TrackActions(
             likedIds = ids,
-            onToggleLike = container::toggleLike,
+            onToggleLike = { track ->
+                // Liking a song autoplay added also tells its station, which then picks more like it.
+                if (track.id !in ids) container.playerConnection.radioFeedback(track.id, like = true)
+                container.toggleLike(track)
+            },
             onPlayNext = container.playerConnection::playNext,
             onAddToQueue = container.playerConnection::addToQueue,
-            onStartRadio = container.playerConnection::startRadio,
+            // A radio keeps playing by way of autoplay, so starting one turns the Up next switch back on.
+            onStartRadio = { track ->
+                container.settings.setAutoplay(true)
+                container.playerConnection.startRadio(track)
+            },
         )
     }
 }
