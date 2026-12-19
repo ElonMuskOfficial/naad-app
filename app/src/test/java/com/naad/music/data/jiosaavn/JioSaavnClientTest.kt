@@ -4,6 +4,7 @@ import com.naad.music.data.SourceError
 import com.naad.music.data.SourceResult
 import com.naad.music.model.Album
 import com.naad.music.model.Artist
+import com.naad.music.model.MoreLink
 import com.naad.music.model.Playlist
 import com.naad.music.model.RadioStation
 import com.naad.music.model.SearchType
@@ -478,5 +479,50 @@ class JioSaavnClientTest {
 
         assertEquals("L=hindi,punjabi", server.requests.first { it.url.host != "cdn.test" }.header("Cookie"))
         assertEquals(null, server.requests.first { it.url.host == "cdn.test" }.header("Cookie"))
+    }
+
+    @Test
+    fun `home rows carry their key and, where JioSaavn offers one, their See all call`() = runTest {
+        val sections = client.home().value()
+        val picks = sections.single { it.key == "top_playlists" }
+
+        assertEquals("Editorial Picks", picks.title)
+        assertEquals(MoreLink("content.getFeaturedPlaylists", "p", "n"), picks.more)
+        assertEquals(null, sections.single { it.key == "artist_recos" }.more)
+    }
+
+    @Test
+    fun `See all pages ask the row's call with its own page and size names`() = runTest {
+        val items = client.moreItems(MoreLink("content.getFeaturedPlaylists", "p", "n"), page = 1).value()
+
+        assertEquals(5, items.size)
+        assertTrue(items.all { it is Playlist })
+        val url = server.request("content.getFeaturedPlaylists")
+        assertEquals("1", url.queryParameter("p"))
+        assertEquals("50", url.queryParameter("n"))
+    }
+
+    @Test
+    fun `past the first page, an error or null answer is the end of the list, not a failure`() = runTest {
+        val link = MoreLink("content.getTrending", "p", "n")
+        val empty = FakeServer { textResponse(it, """{"status":"error","message":"empty result"}""") }.jioSaavn()
+        assertEquals(emptyList<Any>(), empty.moreItems(link, page = 2).value())
+        // A server error is still an error on any page (Retry on the first, "Couldn't load more" after).
+        val down = FakeServer { textResponse(it, "oops", code = 500) }.jioSaavn()
+        assertTrue(down.moreItems(link, page = 1) is SourceResult.Failure)
+        assertTrue(down.moreItems(link, page = 2) is SourceResult.Failure)
+
+        val nullAnswer = FakeServer { textResponse(it, "null") }.jioSaavn()
+        assertEquals(emptyList<Any>(), nullAnswer.moreItems(link, page = 2).value())
+    }
+
+    @Test
+    fun `top searches become playable songs and openable pages`() = runTest {
+        val top = client.topSearches().value()
+
+        assertTrue(top.isNotEmpty())
+        assertTrue(top.all { it.id.startsWith(ID_PREFIX) })
+        assertTrue(top.any { it is Album } && top.any { it is Track })
+        assertTrue(top.all { it.imageUrl?.startsWith("https://") != false })
     }
 }

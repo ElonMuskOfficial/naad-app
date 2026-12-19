@@ -3,6 +3,7 @@ package com.naad.music.ui
 import com.naad.music.model.Album
 import com.naad.music.model.Artist
 import com.naad.music.model.MediaEntity
+import com.naad.music.model.MoreLink
 import com.naad.music.model.Playlist
 import com.naad.music.model.RadioStation
 import com.naad.music.model.Track
@@ -16,6 +17,8 @@ class Destinations(
     val openArtistSongs: (String, String) -> Unit,
     /** The music languages page. */
     val openLanguages: () -> Unit,
+    /** A row's full list (its "See all"). */
+    val openSeeAll: (title: String, more: MoreLink) -> Unit,
     val back: () -> Unit,
     /** Opens the full player, for a screen that has just started something. */
     val openPlayer: () -> Unit,

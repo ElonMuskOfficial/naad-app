@@ -51,6 +51,8 @@ import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.model.MediaEntity
 import com.naad.music.data.map
+import com.naad.music.data.SourceResult
+import com.naad.music.model.MoreLink
 import com.naad.music.model.SearchPage
 import com.naad.music.model.Section
 import com.naad.music.model.SearchType
@@ -169,7 +171,7 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                         paging = ResultsPaging(vm.hasMore, vm.loadMoreFailed, vm::loadMore),
                     )
                 }
-                vm.queryState.text.isBlank() -> BrowseSections(container, open)
+                vm.queryState.text.isBlank() -> BrowseSections(container, open, destinations.openSeeAll)
                 suggestions.isNotEmpty() -> SuggestionList(
                     suggestions = suggestions,
                     onChoose = {
@@ -185,15 +187,25 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
 }
 
 /**
- * What the page shows with nothing typed: the New releases, Charts and Top playlists rows of the home feed (the same
- * call as Home, no other API).
+ * What the page shows with nothing typed: JioSaavn's top searches, then the New Releases, Top Charts and Editorial
+ * Picks rows of the home feed (the same call as Home), each with its "See all".
  */
 @Composable
-private fun BrowseSections(container: AppContainer, open: (MediaEntity, List<Track>) -> Unit) {
+private fun BrowseSections(
+    container: AppContainer,
+    open: (MediaEntity, List<Track>) -> Unit,
+    onSeeAll: (String, MoreLink) -> Unit,
+) {
     val vm = viewModel<ResourceViewModel<List<Section>>>(
         key = "searchBrowse",
         factory = ResourceViewModel.factory {
-            container.jioSaavn.home().map { sections -> sections.filter { it.title in BROWSE_SECTIONS } }
+            // JioSaavn's top searches first (a bonus: left out if that call fails), then three home rows, picked by
+            // their keys, which stay put when JioSaavn renames a row.
+            val top = (container.jioSaavn.topSearches() as? SourceResult.Success)?.value.orEmpty()
+            container.jioSaavn.home().map { sections ->
+                val browse = sections.filter { it.key in BROWSE_KEYS }
+                if (top.isEmpty()) browse else listOf(Section("Trending searches", top, key = "top_searches")) + browse
+            }
         },
     )
     ResourceContent(vm) { sections ->
@@ -205,13 +217,19 @@ private fun BrowseSections(container: AppContainer, open: (MediaEntity, List<Tra
         ) {
             items(sections) { section ->
                 val tracks = section.items.filterIsInstance<Track>()
-                CarouselSection(section.title, section.items, onClick = { open(it, tracks) })
+                CarouselSection(
+                    section.title,
+                    section.items,
+                    onClick = { open(it, tracks) },
+                    onSeeAll = section.more?.let { more -> { onSeeAll(section.title, more) } },
+                )
             }
         }
     }
 }
 
-private val BROWSE_SECTIONS = setOf("New releases", "Charts", "Top playlists")
+/** The home rows Search shows with nothing typed: new releases, charts and editorial playlists. */
+private val BROWSE_KEYS = setOf("new_albums", "charts", "top_playlists")
 
 @Composable
 private fun TypeChips(selected: SearchType, onSelect: (SearchType) -> Unit) {

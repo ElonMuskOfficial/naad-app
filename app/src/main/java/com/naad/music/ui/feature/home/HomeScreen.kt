@@ -49,9 +49,12 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
         ) {
             item { NaadHeader(onLanguages = destinations.openLanguages) }
             items(sections) { section ->
-                CarouselSection(section.title, section.items, onClick = { entity ->
-                    openFromRow(entity, section.items, container.playerConnection, destinations)
-                })
+                CarouselSection(
+                    section.title,
+                    section.items,
+                    onClick = { entity -> openFromRow(entity, section.items, container.playerConnection, destinations) },
+                    onSeeAll = section.more?.let { more -> { destinations.openSeeAll(section.title, more) } },
+                )
             }
         }
     }

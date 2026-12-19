@@ -73,6 +73,8 @@ import com.naad.music.ui.feature.album.AlbumScreen
 import com.naad.music.ui.feature.artist.ArtistScreen
 import com.naad.music.ui.feature.artist.ArtistSongsScreen
 import com.naad.music.ui.feature.languages.LanguagesScreen
+import com.naad.music.ui.feature.seeall.SeeAllScreen
+import com.naad.music.model.MoreLink
 import com.naad.music.ui.feature.home.HomeScreen
 import com.naad.music.ui.feature.liked.LikedScreen
 import com.naad.music.ui.feature.player.FullPlayerScreen
@@ -100,6 +102,10 @@ data class ArtistKey(val id: String) : NavKey
 
 @Serializable
 data class PlaylistKey(val id: String) : NavKey
+
+/** A row's full list: its title and the `view_more` call it comes from. */
+@Serializable
+data class SeeAllKey(val title: String, val call: String, val pageParam: String, val sizeParam: String) : NavKey
 
 /** Music languages. */
 @Serializable
@@ -147,6 +153,7 @@ fun NaadApp(container: AppContainer) {
             openPlaylist = { backStack.add(PlaylistKey(it)) },
             openArtistSongs = { id, name -> backStack.add(ArtistSongsKey(id, name)) },
             openLanguages = { backStack.add(LanguagesKey) },
+            openSeeAll = { title, more -> backStack.add(SeeAllKey(title, more.call, more.pageParam, more.sizeParam)) },
             back = { backStack.removeLastOrNull() },
             openPlayer = { playerExpanded = true },
             goHome = {
@@ -292,6 +299,9 @@ fun NaadApp(container: AppContainer) {
                     entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
                     entry<ArtistSongsKey> { ArtistSongsScreen(it.id, it.name, container, destinations) }
                     entry<LanguagesKey> { LanguagesScreen(container, destinations) }
+                    entry<SeeAllKey> {
+                        SeeAllScreen(it.title, MoreLink(it.call, it.pageParam, it.sizeParam), container, destinations)
+                    }
                 },
             )
         }

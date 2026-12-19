@@ -38,6 +38,7 @@ fun LazyListScope.sectionRows(sections: List<Section>, player: PlayerConnection,
             section.items,
             onClick = { openFromRow(it, section.items, player, destinations) },
             Modifier.padding(top = if (index == 0) SectionGap - 8.dp else SectionGap),
+            onSeeAll = section.more?.let { more -> { destinations.openSeeAll(section.title, more) } },
         )
     }
 }

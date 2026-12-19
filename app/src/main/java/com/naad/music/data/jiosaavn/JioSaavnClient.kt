@@ -18,6 +18,8 @@ import com.naad.music.model.SearchPage
 import com.naad.music.model.SearchType
 import com.naad.music.model.Suggestion
 import com.naad.music.model.Lyrics
+import com.naad.music.model.MediaEntity
+import com.naad.music.model.MoreLink
 import com.naad.music.model.Section
 import com.naad.music.model.SongPage
 import com.naad.music.model.Track
@@ -372,10 +374,50 @@ class JioSaavnClient internal constructor(
                         null
                     }
                     val entities = itemArray(items)?.mapNotNull { itemOrNull(it)?.toEntity() }.orEmpty()
-                    if (entities.isEmpty()) null else Section(title, entities)
+                    if (entities.isEmpty()) null else Section(title, entities, key = key, more = moreLink(module))
                 }
             }.awaitAll().filterNotNull()
         }
+    }
+
+    /** A module's `view_more` (`{"api": …, "page_param": "p", "size_param": "n"}`), when it has one. */
+    private fun moreLink(module: JsonObject): MoreLink? {
+        val more = module["view_more"] as? JsonObject ?: return null
+        val call = more.text("api")?.takeIf { '.' in it } ?: return null
+        return MoreLink(call, more.text("page_param") ?: "p", more.text("size_param") ?: "n")
+    }
+
+    /**
+     * One page (from 1) of a row's full list, [MORE_PAGE_SIZE] at a time. Most of these calls send everything on the
+     * first page and then an empty list, `null` or `{"status":"error","message":"empty result"}`; past the first page
+     * those all mean the end (an empty list), so only network trouble is an error there.
+     */
+    suspend fun moreItems(link: MoreLink, page: Int): SourceResult<List<MediaEntity>> {
+        val params = mapOf(link.pageParam to page.toString(), link.sizeParam to MORE_PAGE_SIZE.toString())
+        return when (val result = http.getElement(link.call, params)) {
+            is SourceResult.Success ->
+                SourceResult.Success(itemArray(result.value)?.mapNotNull { itemOrNull(it)?.toEntity() }.orEmpty())
+            is SourceResult.Failure -> {
+                val endOfList = page > 1 && (result.error is SourceError.Api || result.error == SourceError.BadPayload)
+                if (endOfList) SourceResult.Success(emptyList()) else result
+            }
+        }
+    }
+
+    /**
+     * What people search for most on JioSaavn now (`content.getTopSearches`): songs, albums, artists and playlists, each
+     * with only a name and a picture.
+     */
+    suspend fun topSearches(): SourceResult<List<MediaEntity>> =
+        http.getElement("content.getTopSearches", retry = false).map { element ->
+            (element as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::topSearchEntity) }
+        }
+
+    private fun topSearchEntity(item: JsonObject): MediaEntity? {
+        val type = item.text("entity_type") ?: return null
+        val id = item.text("entity_id")?.takeIf { it.isNotBlank() } ?: return null
+        val name = item.text("entity_name")?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return ItemDto(id = id, title = name, name = name, type = type, image = item.text("image")).toEntity()
     }
 
     private suspend fun fetchModule(call: String, params: JsonObject?): JsonElement? {
@@ -437,7 +479,7 @@ class JioSaavnClient internal constructor(
         } catch (_: IllegalArgumentException) {
             return@mapNotNull null
         }.mapNotNull { it.toEntity() }
-        if (items.isEmpty()) null else Section(title, items)
+        if (items.isEmpty()) null else Section(title, items, key = key)
     }
 
     private companion object {
@@ -446,6 +488,9 @@ class JioSaavnClient internal constructor(
 
         /** Songs per page of an artist's full song list. */
         const val ARTIST_SONGS_PAGE = 50
+
+        /** Items per page of a row's "See all" list. */
+        const val MORE_PAGE_SIZE = 50
 
         /** Module calls in flight at once on one page. */
         const val MAX_PARALLEL_MODULES = 4

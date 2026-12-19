@@ -73,8 +73,20 @@ data class RadioStation(
     enum class Kind { Featured, Artist }
 }
 
-/** A titled row of a page (home, or the rows below an album, playlist or artist), as JioSaavn names and orders them. */
-data class Section(val title: String, val items: List<MediaEntity>)
+/**
+ * A titled row of a page (home, or the rows below an album, playlist or artist), as JioSaavn names and orders them.
+ * [key] is JioSaavn's id for the row (`new_albums`, `charts`, …), which stays put when the title changes. [more] is
+ * where its full list comes from, when JioSaavn offers one ("See all").
+ */
+data class Section(
+    val title: String,
+    val items: List<MediaEntity>,
+    val key: String? = null,
+    val more: MoreLink? = null,
+)
+
+/** A row's full list, as a module's `view_more` describes it: the call, and the names of its page and size parameters. */
+data class MoreLink(val call: String, val pageParam: String, val sizeParam: String)
 
 enum class SearchType { Songs, Albums, Artists, Playlists }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naad.music.model.Artist
 import com.naad.music.model.MediaEntity
+import androidx.compose.material3.TextButton
 import com.naad.music.model.RadioStation
 import com.naad.music.model.Track
 import com.naad.music.ui.common.TrackActions
@@ -75,9 +76,22 @@ fun CarouselSection(
     entities: List<MediaEntity>,
     onClick: (MediaEntity) -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens the row's full list; null when JioSaavn offers none. */
+    onSeeAll: (() -> Unit)? = null,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(TitleGap)) {
-        SectionTitle(title)
+        if (onSeeAll == null) {
+            SectionTitle(title)
+        } else {
+            // The button's label sits 12 dp inside it, so this keeps the label's end on the screen margin.
+            Row(
+                Modifier.fillMaxWidth().padding(end = screenMargin() - 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SectionTitle(title, Modifier.weight(1f))
+                TextButton(onClick = onSeeAll) { Text("See all") }
+            }
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = screenMargin()),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
