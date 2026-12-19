@@ -10,6 +10,7 @@ A simple, fast music streaming app for Android. It uses JioSaavn as its only cat
 - **Album, artist and playlist pages:** artwork, tracklists, Play and Shuffle, plus JioSaavn's rows below them (similar albums, related playlists, an artist's singles, latest releases and playlists). An artist's "See all" lists every song, loading 50 at a time as you scroll.
 - **Streaming playback:** background audio, a media notification, lock screen and Bluetooth controls, and audio focus handling. Streams play at up to 320 kbps, with a fallback to lower qualities.
 - **Player:** a mini player plus a full player with seek, like, shuffle and repeat.
+- **Lyrics:** time-synced lyrics in the full player follow the song, and tapping a line jumps there; plain lyrics where JioSaavn has no timing.
 - **Queue:** tapping a song plays the rest of its album or list; a song tapped in search plays on its own. Up next can be reordered, and the queue and position are restored after a restart.
 - **Autoplay:** when the queue is about to end, a JioSaavn radio station made from your queue adds 20 similar songs, and keeps adding as they run out (not with repeat or shuffle on).
 - **Liked songs:** like and unlike from any list or the player. Liked songs are stored on the device and open offline.

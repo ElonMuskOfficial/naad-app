@@ -103,6 +103,15 @@ data class PlaylistDetails(
     val sections: List<Section> = emptyList(),
 )
 
+/**
+ * A song's lyrics. [synced] lyrics have a start time on every line, so the player can follow along; plain ones have
+ * none. [copyright] is JioSaavn's credit line, shown under them.
+ */
+data class Lyrics(val lines: List<LyricLine>, val synced: Boolean, val copyright: String?)
+
+/** One line of lyrics; [startMs] is null for plain (untimed) lyrics. */
+data class LyricLine(val startMs: Long?, val text: String)
+
 /** One page of a longer song list, and how many songs the whole list has. */
 data class SongPage(val tracks: List<Track>, val total: Int)
 

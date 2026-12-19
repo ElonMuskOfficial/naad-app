@@ -17,6 +17,7 @@ import com.naad.music.model.RadioStation
 import com.naad.music.model.SearchPage
 import com.naad.music.model.SearchType
 import com.naad.music.model.Suggestion
+import com.naad.music.model.Lyrics
 import com.naad.music.model.Section
 import com.naad.music.model.SongPage
 import com.naad.music.model.Track
@@ -173,6 +174,45 @@ class JioSaavnClient internal constructor(
                 )
             }
         }
+
+    /**
+     * A song's lyrics, time-synced when JioSaavn has them that way (`subtitles_cdn_uri`, LRC), plain otherwise
+     * (`lyrics_cdn_uri`). Both are signed links that expire within minutes, so they are fetched right away and never
+     * kept. `Success(null)` means the song has no lyrics: JioSaavn answers those with an "Invalid CDN Signature" error.
+     */
+    suspend fun lyrics(trackId: String): SourceResult<Lyrics?> {
+        val body = when (val result = http.get("lyrics.getLyrics", mapOf("lyrics_id" to stripIdPrefix(trackId)))) {
+            is SourceResult.Success -> result.value
+            is SourceResult.Failure -> {
+                val error = result.error
+                return if (error is SourceError.Api && error.message?.contains("CDN Signature", ignoreCase = true) == true) {
+                    SourceResult.Success(null)
+                } else {
+                    result
+                }
+            }
+        }
+        fun link(key: String) = (body[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://") }
+        val copyright = (body["lyrics_copyright"] as? JsonPrimitive)?.contentOrNull?.let(::decodeHtmlEntities)?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        var failure: SourceResult.Failure? = null
+        link("subtitles_cdn_uri")?.let { url ->
+            when (val text = http.fetchText(url)) {
+                is SourceResult.Success -> parseLrc(text.value).takeIf { it.isNotEmpty() }
+                    ?.let { return SourceResult.Success(Lyrics(it, synced = true, copyright = copyright)) }
+                is SourceResult.Failure -> failure = text
+            }
+        }
+        link("lyrics_cdn_uri")?.let { url ->
+            when (val text = http.fetchText(url)) {
+                is SourceResult.Success -> parsePlainLyrics(text.value).takeIf { it.isNotEmpty() }
+                    ?.let { return SourceResult.Success(Lyrics(it, synced = false, copyright = copyright)) }
+                is SourceResult.Failure -> failure = text
+            }
+        }
+        // No usable file: a failed download is reported (it can be retried); otherwise there are simply no lyrics.
+        return failure ?: SourceResult.Success(null)
+    }
 
     /**
      * One page of all the artist's songs, [ARTIST_SONGS_PAGE] at a time, most popular first; [page] counts from 0.

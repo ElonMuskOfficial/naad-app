@@ -94,6 +94,7 @@ fun FullPlayerScreen(
     val actions = rememberTrackActions(container)
     // The ⋮ in the top bar opens the song's options sheet (like, play next, add to queue).
     var optionsOpen by remember { mutableStateOf(false) }
+    var lyricsOpen by remember { mutableStateOf(false) }
 
     val track = state.track
     if (track == null) {
@@ -148,7 +149,7 @@ fun FullPlayerScreen(
                     titleGap = 16.dp,
                 )
                 Spacer(Modifier.weight(1f))
-                UpNextButton(nextTitle, onOpenQueue, margin, bottomGap = 8.dp)
+                UpNextButton(nextTitle, onOpenQueue, { lyricsOpen = true }, margin, bottomGap = 8.dp)
             }
         }
     } else {
@@ -172,11 +173,12 @@ fun FullPlayerScreen(
                 Spacer(Modifier.height(24.dp))
                 PlayerControls(track.title, track.artists, track.artistRefs, mediaPlayer, margin)
             }
-            UpNextButton(nextTitle, onOpenQueue, margin)
+            UpNextButton(nextTitle, onOpenQueue, { lyricsOpen = true }, margin)
         }
     }
 
     if (optionsOpen) TrackOptionsSheet(track, actions, onDismiss = { optionsOpen = false })
+    if (lyricsOpen) LyricsSheet(track, container.jioSaavn, mediaPlayer, onDismiss = { lyricsOpen = false })
 }
 
 /**
@@ -295,10 +297,16 @@ private fun PlayerControls(
 /**
  * The way into Up next: a drag handle just above the "Up next" label, a little up from the bottom edge. Swiping up on
  * this area, or tapping the label, opens the queue; swipes on the artwork and controls don't. With shuffle on the list
- * order isn't the play order, so the label stays generic.
+ * order isn't the play order, so the label stays generic. Lyrics sits beside it, as YouTube Music's tabs do.
  */
 @Composable
-private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp, bottomGap: Dp = SectionGap) {
+private fun UpNextButton(
+    nextTitle: String?,
+    onOpenQueue: () -> Unit,
+    onOpenLyrics: () -> Unit,
+    margin: Dp,
+    bottomGap: Dp = SectionGap,
+) {
     val openThresholdPx = with(LocalDensity.current) { QueueOpenDrag.toPx() }
     var dragTotal by remember { mutableFloatStateOf(0f) }
     Column(
@@ -321,12 +329,15 @@ private fun UpNextButton(nextTitle: String?, onOpenQueue: () -> Unit, margin: Dp
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         ) {}
-        TextButton(onClick = onOpenQueue, modifier = Modifier.padding(horizontal = margin)) {
-            Text(
-                if (nextTitle != null) "Up next: $nextTitle" else "Up next",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Row(Modifier.padding(horizontal = margin), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onOpenQueue, modifier = Modifier.weight(1f, fill = false)) {
+                Text(
+                    if (nextTitle != null) "Up next: $nextTitle" else "Up next",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = onOpenLyrics) { Text("Lyrics") }
         }
     }
 }

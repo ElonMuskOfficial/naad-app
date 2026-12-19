@@ -72,6 +72,31 @@ class JioSaavnHttp(
         }
     }
 
+    /**
+     * A plain-text file from JioSaavn's CDN (the lyrics files a `lyrics.getLyrics` answer links to). Signed links expire
+     * within minutes, so callers fetch them right after the call that returned them. Not retried.
+     */
+    suspend fun fetchText(url: String): SourceResult<String> {
+        val request = try {
+            Request.Builder().url(url).header("User-Agent", userAgent).get().build()
+        } catch (_: IllegalArgumentException) {
+            return SourceResult.Failure(SourceError.BadPayload)
+        }
+        val response = try {
+            client.newCall(request).await()
+        } catch (_: IOException) {
+            return SourceResult.Failure(SourceError.Network)
+        }
+        return response.use {
+            if (!it.isSuccessful) return@use SourceResult.Failure(SourceError.Http(it.code))
+            try {
+                SourceResult.Success(it.body.string())
+            } catch (_: IOException) {
+                SourceResult.Failure(SourceError.Network)
+            }
+        }
+    }
+
     private fun buildRequest(call: String, params: Map<String, String>, web: Boolean): Request {
         val url = (if (web) webBaseUrl else baseUrl).newBuilder().apply {
             addQueryParameter("__call", call)
