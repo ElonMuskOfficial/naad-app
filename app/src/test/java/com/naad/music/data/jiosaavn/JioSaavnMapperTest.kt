@@ -85,9 +85,32 @@ class JioSaavnMapperTest {
                 albumId = "saavn:38845390",
                 durationSec = 268,
                 imageUrl = "https://c.saavncdn.com/871/x-150x150.webp",
+                composer = "fallback",
             ),
             track,
         )
+    }
+
+    @Test
+    fun `song details come from the row and its more_info`() {
+        val track = songDto().copy(
+            play_count = "215189082",
+            explicit_content = "1",
+            year = "2022",
+            more_info = MoreInfoDto(label = "Sony Music &amp; Co", release_date = "2022-10-06", music = "Pritam"),
+        ).toTrack()!!
+
+        assertEquals(true, track.explicit)
+        assertEquals(215_189_082L, track.playCount)
+        assertEquals("Sony Music & Co", track.label)
+        assertEquals("2022-10-06", track.releaseDate)
+        assertEquals("Pritam", track.composer)
+
+        // No release date (search rows): the year stands in. No plays, or "0": none.
+        val sparse = songDto().copy(year = "2022", play_count = "0", explicit_content = "0").toTrack()!!
+        assertEquals("2022", sparse.releaseDate)
+        assertEquals(null, sparse.playCount)
+        assertEquals(false, sparse.explicit)
     }
 
     @Test

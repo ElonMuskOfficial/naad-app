@@ -1,5 +1,9 @@
 package com.naad.music.ui.designsystem
 
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +28,8 @@ import com.naad.music.ui.common.LocalTrackNavigation
 import com.naad.music.model.Track
 import com.naad.music.ui.common.TrackActions
 import com.naad.music.ui.common.formatDuration
+import com.naad.music.ui.common.formatPlayCount
+import com.naad.music.ui.common.formatReleaseDate
 import kotlinx.coroutines.launch
 
 /**
@@ -57,7 +63,18 @@ fun TrackOptionsSheet(track: Track, actions: TrackActions, onDismiss: () -> Unit
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            supportingContent = { Text(listOfNotNull(track.artists.ifEmpty { null }, track.lengthText()).joinToString(" • ")) },
+            supportingContent = {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (track.explicit) ExplicitBadge()
+                        Text(listOfNotNull(track.artists.ifEmpty { null }, track.lengthText()).joinToString(" • "))
+                    }
+                    // JioSaavn's details for the song, when it gave them: composer, label, release date, plays.
+                    track.detailsText()?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconToggleButton(checked = liked, onCheckedChange = { actions.toggleLike(track) }) {
@@ -110,3 +127,11 @@ fun TrackOptionsSheet(track: Track, actions: TrackActions, onDismiss: () -> Unit
 }
 
 private fun Track.lengthText(): String? = if (durationSec > 0) formatDuration(durationSec) else null
+
+/** "Music: Pritam · Sony Music · Released 6 Oct 2022 · 215M plays", from whatever of those the song has. */
+internal fun Track.detailsText(): String? = listOfNotNull(
+    composer?.takeIf { it != artists }?.let { "Music: $it" },
+    label,
+    releaseDate?.let(::formatReleaseDate),
+    playCount?.let(::formatPlayCount),
+).joinToString(" · ").ifEmpty { null }

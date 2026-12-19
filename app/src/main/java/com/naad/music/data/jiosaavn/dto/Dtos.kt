@@ -24,6 +24,8 @@ data class ItemDto(
     val perma_url: String? = null,
     val year: String? = null,
     val language: String? = null,
+    val play_count: String? = null,
+    val explicit_content: String? = null,
     val more_info: MoreInfoDto? = null,
 )
 

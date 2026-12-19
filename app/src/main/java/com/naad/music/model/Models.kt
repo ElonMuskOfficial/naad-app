@@ -23,6 +23,13 @@ data class Track(
      * songs saved before ids were kept: those show [artists] as plain text.
      */
     val artistRefs: List<ArtistRef> = emptyList(),
+    /** Marked explicit by JioSaavn; lists show an "E" badge. */
+    val explicit: Boolean = false,
+    /** JioSaavn's play count, the record label, the release date (`2022-10-06`, or just a year) and the composer. */
+    val playCount: Long? = null,
+    val label: String? = null,
+    val releaseDate: String? = null,
+    val composer: String? = null,
 ) : MediaEntity
 
 /** One artist of a song: enough to show the name and open the artist's page. */

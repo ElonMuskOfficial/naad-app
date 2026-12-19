@@ -15,6 +15,7 @@ A simple, fast music streaming app for Android. It uses JioSaavn as its only cat
 - **Queue:** tapping a song plays the rest of its album or list; a song tapped in search plays on its own. Up next can be reordered, and the queue and position are restored after a restart.
 - **Autoplay:** when the queue is about to end, a JioSaavn radio station made from your queue adds 20 similar songs, and keeps adding as they run out (not with repeat or shuffle on).
 - **Liked songs:** like and unlike from any list or the player. Liked songs are stored on the device and open offline.
+- **Song details:** explicit songs carry an "E" badge, and a song's options sheet shows its composer, label, release date and play count.
 - **Go to artist / Go to album** from a track's options sheet.
 
 ## Requirements

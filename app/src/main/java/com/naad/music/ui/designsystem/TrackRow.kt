@@ -92,14 +92,17 @@ fun TrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (track.artists.isNotEmpty()) {
-                Text(
-                    text = track.artists,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (track.artists.isNotEmpty() || track.explicit) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (track.explicit) ExplicitBadge()
+                    Text(
+                        text = track.artists,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         // A row ends with only the ⋮ button: liking is in its sheet and the player, the length in the player.

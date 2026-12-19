@@ -40,8 +40,17 @@ internal data class StoredTrack(
     val imageUrl: String? = null,
     /** Added later: files written before it load with none, and those songs show their artists as plain text. */
     val artistRefs: List<StoredArtistRef> = emptyList(),
+    /** Added with the song details (Phase 5): older files load without them. */
+    val explicit: Boolean = false,
+    val playCount: Long? = null,
+    val label: String? = null,
+    val releaseDate: String? = null,
+    val composer: String? = null,
 ) {
-    fun toTrack() = Track(id, title, artists, album, albumId, durationSec, imageUrl, artistRefs.map { ArtistRef(it.id, it.name) })
+    fun toTrack() = Track(
+        id, title, artists, album, albumId, durationSec, imageUrl, artistRefs.map { ArtistRef(it.id, it.name) },
+        explicit = explicit, playCount = playCount, label = label, releaseDate = releaseDate, composer = composer,
+    )
 
     companion object {
         fun from(track: Track) = StoredTrack(
@@ -53,6 +62,11 @@ internal data class StoredTrack(
             durationSec = track.durationSec,
             imageUrl = track.imageUrl,
             artistRefs = track.artistRefs.map { StoredArtistRef(it.id, it.name) },
+            explicit = track.explicit,
+            playCount = track.playCount,
+            label = track.label,
+            releaseDate = track.releaseDate,
+            composer = track.composer,
         )
     }
 }

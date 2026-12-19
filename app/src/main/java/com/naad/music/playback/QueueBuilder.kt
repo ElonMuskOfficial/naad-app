@@ -22,6 +22,11 @@ object QueueBuilder {
     private const val EXTRA_ARTIST_IDS = "artistIds"
     private const val EXTRA_ARTIST_NAMES = "artistNames"
     private const val EXTRA_AUTOPLAY = "autoplay"
+    private const val EXTRA_EXPLICIT = "explicit"
+    private const val EXTRA_PLAY_COUNT = "playCount"
+    private const val EXTRA_LABEL = "label"
+    private const val EXTRA_RELEASE_DATE = "releaseDate"
+    private const val EXTRA_COMPOSER = "composer"
 
     /** [autoplay] marks a song the radio added after the user's own queue (see `AutoplayRadio`). */
     fun mediaItem(track: Track, autoplay: Boolean = false): MediaItem = MediaItem.Builder()
@@ -42,6 +47,11 @@ object QueueBuilder {
                         putStringArray(EXTRA_ARTIST_IDS, track.artistRefs.map { it.id }.toTypedArray())
                         putStringArray(EXTRA_ARTIST_NAMES, track.artistRefs.map { it.name }.toTypedArray())
                         if (autoplay) putBoolean(EXTRA_AUTOPLAY, true)
+                        putBoolean(EXTRA_EXPLICIT, track.explicit)
+                        track.playCount?.let { putLong(EXTRA_PLAY_COUNT, it) }
+                        putString(EXTRA_LABEL, track.label)
+                        putString(EXTRA_RELEASE_DATE, track.releaseDate)
+                        putString(EXTRA_COMPOSER, track.composer)
                     },
                 )
                 .setIsPlayable(true)
@@ -70,6 +80,11 @@ object QueueBuilder {
             durationSec = ((metadata.durationMs ?: 0L) / 1000).toInt(),
             imageUrl = metadata.artworkUri?.toString(),
             artistRefs = artistRefs(metadata.extras),
+            explicit = metadata.extras?.getBoolean(EXTRA_EXPLICIT) == true,
+            playCount = metadata.extras?.takeIf { it.containsKey(EXTRA_PLAY_COUNT) }?.getLong(EXTRA_PLAY_COUNT),
+            label = metadata.extras?.getString(EXTRA_LABEL),
+            releaseDate = metadata.extras?.getString(EXTRA_RELEASE_DATE),
+            composer = metadata.extras?.getString(EXTRA_COMPOSER),
         )
     }
 

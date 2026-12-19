@@ -87,6 +87,11 @@ fun ItemDto.toTrack(): Track? {
         durationSec = more_info?.duration?.toIntOrNull() ?: 0,
         imageUrl = image.toImageUrl(),
         artistRefs = more_info?.artistMap.primaryRefs(),
+        explicit = explicit_content == "1",
+        playCount = play_count?.toLongOrNull()?.takeIf { it > 0 },
+        label = more_info?.label.clean(),
+        releaseDate = more_info?.release_date?.takeIf { it.isNotBlank() } ?: year?.takeIf { it.isNotBlank() },
+        composer = more_info?.music.clean(),
     )
 }
 
