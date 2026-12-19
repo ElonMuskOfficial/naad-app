@@ -103,6 +103,12 @@ fun TrackOptionsSheet(track: Track, actions: TrackActions, onDismiss: () -> Unit
             colors = transparent,
             content = { Text("Add to queue") },
         )
+        ListItem(
+            onClick = { close { actions.startRadio(track) } },
+            leadingContent = { Icon(painterResource(R.drawable.ic_radio), contentDescription = null) },
+            colors = transparent,
+            content = { Text("Start radio") },
+        )
         // As in YouTube Music: "Go to artist" opens the first (main) artist; the full player's artist line has each.
         val navigation = LocalTrackNavigation.current
         val albumId = track.albumId

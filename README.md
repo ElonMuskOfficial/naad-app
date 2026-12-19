@@ -7,13 +7,15 @@ A simple, fast music streaming app for Android. It uses JioSaavn as its only cat
 - **Home feed:** every section of JioSaavn's homepage, with its titles and order (trending, charts, new releases, editorial picks, radio stations, artist stations, genres and moods, and more).
 - **Radio stations:** tap a station on Home to start it; autoplay keeps it going.
 - **Music languages:** pick one or more of JioSaavn's languages (Hindi, Punjabi, Tamil, English, …) from the button on Home; the feed, charts, new releases and radio follow.
-- **Search:** songs, albums, artists and playlists, with autocomplete suggestions; more results load as you scroll.
+- **Search:** songs, albums, artists and playlists, with autocomplete suggestions; more results load as you scroll. With nothing typed it shows JioSaavn's trending searches, charts, new releases and editorial playlists.
+- **See all:** rows that JioSaavn offers a full list for (trending, charts, new releases, editorial picks, radio stations) open it in a grid.
 - **Album, artist and playlist pages:** artwork, tracklists, Play and Shuffle, plus JioSaavn's rows below them (similar albums, related playlists, an artist's singles, latest releases and playlists). An artist's "See all" lists every song, loading 50 at a time as you scroll.
 - **Streaming playback:** background audio, a media notification, lock screen and Bluetooth controls, and audio focus handling. Streams play at up to 320 kbps, with a fallback to lower qualities.
 - **Player:** a mini player plus a full player with seek, like, shuffle and repeat.
 - **Lyrics:** time-synced lyrics in the full player follow the song, and tapping a line jumps there; plain lyrics where JioSaavn has no timing.
 - **Queue:** tapping a song plays the rest of its album or list; a song tapped in search plays on its own. Up next can be reordered, and the queue and position are restored after a restart.
-- **Autoplay:** when the queue is about to end, a JioSaavn radio station made from your queue adds 20 similar songs, and keeps adding as they run out (not with repeat or shuffle on).
+- **Autoplay:** when the queue is about to end, a JioSaavn radio station made from your queue adds 20 similar songs, and keeps adding as they run out (not with repeat or shuffle on). Up next marks those songs "Autoplay".
+- **Start radio** from any song's options: the song plays, followed by similar songs.
 - **Liked songs:** like and unlike from any list or the player. Liked songs are stored on the device and open offline.
 - **Song details:** explicit songs carry an "E" badge, and a song's options sheet shows its composer, label, release date and play count.
 - **Go to artist / Go to album** from a track's options sheet.

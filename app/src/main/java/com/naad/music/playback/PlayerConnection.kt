@@ -142,6 +142,19 @@ class PlayerConnection(context: Context) {
         }
     }
 
+    /**
+     * "Start radio": plays [track] on its own, and autoplay (`AutoplayRadio`, in the service) follows it with a JioSaavn
+     * station made from it. Repeat and shuffle are turned off, since autoplay doesn't run with either on.
+     */
+    fun startRadio(track: Track) = withController { c ->
+        c.repeatMode = Player.REPEAT_MODE_OFF
+        c.shuffleModeEnabled = false
+        c.setMediaItems(listOf(QueueBuilder.mediaItem(track)), 0, 0L)
+        c.prepare()
+        c.play()
+        _messages.tryEmit("Radio from “${track.title}”")
+    }
+
     /** Queues [track] right after the current song. With shuffle on there is no "next", so it just joins the queue. */
     fun playNext(track: Track) = withController { c ->
         if (c.mediaItemCount == 0) {
@@ -217,7 +230,7 @@ class PlayerConnection(context: Context) {
     private fun buildQueue(player: Player): List<QueueItem> {
         val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
         val keys = queueKeys(items.map { it.mediaId })
-        return items.mapIndexed { i, item -> QueueItem(keys[i], QueueBuilder.track(item)) }
+        return items.mapIndexed { i, item -> QueueItem(keys[i], QueueBuilder.track(item), QueueBuilder.isAutoplay(item)) }
     }
 
     private fun publish(player: Player, rebuildQueue: Boolean = false, rebuildPlayOrder: Boolean = false) {

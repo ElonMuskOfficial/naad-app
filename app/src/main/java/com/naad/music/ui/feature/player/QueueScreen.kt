@@ -185,7 +185,7 @@ private fun QueueRow(
     ) {
         Artwork(url = item.track.imageUrl)
         Column(Modifier.weight(1f)) {
-            // Up to two lines of title, then the artists and the length.
+            // Up to two lines of title, then the artists and the length; songs autoplay added say so first.
             Text(
                 item.track.title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -195,6 +195,7 @@ private fun QueueRow(
             )
             Text(
                 listOfNotNull(
+                    "Autoplay".takeIf { item.autoplay },
                     item.track.artists.ifEmpty { null },
                     item.track.durationSec.takeIf { it > 0 }?.let(::formatDuration),
                 ).joinToString(" \u2022 "),

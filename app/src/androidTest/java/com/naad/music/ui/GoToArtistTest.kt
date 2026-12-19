@@ -33,7 +33,7 @@ class GoToArtistTest {
         openArtist = { opened += "artist:$it" },
         openAlbum = { opened += "album:$it" },
     )
-    private val actions = TrackActions(emptySet(), {}, {}, {})
+    private val actions = TrackActions(emptySet(), {}, {}, {}, {})
 
     private val song = Track(
         id = "saavn:song",

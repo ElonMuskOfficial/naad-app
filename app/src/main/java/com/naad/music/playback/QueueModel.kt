@@ -6,8 +6,11 @@ import androidx.media3.common.Timeline
 import com.naad.music.model.Track
 import kotlin.math.roundToInt
 
-/** One row of the Up next list. [key] is unique even if the same song is queued twice. */
-data class QueueItem(val key: String, val track: Track)
+/**
+ * One row of the Up next list. [key] is unique even if the same song is queued twice. [autoplay] marks a song the radio
+ * added after the user's own queue.
+ */
+data class QueueItem(val key: String, val track: Track, val autoplay: Boolean = false)
 
 /**
  * Stable, unique list keys for a queue: the track id, plus an occurrence number from the second copy
