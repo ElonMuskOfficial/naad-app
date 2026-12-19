@@ -6,6 +6,7 @@ A simple, fast music streaming app for Android. It uses JioSaavn as its only cat
 
 - **Home feed:** every section of JioSaavn's homepage, with its titles and order (trending, charts, new releases, editorial picks, radio stations, artist stations, genres and moods, and more).
 - **Radio stations:** tap a station on Home to start it; autoplay keeps it going.
+- **Music languages:** pick one or more of JioSaavn's languages (Hindi, Punjabi, Tamil, English, …) from the button on Home; the feed, charts, new releases and radio follow.
 - **Search:** songs, albums, artists and playlists, with autocomplete suggestions; more results load as you scroll.
 - **Album, artist and playlist pages:** artwork, tracklists, Play and Shuffle, plus JioSaavn's rows below them (similar albums, related playlists, an artist's singles, latest releases and playlists). An artist's "See all" lists every song, loading 50 at a time as you scroll.
 - **Streaming playback:** background audio, a media notification, lock screen and Bluetooth controls, and audio focus handling. Streams play at up to 320 kbps, with a fallback to lower qualities.

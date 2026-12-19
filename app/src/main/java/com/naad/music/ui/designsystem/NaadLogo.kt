@@ -1,5 +1,8 @@
 package com.naad.music.ui.designsystem
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -33,9 +36,10 @@ fun NaadLogo(modifier: Modifier = Modifier, size: Dp = 32.dp) {
  * item of the feed, so it scrolls away with it.
  */
 @Composable
-fun NaadHeader(modifier: Modifier = Modifier) {
+fun NaadHeader(modifier: Modifier = Modifier, onLanguages: (() -> Unit)? = null) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = screenMargin()),
+        // The languages button's glyph sits 12 dp inside its 48 dp button, so it lines up with the screen margin.
+        modifier = modifier.fillMaxWidth().padding(start = screenMargin(), end = if (onLanguages != null) screenMargin() - 12.dp else screenMargin()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -49,5 +53,11 @@ fun NaadHeader(modifier: Modifier = Modifier) {
             ),
             color = MaterialTheme.colorScheme.onBackground,
         )
+        if (onLanguages != null) {
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onLanguages) {
+                Icon(painterResource(R.drawable.ic_language), contentDescription = "Music languages")
+            }
+        }
     }
 }

@@ -37,13 +37,20 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.OkHttpClient
 
+/** JioSaavn's music languages as of 2026-12-19, for when the live list can't be fetched. */
+val KNOWN_LANGUAGES = listOf(
+    "hindi", "tamil", "telugu", "marathi", "gujarati", "english", "bengali", "kannada", "bhojpuri", "punjabi",
+    "malayalam", "urdu", "rajasthani", "odia", "assamese", "haryanvi", "sanskrit",
+)
+
 /** The one JioSaavn source; returns domain models, never DTOs. */
 class JioSaavnClient internal constructor(
     private val http: JioSaavnHttp,
     private val json: Json,
 ) {
-    constructor(client: OkHttpClient, json: Json, userAgent: String) :
-        this(JioSaavnHttp(client, json, userAgent), json)
+    /** [languages] gives the `L` cookie (music languages) for each call; see `LanguageStore`. */
+    constructor(client: OkHttpClient, json: Json, userAgent: String, languages: (suspend () -> String?)? = null) :
+        this(JioSaavnHttp(client, json, userAgent, languages = languages), json)
 
     /**
      * Called at play time from Media3's ResolvingDataSource: the [kbps] URL, 320 unless the CDN has no such file
@@ -174,6 +181,17 @@ class JioSaavnClient internal constructor(
                 )
             }
         }
+
+    /**
+     * The music languages JioSaavn offers, as it names them (`hindi`, `punjabi`, …), in its order: the keys of the
+     * per-language weekly charts in `webapi.getConfigDetailsCSR`. Falls back to [KNOWN_LANGUAGES] if that fails.
+     */
+    suspend fun languages(): List<String> {
+        val body = (http.get("webapi.getConfigDetailsCSR", retry = false) as? SourceResult.Success)?.value
+        val keys = (body?.get("weeklyTop15") as? JsonObject)?.keys?.toList().orEmpty()
+            .map { it.trim().lowercase() }.filter { it.isNotEmpty() && it.all(Char::isLetter) }
+        return keys.ifEmpty { KNOWN_LANGUAGES }
+    }
 
     /**
      * A song's lyrics, time-synced when JioSaavn has them that way (`subtitles_cdn_uri`, LRC), plain otherwise

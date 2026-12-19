@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.naad.music.data.LanguageStore
 import com.naad.music.data.LikedSongsStore
 import com.naad.music.data.QueueStateStore
 import com.naad.music.data.jiosaavn.JioSaavnClient
@@ -32,10 +33,17 @@ class AppContainer(context: Context) {
 
     val json: Json = JioSaavnJson
 
+    /** Lives as long as the process; owns the DataStore files and fire-and-forget writes to them. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The music languages, sent to JioSaavn with every API call. */
+    val languages: LanguageStore = LanguageStore.create(context, appScope)
+
     val jioSaavn: JioSaavnClient = JioSaavnClient(
         client = okHttpClient,
         json = json,
         userAgent = userAgent,
+        languages = languages::cookie,
     )
 
     /** Resolves `saavn:` URIs to CDN URLs; the playback service's load-error policy evicts URLs the CDN refuses. */
@@ -48,9 +56,6 @@ class AppContainer(context: Context) {
     )
 
     val playerConnection = PlayerConnection(context)
-
-    /** Lives as long as the process; owns the liked-songs DataStore and fire-and-forget writes to it. */
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val likedSongs: LikedSongsStore = LikedSongsStore.create(context, appScope)
 

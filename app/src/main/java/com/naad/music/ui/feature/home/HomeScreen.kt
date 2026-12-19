@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naad.music.AppContainer
 import com.naad.music.model.Section
@@ -25,7 +27,11 @@ import com.naad.music.ui.designsystem.NaadHeader
  */
 @Composable
 fun HomeScreen(container: AppContainer, destinations: Destinations) {
+    // The feed is in the chosen languages, so a new choice gives a new feed (the view model is keyed by it).
+    val languages by container.languages.languages.collectAsStateWithLifecycle(initialValue = null)
+    val key = languages?.joinToString(",") ?: return
     val vm = viewModel<ResourceViewModel<List<Section>>>(
+        key = "home-$key",
         factory = ResourceViewModel.factory { container.jioSaavn.home() },
     )
 
@@ -41,7 +47,7 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
             contentPadding = PaddingValues(top = PageTopPadding, bottom = PageBottomPadding),
             verticalArrangement = Arrangement.spacedBy(SectionGap),
         ) {
-            item { NaadHeader() }
+            item { NaadHeader(onLanguages = destinations.openLanguages) }
             items(sections) { section ->
                 CarouselSection(section.title, section.items, onClick = { entity ->
                     openFromRow(entity, section.items, container.playerConnection, destinations)

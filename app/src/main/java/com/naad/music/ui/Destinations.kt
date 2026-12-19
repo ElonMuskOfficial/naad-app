@@ -14,6 +14,8 @@ class Destinations(
     val openPlaylist: (String) -> Unit,
     /** An artist's full song list: the artist's id and name. */
     val openArtistSongs: (String, String) -> Unit,
+    /** The music languages page. */
+    val openLanguages: () -> Unit,
     val back: () -> Unit,
     /** Opens the full player, for a screen that has just started something. */
     val openPlayer: () -> Unit,

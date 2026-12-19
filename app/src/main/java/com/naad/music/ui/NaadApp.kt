@@ -72,6 +72,7 @@ import com.naad.music.ui.designsystem.sheetScrim
 import com.naad.music.ui.feature.album.AlbumScreen
 import com.naad.music.ui.feature.artist.ArtistScreen
 import com.naad.music.ui.feature.artist.ArtistSongsScreen
+import com.naad.music.ui.feature.languages.LanguagesScreen
 import com.naad.music.ui.feature.home.HomeScreen
 import com.naad.music.ui.feature.liked.LikedScreen
 import com.naad.music.ui.feature.player.FullPlayerScreen
@@ -99,6 +100,10 @@ data class ArtistKey(val id: String) : NavKey
 
 @Serializable
 data class PlaylistKey(val id: String) : NavKey
+
+/** Music languages. */
+@Serializable
+data object LanguagesKey : NavKey
 
 /** An artist's full song list; the name is carried so the page can title itself before anything loads. */
 @Serializable
@@ -141,6 +146,7 @@ fun NaadApp(container: AppContainer) {
             openArtist = { backStack.add(ArtistKey(it)) },
             openPlaylist = { backStack.add(PlaylistKey(it)) },
             openArtistSongs = { id, name -> backStack.add(ArtistSongsKey(id, name)) },
+            openLanguages = { backStack.add(LanguagesKey) },
             back = { backStack.removeLastOrNull() },
             openPlayer = { playerExpanded = true },
             goHome = {
@@ -285,6 +291,7 @@ fun NaadApp(container: AppContainer) {
                     entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
                     entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
                     entry<ArtistSongsKey> { ArtistSongsScreen(it.id, it.name, container, destinations) }
+                    entry<LanguagesKey> { LanguagesScreen(container, destinations) }
                 },
             )
         }

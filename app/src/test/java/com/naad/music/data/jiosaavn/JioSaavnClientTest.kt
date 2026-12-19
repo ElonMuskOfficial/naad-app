@@ -450,4 +450,33 @@ class JioSaavnClientTest {
         val details = client.artist("saavn:456323").value()
         assertTrue(details.songCount!! > details.topSongs.size)
     }
+
+    @Test
+    fun `languages are JioSaavn's list, in its order`() = runTest {
+        val languages = client.languages()
+        assertEquals(listOf("hindi", "tamil", "telugu"), languages.take(3))
+        assertTrue("punjabi" in languages && "haryanvi" in languages)
+    }
+
+    @Test
+    fun `languages fall back to the known list when the call fails`() = runTest {
+        val failing = FakeServer { textResponse(it, "oops", code = 500) }.jioSaavn()
+        assertEquals(KNOWN_LANGUAGES, failing.languages())
+    }
+
+    @Test
+    fun `the language cookie goes with API calls but not to the CDN`() = runTest {
+        val server = FakeServer { request ->
+            if (request.url.host == "cdn.test") textResponse(request, "[00:01.00] Line")
+            else textResponse(request, """{"lyrics_cdn_uri":"","subtitles_cdn_uri":"https://cdn.test/a.lrc"}""")
+        }
+        val c = JioSaavnClient(
+            JioSaavnHttp(server.client, JioSaavnJson, "Naad/test", languages = { "hindi,punjabi" }),
+            JioSaavnJson,
+        )
+        c.lyrics("saavn:abc")
+
+        assertEquals("L=hindi,punjabi", server.requests.first { it.url.host != "cdn.test" }.header("Cookie"))
+        assertEquals(null, server.requests.first { it.url.host == "cdn.test" }.header("Cookie"))
+    }
 }

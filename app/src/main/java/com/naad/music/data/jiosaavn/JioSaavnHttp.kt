@@ -38,6 +38,8 @@ class JioSaavnHttp(
     private val webBaseUrl: HttpUrl = WEB_BASE_URL.toHttpUrl(),
     private val retryDelaysMs: List<Long> = listOf(1_000L, 2_000L),
     private val sleep: suspend (Long) -> Unit = { delay(it) },
+    /** The `L` cookie value (music languages) sent with every API call, or null for none. Not sent to the CDN. */
+    private val languages: (suspend () -> String?)? = null,
 ) {
     /**
      * [retry] is on for calls that a screen waits on. Turn it off for ones that are only a convenience and go stale
@@ -61,7 +63,7 @@ class JioSaavnHttp(
         retry: Boolean = true,
         web: Boolean = false,
     ): SourceResult<JsonElement> {
-        val request = buildRequest(call, params, web)
+        val request = buildRequest(call, params, web, languages?.invoke())
         var attempt = 0
         while (true) {
             val result = execute(request)
@@ -97,7 +99,7 @@ class JioSaavnHttp(
         }
     }
 
-    private fun buildRequest(call: String, params: Map<String, String>, web: Boolean): Request {
+    private fun buildRequest(call: String, params: Map<String, String>, web: Boolean, languages: String?): Request {
         val url = (if (web) webBaseUrl else baseUrl).newBuilder().apply {
             addQueryParameter("__call", call)
             addQueryParameter("_format", "json")
@@ -106,7 +108,9 @@ class JioSaavnHttp(
             addQueryParameter("api_version", "4")
             params.forEach { (k, v) -> addQueryParameter(k, v) }
         }.build()
-        return Request.Builder().url(url).header("User-Agent", userAgent).get().build()
+        return Request.Builder().url(url).header("User-Agent", userAgent).apply {
+            if (!languages.isNullOrBlank()) header("Cookie", "L=$languages")
+        }.get().build()
     }
 
     private suspend fun execute(request: Request): SourceResult<JsonElement> {
