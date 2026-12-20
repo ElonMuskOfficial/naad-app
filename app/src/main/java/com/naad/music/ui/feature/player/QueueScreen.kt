@@ -75,7 +75,7 @@ fun QueueScreen(container: AppContainer, modifier: Modifier = Modifier) {
         if (item.autoplay) player.radioFeedback(item.track.id, like = false)
         player.removeQueueItem(index)
         snackbars?.showWithAction("Removed \u201c${item.track.title}\u201d", "Undo") {
-            player.insertQueueItem(index, item.track)
+            player.insertQueueItem(index, item)
         }
     }
 

@@ -394,19 +394,22 @@ class JioSaavnClientTest {
     @Test
     fun `a featured station is created by name and language, then asked for its first songs`() = runTest {
         val station = RadioStation("saavn:x", "Hindi Musical Covers", "Hindi Radio", null, RadioStation.Kind.Featured, "Hindi Musical Covers", "hindi")
-        val tracks = client.stationTracks(station).value()
+        val start = client.startStation(station).value()
 
-        assertEquals(5, tracks.size)
+        assertEquals(5, start.tracks.size)
         val create = server.request("webradio.createFeaturedStation")
         assertEquals("Hindi Musical Covers", create.queryParameter("name"))
         assertEquals("hindi", create.queryParameter("language"))
-        assertEquals("1", server.request("webradio.getSong").queryParameter("first_fetch"))
+        val getSong = server.request("webradio.getSong")
+        assertEquals("1", getSong.queryParameter("first_fetch"))
+        // The id comes back, so autoplay can keep asking the same station.
+        assertEquals(getSong.queryParameter("stationid"), start.stationId)
     }
 
     @Test
     fun `an artist station is created from the artist's name`() = runTest {
         val station = RadioStation("saavn:459320", "Arijit Singh", "Artist Radio", null, RadioStation.Kind.Artist, "Arijit Singh", null)
-        client.stationTracks(station).value()
+        client.startStation(station).value()
 
         val create = server.request("webradio.createArtistStation")
         assertEquals("Arijit Singh", create.queryParameter("name"))

@@ -8,9 +8,18 @@ import kotlin.math.roundToInt
 
 /**
  * One row of the Up next list. [key] is unique even if the same song is queued twice. [autoplay] marks a song the radio
- * added after the user's own queue.
+ * added after the user's own queue; [stationId] is the station that picked it (kept so Undo can put it back as it was).
  */
-data class QueueItem(val key: String, val track: Track, val autoplay: Boolean = false)
+data class QueueItem(val key: String, val track: Track, val autoplay: Boolean = false, val stationId: String? = null)
+
+/**
+ * Where "Add to Queue" puts a song: after the user's own songs, before the radio songs that follow the current one.
+ * A user wouldn't expect their song to wait behind a whole batch of autoplay songs. [autoplay] is per queue index.
+ */
+fun addToQueueIndex(autoplay: List<Boolean>, currentIndex: Int): Int {
+    val firstRadio = (currentIndex + 1 until autoplay.size).firstOrNull { autoplay[it] }
+    return firstRadio ?: autoplay.size
+}
 
 /**
  * Stable, unique list keys for a queue: the track id, plus an occurrence number from the second copy

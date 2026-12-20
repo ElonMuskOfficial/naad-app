@@ -78,6 +78,9 @@ data class RadioStation(
     enum class Kind { Featured, Artist }
 }
 
+/** A started radio station: its id, for asking it for more songs, and its first songs. */
+data class StationStart(val stationId: String, val tracks: List<Track>)
+
 /**
  * A titled row of a page (home, or the rows below an album, playlist or artist), as JioSaavn names and orders them.
  * [key] is JioSaavn's id for the row (`new_albums`, `charts`, …), which stays put when the title changes. [more] is

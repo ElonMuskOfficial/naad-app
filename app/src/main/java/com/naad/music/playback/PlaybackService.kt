@@ -67,7 +67,7 @@ class PlaybackService : MediaSessionService() {
         val radio = AutoplayRadio(player, serviceScope, container.jioSaavn, enabled = { container.settings.autoplay.value })
         player.addListener(radio)
         // Turning the switch on near the end of the queue adds songs at once, not only at the next song change.
-        serviceScope.launch { container.settings.autoplay.collect { if (it) radio.refillIfNeeded() } }
+        serviceScope.launch { container.settings.autoplay.collect { if (it) radio.refillIfNeeded(switchedOn = true) } }
         restoreQueue(player, container.queueState)
         session = MediaSession.Builder(this, player)
             .setCallback(SessionCallback(packageName, onRadioFeedback = radio::feedback))
@@ -116,21 +116,31 @@ class PlaybackService : MediaSessionService() {
     /**
      * A song that can't be played (no stream, rejected by the CDN, undecodable) moves on to the next
      * one instead of leaving the player stuck. Done here, not in the UI, so it also works with the
-     * screen off. On the last song the player just stays in its error state. Either way the UI is told
-     * through [onError] so it can show a message.
+     * screen off. On the last song the player just stays in its error state (autoplay may then add songs
+     * and carry on). Either way the UI is told through [onError] so it can show a message.
+     *
+     * - Only while the user is listening: a paused player (the queue restored at launch) stays on its song,
+     *   which is tried again when Play is pressed, instead of silently moving to another one.
+     * - At most one lap: with repeat-all on, a queue where nothing plays would otherwise loop forever.
      */
     private class SkipOnError(
         private val player: ExoPlayer,
         private val onError: (String) -> Unit,
     ) : Player.Listener {
+        private val streak = ErrorStreak()
+
         override fun onPlayerError(error: PlaybackException) {
             val title = player.currentMediaItem?.mediaMetadata?.title?.toString()
-            val hasNext = player.hasNextMediaItem()
+            val hasNext = player.playWhenReady && player.hasNextMediaItem() && streak.failed(player.mediaItemCount)
             if (hasNext) {
                 player.seekToNextMediaItem()
                 player.prepare()
             }
             onError(PlaybackErrors.message(title, hasNext))
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) streak.reset()
         }
     }
 
@@ -230,4 +240,16 @@ internal fun queueSnapshot(player: Player): QueueSnapshot {
         positionMs = if (ended) 0L else player.currentPosition,
         autoplay = items.indices.filterTo(HashSet()) { QueueBuilder.isAutoplay(items[it]) },
     )
+}
+
+/** Songs that failed in a row. Skipping on stops once every song of the queue has failed once. */
+internal class ErrorStreak {
+    private var count = 0
+
+    /** Counts a failure; true if skipping to the next song should still be tried. */
+    fun failed(queueSize: Int): Boolean = ++count < queueSize.coerceAtLeast(1)
+
+    fun reset() {
+        count = 0
+    }
 }

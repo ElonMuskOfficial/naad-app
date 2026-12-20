@@ -7,35 +7,42 @@ import com.naad.music.data.jiosaavn.JioSaavnClient
 import com.naad.music.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Nonstop playback, the way JioSaavn does it: when the queue is about to run out, a radio station seeded with the
- * queue's songs (`webradio.createEntityStation`, `entity_type=queue`) adds its next 20 songs (`webradio.getSong`), and
- * again each time those run low. JioSaavn picks the songs; this only decides when to ask.
+ * Nonstop playback, the way JioSaavn does it: when the queue is about to run out, a radio station adds its next 20
+ * songs (`webradio.getSong`), and again each time those run low. JioSaavn picks the songs; this only decides when to
+ * ask and from which station ([radioPlan]):
+ * - a queue made only of a station's songs (a Home radio station) keeps playing from that same station;
+ * - any other queue gets a station seeded with the songs the user chose (`webradio.createEntityStation`,
+ *   `entity_type=queue`), when the Autoplay switch is on.
  *
- * Lives in the playback service, so it works with the screen off. It asks only when autoplay is switched on (Up next),
- * only while the user is listening
- * (play requested), not with repeat on (the queue loops), and not with shuffle on (added songs land at random places in
- * the shuffle order, so the end of the queue never gets further away).
+ * Lives in the playback service, so it works with the screen off. It asks only while the user is listening (play
+ * requested), not with repeat on (the queue loops), and not with shuffle on (added songs land at random places in the
+ * shuffle order, so the end of the queue never gets further away).
  *
- * The station belongs to the songs the user chose ([radioSeeds]): replacing the queue, or adding to it, gives a new
- * station on the next refill. Nothing about the station is saved; after a restart a new one is made.
+ * Every added song carries the id of the station that picked it ([QueueBuilder.stationId]), so likes and removals
+ * reach the right station.
  */
 internal class AutoplayRadio(
     private val player: Player,
     private val scope: CoroutineScope,
     private val source: JioSaavnClient,
-    /** The user's switch in Up next; off means nothing is added (songs already added stay). */
+    /** The user's switch in Up next; off means no queue station (a Home station still plays on). */
     private val enabled: () -> Boolean = { true },
 ) : Player.Listener {
-    private var stationId: String? = null
-    private var stationSeeds: List<String> = emptyList()
+    /** The queue station in use and the seeds it was made from ([RadioPlan.key]). */
+    private var queueStationId: String? = null
+    private var queueStationKey: String? = null
     private var firstFetch = true
     private var job: Job? = null
+    private var jobKey: String? = null
+    private var retryJob: Job? = null
+    private var retryDelayMs = FIRST_RETRY_MS
 
-    /** Seeds whose station had nothing new to add; not asked again until the user's songs change. */
-    private var exhaustedSeeds: List<String>? = null
+    /** A plan whose station had nothing new to add after [MAX_EMPTY_BATCHES] tries; reset when the plan changes. */
+    private var exhaustedKey: String? = null
 
     override fun onEvents(player: Player, events: Player.Events) {
         if (events.containsAny(
@@ -51,16 +58,42 @@ internal class AutoplayRadio(
         }
     }
 
-    /** Also called when the switch is turned on, so a queue that is already near its end gets its songs. */
-    fun refillIfNeeded() {
-        if (!enabled()) return
-        if (job?.isActive == true) return
-        if (player.mediaItemCount == 0 || !player.playWhenReady) return
-        if (player.repeatMode != Player.REPEAT_MODE_OFF || player.shuffleModeEnabled) return
+    /**
+     * Called on player events, and when the switch is turned on ([switchedOn]: a queue the station had run dry for gets
+     * another try, and one that is already near its end gets its songs at once).
+     */
+    fun refillIfNeeded(switchedOn: Boolean = false) {
+        if (switchedOn) exhaustedKey = null
+        val plan = currentPlan()
+        // A call still running for another queue, or for a queue that can't take songs any more, is cancelled.
+        if (job?.isActive == true) {
+            if (plan != null && plan.key == jobKey) return
+            job?.cancel()
+        }
+        if (plan == null || plan.key == exhaustedKey) return
         if (songsLeft() > REFILL_WHEN_LEFT) return
-        val seeds = radioSeeds(queueItems())
-        if (seeds.isEmpty() || seeds == exhaustedSeeds) return
-        job = scope.launch { refill(seeds) }
+        retryJob?.cancel()
+        jobKey = plan.key
+        var reached = false
+        job = scope.launch { reached = refill(plan) }.also { started ->
+            started.invokeOnCompletion { cause ->
+                if (job === started) {
+                    job = null
+                    jobKey = null
+                }
+                // The queue may have changed while the call ran, or still be near its end: look again. Not after a
+                // failed call: [retryLater] (or the next song change) asks again, so a dead network isn't hammered.
+                if (cause == null && reached) refillIfNeeded()
+            }
+        }
+    }
+
+    /** The station to ask, or null when nothing should be added now. */
+    private fun currentPlan(): RadioPlan? {
+        if (player.mediaItemCount == 0 || !player.playWhenReady) return null
+        if (player.repeatMode != Player.REPEAT_MODE_OFF || player.shuffleModeEnabled) return null
+        val items = queueItems()
+        return radioPlan(items.map { QueueEntry(it.mediaId, QueueBuilder.isAutoplay(it), QueueBuilder.stationId(it)) }, enabled())
     }
 
     /** Songs still to play after the current one. */
@@ -72,60 +105,140 @@ internal class AutoplayRadio(
 
     private fun queueItems(): List<MediaItem> = List(player.mediaItemCount) { player.getMediaItemAt(it) }
 
-    /**
-     * A failed call just ends this attempt; the next song change or queue edit tries again, so a network drop costs
-     * one call per song, not a retry loop.
-     */
-    private suspend fun refill(seeds: List<String>) {
-        val station = stationId.takeIf { seeds == stationSeeds } ?: when (val created = source.queueStation(seeds)) {
-            is SourceResult.Success -> created.value.also {
-                stationId = it
-                stationSeeds = seeds
-                firstFetch = true
-            }
-            is SourceResult.Failure -> return
-        }
-        val tracks = when (val result = source.radioTracks(station, first = firstFetch)) {
-            is SourceResult.Success -> result.value
-            is SourceResult.Failure -> {
-                stationId = null // the server may have dropped the station: make a new one next time
-                return
+    /** Returns false if a call failed (and a later retry is arranged), true otherwise. */
+    private suspend fun refill(plan: RadioPlan): Boolean {
+        val station = when (plan) {
+            is RadioPlan.Station -> plan.stationId
+            is RadioPlan.Queue -> queueStationId.takeIf { plan.key == queueStationKey } ?: when (val created = source.queueStation(plan.seeds)) {
+                is SourceResult.Success -> created.value.also {
+                    queueStationId = it
+                    queueStationKey = plan.key
+                    firstFetch = true
+                }
+                is SourceResult.Failure -> return retryLater()
             }
         }
-        firstFetch = false
+        // A batch can be all songs that are queued already (a new station from the same seeds often starts that way):
+        // ask the same station again before deciding it has run dry.
+        var fresh = emptyList<Track>()
+        for (attempt in 1..MAX_EMPTY_BATCHES) {
+            val first = plan is RadioPlan.Queue && firstFetch
+            val tracks = when (val result = source.radioTracks(station, first = first)) {
+                is SourceResult.Success -> result.value
+                is SourceResult.Failure -> {
+                    if (plan is RadioPlan.Queue) queueStationId = null // the server may have dropped it: make a new one
+                    return retryLater()
+                }
+            }
+            if (plan is RadioPlan.Queue) firstFetch = false
+            fresh = newRadioTracks(tracks, queueItems().map { it.mediaId })
+            if (fresh.isNotEmpty()) break
+        }
+        retryDelayMs = FIRST_RETRY_MS
 
         // The user may have changed the queue while the call ran; those songs would belong to another station.
-        val items = queueItems()
-        if (radioSeeds(items) != seeds) return
-        val fresh = newRadioTracks(tracks, items.map { it.mediaId })
+        if (currentPlan()?.key != plan.key) return true
         if (fresh.isEmpty()) {
-            exhaustedSeeds = seeds
-            return
+            exhaustedKey = plan.key
+            return true
         }
-        val ended = player.playbackState == Player.STATE_ENDED
-        val firstNew = player.mediaItemCount
-        player.addMediaItems(fresh.map { QueueBuilder.mediaItem(it, autoplay = true) })
-        // The queue ran out before the songs arrived: carry on with the first of them.
-        if (ended) player.seekToDefaultPosition(firstNew)
+        val stalled = player.playbackState == Player.STATE_ENDED ||
+            (player.playbackState == Player.STATE_IDLE && player.playerError != null)
+        player.addMediaItems(fresh.map { QueueBuilder.mediaItem(it, autoplay = true, stationId = station) })
+        // The queue ran out (or its last song couldn't play) before the songs arrived: carry on with the next one.
+        if (stalled) {
+            resumeIndex(player.currentMediaItemIndex, player.mediaItemCount)?.let {
+                player.seekToDefaultPosition(it)
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            }
+        }
+        trimPlayedRadioSongs()
+        return true
     }
 
     /**
-     * The user liked (the heart) or removed a song this station added: tell the station, if it is still the current
-     * one. Fire and forget.
+     * A call failed. If the queue has already run out, nothing else will ask again (no more song changes), so try again
+     * later, waiting longer each time; otherwise the next song change asks again.
+     */
+    private fun retryLater(): Boolean {
+        if (songsLeft() > 0) return false
+        val wait = retryDelayMs
+        retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            delay(wait)
+            refillIfNeeded()
+        }
+        return false
+    }
+
+    /** Hours of radio would otherwise grow the queue (and the saved queue file) without end. */
+    private fun trimPlayedRadioSongs() {
+        val items = queueItems()
+        val drop = playedRadioSongsToDrop(items.map { QueueBuilder.isAutoplay(it) }, player.currentMediaItemIndex)
+        for (index in drop.sortedDescending()) player.removeMediaItem(index)
+    }
+
+    /**
+     * The user liked (the heart) or removed [trackId]: tell the station that added it. Songs the user chose themselves
+     * have no station. Fire and forget.
      */
     fun feedback(trackId: String, like: Boolean) {
-        val station = stationId ?: return
+        val station = queueItems().firstOrNull { it.mediaId == trackId && QueueBuilder.isAutoplay(it) }
+            ?.let(QueueBuilder::stationId) ?: return
         scope.launch { source.radioFeedback(station, trackId, like) }
     }
 
     companion object {
         /** Ask for more when the current song is the last or the one before it. */
         const val REFILL_WHEN_LEFT = 1
+
+        /** Batches of only already-queued songs accepted from one station before it counts as run dry. */
+        const val MAX_EMPTY_BATCHES = 3
+
+        const val FIRST_RETRY_MS = 5_000L
+        const val MAX_RETRY_MS = 60_000L
     }
 }
 
 /** At most this many songs seed a station; their ids go in the URL. */
 internal const val MAX_RADIO_SEEDS = 20
+
+/** Played radio songs kept behind the current song; older ones are removed. */
+internal const val KEEP_PLAYED_RADIO_SONGS = 50
+
+/** One queue row as the radio sees it. */
+internal data class QueueEntry(val id: String, val autoplay: Boolean, val stationId: String? = null)
+
+/** Where the next songs come from. [key] identifies the station, so a change of plan can be detected. */
+internal sealed interface RadioPlan {
+    val key: String
+
+    /** Keep playing from a station the queue already came from (a Home radio station). */
+    data class Station(val stationId: String) : RadioPlan {
+        override val key get() = "station:$stationId"
+    }
+
+    /** A station seeded with the user's songs. The key ignores order, so reordering keeps the same station. */
+    data class Queue(val seeds: List<String>) : RadioPlan {
+        override val key get() = "queue:" + seeds.sorted().joinToString(",")
+    }
+}
+
+/**
+ * The station to ask for more songs. A queue with none of the user's own songs whose last radio song came from a
+ * station plays on from it, whatever the switch says (that queue *is* a radio station). Otherwise, with the switch on,
+ * a station seeded with the user's songs ([radioSeedIds]).
+ */
+internal fun radioPlan(entries: List<QueueEntry>, enabled: Boolean): RadioPlan? {
+    if (entries.isEmpty()) return null
+    if (entries.none { !it.autoplay }) {
+        entries.lastOrNull { it.stationId != null }?.stationId?.let { return RadioPlan.Station(it) }
+    }
+    if (!enabled) return null
+    val seeds = radioSeedIds(entries.map { it.id to it.autoplay })
+    return if (seeds.isEmpty()) null else RadioPlan.Queue(seeds)
+}
 
 /**
  * The songs a station is made from: the ones the user queued (not the radio's own), the last [max] of them, each
@@ -144,4 +257,17 @@ internal fun radioSeedIds(items: List<Pair<String, Boolean>>, max: Int = MAX_RAD
 internal fun newRadioTracks(tracks: List<Track>, queuedIds: List<String>): List<Track> {
     val seen = queuedIds.toHashSet()
     return tracks.filter { seen.add(it.id) }
+}
+
+/**
+ * After songs are added to a queue that had stopped (ended, or its last song failed), the song to carry on with: the
+ * one right after the current song. That is a song the user added after the queue ended, if any, else the first new
+ * radio song. Null if there is none.
+ */
+internal fun resumeIndex(currentIndex: Int, itemCount: Int): Int? = (currentIndex + 1).takeIf { it in 0 until itemCount }
+
+/** Radio songs more than [keep] places behind the current song; the user's own songs are never removed. */
+internal fun playedRadioSongsToDrop(autoplay: List<Boolean>, currentIndex: Int, keep: Int = KEEP_PLAYED_RADIO_SONGS): List<Int> {
+    val oldest = currentIndex - keep
+    return (0 until oldest.coerceAtMost(autoplay.size)).filter { autoplay[it] }
 }

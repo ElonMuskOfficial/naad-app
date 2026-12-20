@@ -28,9 +28,13 @@ object QueueBuilder {
     private const val EXTRA_RELEASE_DATE = "releaseDate"
     private const val EXTRA_COMPOSER = "composer"
     private const val EXTRA_HAS_LYRICS = "hasLyrics"
+    private const val EXTRA_STATION = "stationId"
 
-    /** [autoplay] marks a song the radio added after the user's own queue (see `AutoplayRadio`). */
-    fun mediaItem(track: Track, autoplay: Boolean = false): MediaItem = MediaItem.Builder()
+    /**
+     * [autoplay] marks a song the radio added after the user's own queue (see `AutoplayRadio`). [stationId] is the
+     * JioSaavn station that picked it, so a like or a removal is reported to that station and not to a later one.
+     */
+    fun mediaItem(track: Track, autoplay: Boolean = false, stationId: String? = null): MediaItem = MediaItem.Builder()
         .setMediaId(track.id)
         .setUri(track.id)
         .setMimeType(MimeTypes.AUDIO_MP4)
@@ -48,6 +52,7 @@ object QueueBuilder {
                         putStringArray(EXTRA_ARTIST_IDS, track.artistRefs.map { it.id }.toTypedArray())
                         putStringArray(EXTRA_ARTIST_NAMES, track.artistRefs.map { it.name }.toTypedArray())
                         if (autoplay) putBoolean(EXTRA_AUTOPLAY, true)
+                        stationId?.let { putString(EXTRA_STATION, it) }
                         putBoolean(EXTRA_EXPLICIT, track.explicit)
                         track.playCount?.let { putLong(EXTRA_PLAY_COUNT, it) }
                         putString(EXTRA_LABEL, track.label)
@@ -66,6 +71,9 @@ object QueueBuilder {
 
     /** True for a song the radio added. The saved queue keeps which songs these were (`QueueSnapshot.autoplay`). */
     fun isAutoplay(item: MediaItem): Boolean = item.mediaMetadata.extras?.getBoolean(EXTRA_AUTOPLAY) == true
+
+    /** The station that added this song, if a station did (see [mediaItem]). */
+    fun stationId(item: MediaItem): String? = item.mediaMetadata.extras?.getString(EXTRA_STATION)
 
     /**
      * The track behind a queue item, for the player's like button. The artwork URL is the 500px one;

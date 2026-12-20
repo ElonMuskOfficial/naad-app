@@ -168,11 +168,11 @@ fun NaadApp(container: AppContainer) {
             },
             playStation = { station ->
                 scope.launch {
-                    val tracks = (container.jioSaavn.stationTracks(station) as? SourceResult.Success)?.value.orEmpty()
-                    if (tracks.isEmpty()) {
+                    val start = (container.jioSaavn.startStation(station) as? SourceResult.Success)?.value
+                    if (start == null || start.tracks.isEmpty()) {
                         snackbars.show("Couldn't start “${station.title}”. Try again.")
                     } else {
-                        container.playerConnection.play(tracks)
+                        container.playerConnection.playStation(start.stationId, start.tracks, station.title)
                         playerExpanded = true
                     }
                 }

@@ -14,6 +14,7 @@ import com.naad.music.model.AlbumDetails
 import com.naad.music.model.ArtistDetails
 import com.naad.music.model.PlaylistDetails
 import com.naad.music.model.RadioStation
+import com.naad.music.model.StationStart
 import com.naad.music.model.SearchPage
 import com.naad.music.model.SearchType
 import com.naad.music.model.Suggestion
@@ -90,10 +91,10 @@ class JioSaavnClient internal constructor(
     }
 
     /**
-     * The songs to start [station] with: the station is created (`webradio.createFeaturedStation` or
-     * `createArtistStation`) and asked for its first batch. Autoplay then carries on from those songs.
+     * Starts [station]: it is created (`webradio.createFeaturedStation` or `createArtistStation`) and asked for its
+     * first batch. The station id comes back too, so autoplay can keep asking the same station for more.
      */
-    suspend fun stationTracks(station: RadioStation): SourceResult<List<Track>> {
+    suspend fun startStation(station: RadioStation): SourceResult<StationStart> {
         val created = when (station.kind) {
             RadioStation.Kind.Featured -> http.get(
                 "webradio.createFeaturedStation",
@@ -114,7 +115,7 @@ class JioSaavnClient internal constructor(
         return created.flatMap { body ->
             val id = (body["stationid"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                 ?: return@flatMap bad()
-            radioTracks(id, first = true)
+            radioTracks(id, first = true).map { StationStart(id, it) }
         }
     }
 
@@ -204,7 +205,8 @@ class JioSaavnClient internal constructor(
         val rawId = stripIdPrefix(trackId)
         return http.get("song.getDetails", mapOf("pids" to rawId)).flatMap { body ->
             val token = pageToken(findSong(body, rawId)?.perma_url) ?: return@flatMap bad()
-            SourceResult.Success(pageSections(token, "song"))
+            // Here the rows are the whole content (Related), so a failed page is an error with Retry, not "nothing".
+            pageSectionsResult(token, "song")
         }
     }
 
@@ -372,11 +374,14 @@ class JioSaavnClient internal constructor(
      */
     private suspend fun pageSections(token: String?, type: String): List<Section> {
         if (token == null) return emptyList()
+        return (pageSectionsResult(token, type) as? SourceResult.Success)?.value.orEmpty()
+    }
+
+    /** [pageSections], keeping a failed `webapi.get` call as a failure. */
+    private suspend fun pageSectionsResult(token: String, type: String): SourceResult<List<Section>> {
         // The smallest page: only the modules and the data they point at are used.
         val params = mapOf("token" to token, "type" to type, "p" to "1", "n" to "1", "n_song" to "1", "n_album" to "1")
-        val body = (http.get("webapi.get", params, retry = false, web = true) as? SourceResult.Success)?.value
-            ?: return emptyList()
-        return moduleSections(body)
+        return http.get("webapi.get", params, retry = false, web = true).map { moduleSections(it) }
     }
 
     /**

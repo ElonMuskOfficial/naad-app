@@ -57,4 +57,23 @@ class QueueModelTest {
         assertEquals(0, dragTargetIndex(0, 50f, 100f, 0))
         assertEquals(0, dragTargetIndex(3, 50f, 0f, 10))
     }
+
+    // --- Add to Queue order (bug 2) ---
+
+    @Test
+    fun `Add to Queue goes before the autoplay songs, not after them`() {
+        // [a(current), b, r1, r2] -> the new song goes at 2, before r1.
+        assertEquals(2, addToQueueIndex(listOf(false, false, true, true), currentIndex = 0))
+    }
+
+    @Test
+    fun `Add to Queue goes at the end when no autoplay songs follow`() {
+        assertEquals(3, addToQueueIndex(listOf(false, false, false), currentIndex = 1))
+    }
+
+    @Test
+    fun `autoplay songs already played don't count`() {
+        // [r0, a(current), b] -> end.
+        assertEquals(3, addToQueueIndex(listOf(true, false, false), currentIndex = 1))
+    }
 }
