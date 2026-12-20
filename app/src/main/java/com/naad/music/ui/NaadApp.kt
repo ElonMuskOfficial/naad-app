@@ -23,13 +23,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.WideNavigationRailItemDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.window.core.layout.WindowSizeClass
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -44,7 +41,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -81,6 +77,7 @@ import com.naad.music.ui.feature.liked.LikedScreen
 import com.naad.music.ui.feature.player.FullPlayerScreen
 import com.naad.music.ui.feature.player.QueueScreen
 import com.naad.music.ui.feature.playlist.PlaylistScreen
+import com.naad.music.ui.feature.podcasts.PodcastsScreen
 import com.naad.music.ui.feature.search.SearchScreen
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.launch
@@ -92,7 +89,11 @@ data object HomeKey : NavKey
 data object SearchKey : NavKey
 
 @Serializable
-data object LikedKey : NavKey
+data object PodcastsKey : NavKey
+
+/** My Library. Until its own screen is built (Phase 6.3) it shows Liked Songs. */
+@Serializable
+data object LibraryKey : NavKey
 
 /** Detail screens. The ids are the prefixed `saavn:<id>` form used everywhere in the app. */
 @Serializable
@@ -128,10 +129,12 @@ private data class TopLevelTab(
     @DrawableRes val selectedIcon: Int,
 )
 
+// JioSaavn's own tab names.
 private val tabs = listOf(
     TopLevelTab(HomeKey, "Home", R.drawable.ic_home, R.drawable.ic_home_filled),
     TopLevelTab(SearchKey, "Search", R.drawable.ic_search, R.drawable.ic_search),
-    TopLevelTab(LikedKey, "Liked", R.drawable.ic_favorite, R.drawable.ic_favorite_filled),
+    TopLevelTab(PodcastsKey, "Podcasts", R.drawable.ic_podcasts, R.drawable.ic_podcasts),
+    TopLevelTab(LibraryKey, "My Library", R.drawable.ic_library_music, R.drawable.ic_library_music_filled),
 )
 
 /**
@@ -198,27 +201,17 @@ fun NaadApp(container: AppContainer) {
         }
     }
 
-    // The navigation follows the window, as Material's breakpoints say: a short bottom bar on compact (phone portrait)
-    // windows and a side rail on wider ones (landscape, foldables, tablets). NavigationSuiteScaffold picks and swaps it.
+    // The navigation follows the window (the approved design): a short bottom bar on compact windows, a navigation
+    // rail from medium width (600 dp, foldables and tablets) up. NavigationSuiteScaffold draws and swaps it; the
+    // items keep Material's own colours (Secondary Container pill, filled icon when selected).
     val adaptiveInfo = currentWindowAdaptiveInfoV2()
-    // Material's breakpoint table puts a navigation rail on expanded windows (840 dp and wider, which includes a phone
-    // in landscape). The library default keeps a bottom bar whenever the window is short, so expanded widths ask for
-    // the rail explicitly.
     val navigationSuiteType =
-        if (adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
+        if (adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) {
             NavigationSuiteType.WideNavigationRailCollapsed
         } else {
-            NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptiveInfo)
+            NavigationSuiteType.ShortNavigationBarCompact
         }
-
-    // The selected tab shows no highlight pill: its icon turns filled and its icon and label turn white (the others
-    // stay grey). Material's own item colours, with the indicator made transparent.
-    val navigationItemColors =
-        if (navigationSuiteType == NavigationSuiteType.WideNavigationRailCollapsed) {
-            WideNavigationRailItemDefaults.colors(selectedIndicatorColor = Color.Transparent)
-        } else {
-            ShortNavigationBarItemDefaults.colors(selectedIndicatorColor = Color.Transparent)
-        }
+    val onRail = navigationSuiteType == NavigationSuiteType.WideNavigationRailCollapsed
 
     // "Go to artist" / "Go to album" from the song menu or the full player: shrink the player to the mini player and
     // close the queue, then open the page on top of the current screen, so Back returns to where the user was.
@@ -249,7 +242,6 @@ fun NaadApp(container: AppContainer) {
                     val selected = currentTopLevel == tab.key
                     NavigationSuiteItem(
                         navigationSuiteType = navigationSuiteType,
-                        colors = navigationItemColors,
                         selected = selected,
                         onClick = {
                             if (currentTopLevel != tab.key) {
@@ -282,6 +274,9 @@ fun NaadApp(container: AppContainer) {
                         state = playerState,
                         onOpen = { playerExpanded = true },
                         onSkipTo = container.playerConnection::skipTo,
+                        // On top of the bottom bar the strip matches the bar's Surface Container, so they read as one;
+                        // beside a rail it sits on the screen's Surface.
+                        stripColor = if (onRail) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
                         // Beside a rail it is the bottom-most element and must keep clear of the gesture bar itself. Under
                         // a bottom bar the navigation suite has already used that inset, so this adds nothing there.
                         modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
@@ -299,7 +294,8 @@ fun NaadApp(container: AppContainer) {
                 entryProvider = entryProvider {
                     entry<HomeKey> { HomeScreen(container, destinations) }
                     entry<SearchKey> { SearchScreen(container, destinations) }
-                    entry<LikedKey> { LikedScreen(container) }
+                    entry<PodcastsKey> { PodcastsScreen() }
+                    entry<LibraryKey> { LikedScreen(container) }
                     entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
                     entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
                     entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
