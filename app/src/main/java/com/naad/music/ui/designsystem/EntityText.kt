@@ -4,6 +4,7 @@ import com.naad.music.model.Album
 import com.naad.music.model.Artist
 import com.naad.music.model.MediaEntity
 import com.naad.music.model.Playlist
+import com.naad.music.model.PodcastShow
 import com.naad.music.model.RadioStation
 import com.naad.music.model.Track
 
@@ -14,6 +15,7 @@ fun MediaEntity.titleText(): String = when (this) {
     is Artist -> name
     is Playlist -> title
     is RadioStation -> title
+    is PodcastShow -> title
 }
 
 fun MediaEntity.subtitleText(): String? = when (this) {
@@ -22,4 +24,5 @@ fun MediaEntity.subtitleText(): String? = when (this) {
     is Artist -> "Artist"
     is Playlist -> songCount?.let { if (it == 1) "1 song" else "$it songs" } ?: "Playlist"
     is RadioStation -> subtitle ?: "Radio"
+    is PodcastShow -> subtitle ?: "Podcast"
 }

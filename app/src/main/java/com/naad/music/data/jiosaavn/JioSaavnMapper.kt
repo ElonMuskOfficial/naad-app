@@ -49,10 +49,10 @@ fun decodeHtmlEntities(text: String): String {
 }
 
 /** JioSaavn sometimes returns `http://` image links, which Android blocks as cleartext. */
-private fun String?.toImageUrl(): String? =
+internal fun String?.toImageUrl(): String? =
     this?.takeIf { it.isNotBlank() }?.replaceFirst("http://", "https://")
 
-private fun String?.clean(): String? = this?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() }
+internal fun String?.clean(): String? = this?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() }
 
 /**
  * JioSaavn joins several artists in one name with `|` ("Imagine Dragons|Kendrick Lamar"); this shows them the way the rest

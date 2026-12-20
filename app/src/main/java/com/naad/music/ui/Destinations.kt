@@ -5,6 +5,7 @@ import com.naad.music.model.Artist
 import com.naad.music.model.MediaEntity
 import com.naad.music.model.MoreLink
 import com.naad.music.model.Playlist
+import com.naad.music.model.PodcastShow
 import com.naad.music.model.RadioStation
 import com.naad.music.model.Track
 
@@ -39,6 +40,8 @@ class Destinations(
             is Artist -> openArtist(entity.id)
             is Playlist -> openPlaylist(entity.id)
             is RadioStation -> playStation(entity)
+            // The Show screen comes in step 6.3; until then no screen lists shows.
+            is PodcastShow -> Unit
             is Track -> Unit
         }
     }

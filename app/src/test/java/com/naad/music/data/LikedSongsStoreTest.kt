@@ -1,190 +1,68 @@
 package com.naad.music.data
 
-import androidx.datastore.core.DataStoreFactory
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
-import app.cash.turbine.test
-import com.naad.music.model.ArtistRef
-import com.naad.music.model.Track
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import com.naad.music.data.library.PlaylistNameError
+import com.naad.music.data.library.PlaylistNameException
+import com.naad.music.data.library.checkPlaylistName
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
+import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import java.io.File
 
+/**
+ * Moving v1.2's liked-songs file into the library database (Phase 6.2). The database side (toggle, order, the move
+ * itself) is tested on a real database in `LibraryDatabaseTest` (androidTest).
+ */
 class LikedSongsStoreTest {
-    @get:Rule
-    val folder = TemporaryFolder()
-
-    private fun track(n: Int) = Track(
-        id = "saavn:$n",
-        title = "Song $n",
-        artists = "Artist $n",
-        album = "Album",
-        albumId = "saavn:a",
-        durationSec = 200 + n,
-        imageUrl = "https://c.saavncdn.com/x-150x150.webp",
-    )
-
-    /** A store over [file] with its own scope; cancel the scope to simulate the process ending. */
-    private class Instance(file: File) {
-        val job = Job()
-        val scope = CoroutineScope(Dispatchers.IO + job)
-        val store = LikedSongsStore(
-            DataStoreFactory.create(
-                serializer = LikedSongsSerializer,
-                corruptionHandler = ReplaceFileCorruptionHandler { LikedSongs() },
-                scope = scope,
-                produceFile = { file },
-            ),
-            scope,
-        )
-
-        suspend fun close() = job.cancelAndJoin()
+    @Test
+    fun `the file's order is kept, newest first`() {
+        val rows = legacyLikedSongs("""{"tracks":[{"id":"saavn:2","title":"B"},{"id":"saavn:1","title":"A"}]}""", now = 1_000)!!
+        assertEquals(listOf("saavn:2", "saavn:1"), rows.map { it.trackId })
+        assertEquals(listOf(1_000L, 999L), rows.map { it.likedAt })
     }
 
     @Test
-    fun `starts empty`() = runBlocking {
-        val db = Instance(folder.newFile())
-        try {
-            assertEquals(emptyList<Track>(), db.store.tracks.first())
-            assertEquals(emptySet<String>(), db.store.likedIds.value)
-        } finally {
-            db.close()
-        }
+    fun `a song listed twice is moved once`() {
+        val rows = legacyLikedSongs("""{"tracks":[{"id":"saavn:1","title":"A"},{"id":"saavn:1","title":"A"}]}""", now = 5)!!
+        assertEquals(listOf("saavn:1"), rows.map { it.trackId })
     }
 
     @Test
-    fun `toggle likes newest first and a second toggle unlikes`() = runBlocking {
-        val db = Instance(folder.newFile())
-        try {
-            db.store.toggle(track(1))
-            db.store.toggle(track(2))
-            assertEquals(listOf(track(2), track(1)), db.store.tracks.first())
-
-            db.store.toggle(track(2))
-            assertEquals(listOf(track(1)), db.store.tracks.first())
-
-            db.store.toggle(track(1))
-            assertEquals(emptyList<Track>(), db.store.tracks.first())
-        } finally {
-            db.close()
-        }
+    fun `unknown fields are ignored and songs saved before artist ids still load`() {
+        val rows = legacyLikedSongs(
+            """{"tracks":[{"id":"saavn:9","title":"T","artists":"A, B","albumId":"saavn:7","futureField":"x"}],"alsoNew":1}""",
+            now = 1,
+        )!!
+        val track = rows.single().track.toTrack()
+        assertEquals("A, B", track.artists)
+        assertEquals("saavn:7", track.albumId)
+        assertEquals(emptyList<Any>(), track.artistRefs)
     }
 
     @Test
-    fun `likedIds follows the list`() = runBlocking {
-        val db = Instance(folder.newFile())
-        try {
-            db.store.likedIds.test {
-                assertEquals(emptySet<String>(), awaitItem())
-                db.store.toggle(track(1))
-                assertEquals(setOf("saavn:1"), awaitItem())
-                db.store.toggle(track(2))
-                assertEquals(setOf("saavn:1", "saavn:2"), awaitItem())
-                db.store.toggle(track(1))
-                assertEquals(setOf("saavn:2"), awaitItem())
-            }
-        } finally {
-            db.close()
-        }
+    fun `a file that isn't a liked-songs file is not read, so it is left untouched`() {
+        assertNull(legacyLikedSongs("{ this is not json", now = 1))
     }
 
     @Test
-    fun `liked songs survive a restart with every snapshot field`() = runBlocking {
-        val file = folder.newFile()
-        val first = Instance(file)
-        first.store.toggle(track(1))
-        first.store.toggle(track(2).copy(album = null, albumId = null, imageUrl = null, durationSec = 0))
-        first.close()
+    fun `an empty file of songs moves nothing`() {
+        assertEquals(emptyList<Any>(), legacyLikedSongs("""{"tracks":[]}""", now = 1))
+    }
 
-        val second = Instance(file)
-        try {
-            assertEquals(
-                listOf(track(2).copy(album = null, albumId = null, imageUrl = null, durationSec = 0), track(1)),
-                second.store.tracks.first(),
-            )
-        } finally {
-            second.close()
-        }
+    // --- playlist names (JioSaavn's rules and messages) ---
+
+    @Test
+    fun `playlist names are trimmed`() {
+        assertEquals("Road Trip", checkPlaylistName("  Road Trip ").getOrThrow())
     }
 
     @Test
-    fun `a corrupt file is replaced with an empty list and still works`() = runBlocking {
-        val file = folder.newFile().apply { writeText("{ this is not json") }
-        val db = Instance(file)
-        try {
-            assertEquals(emptyList<Track>(), db.store.tracks.first())
-            db.store.toggle(track(1))
-            assertEquals(listOf(track(1)), db.store.tracks.first())
-        } finally {
-            db.close()
-        }
+    fun `a blank playlist name is refused`() {
+        val error = (checkPlaylistName("   ").exceptionOrNull() as PlaylistNameException).error
+        assertEquals(PlaylistNameError.Blank, error)
     }
 
     @Test
-    fun `unknown fields in the file are ignored`() = runBlocking {
-        val file = folder.newFile().apply {
-            writeText("""{"tracks":[{"id":"saavn:9","title":"T","futureField":"x"}],"alsoNew":1}""")
-        }
-        val db = Instance(file)
-        try {
-            val loaded = db.store.tracks.first().single()
-            assertEquals("saavn:9", loaded.id)
-            assertEquals("", loaded.artists)
-            assertEquals(0, loaded.durationSec)
-        } finally {
-            db.close()
-        }
-    }
-
-    @Test
-    fun `the file holds only the snapshot fields, no stream urls`() = runBlocking {
-        val file = folder.newFile()
-        val db = Instance(file)
-        db.store.toggle(track(1))
-        db.close()
-
-        val text = file.readText()
-        assertTrue(text.contains("\"id\":\"saavn:1\""))
-        assertTrue(listOf("encrypted", "stream", "_320", ".mp4").none { it in text })
-    }
-
-    @Test
-    fun `artist ids survive a restart`() = runBlocking {
-        val file = folder.newFile()
-        val withArtists = track(1).copy(artistRefs = listOf(ArtistRef("saavn:a", "A"), ArtistRef("saavn:b", "B")))
-        val first = Instance(file)
-        first.store.toggle(withArtists)
-        first.close()
-
-        val second = Instance(file)
-        try {
-            assertEquals(listOf(withArtists), second.store.tracks.first())
-        } finally {
-            second.close()
-        }
-    }
-
-    @Test
-    fun `songs saved before artist ids were kept still load, without links`() = runBlocking {
-        val file = folder.newFile().apply {
-            writeText("""{"tracks":[{"id":"saavn:9","title":"T","artists":"A, B","albumId":"saavn:7"}]}""")
-        }
-        val db = Instance(file)
-        try {
-            val loaded = db.store.tracks.first().single()
-            assertEquals("A, B", loaded.artists)
-            assertEquals("saavn:7", loaded.albumId)
-            assertEquals(emptyList<ArtistRef>(), loaded.artistRefs)
-        } finally {
-            db.close()
-        }
+    fun `a playlist can't be named Liked Songs, in any case`() {
+        val error = (checkPlaylistName("liked songs").exceptionOrNull() as PlaylistNameException).error
+        assertEquals(PlaylistNameError.LikedSongs, error)
     }
 }

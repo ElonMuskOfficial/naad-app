@@ -64,6 +64,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.addListener(SkipOnError(player, ::publishError))
         player.addListener(QueueSaver(player, container.queueState))
+        player.addListener(PlayHistory(player) { track -> serviceScope.launch { container.library.recordPlayed(track) } })
         val radio = AutoplayRadio(player, serviceScope, container.jioSaavn, enabled = { container.settings.autoplay.value })
         player.addListener(radio)
         // Turning the switch on near the end of the queue adds songs at once, not only at the next song change.
@@ -161,6 +162,31 @@ class PlaybackService : MediaSessionService() {
         }
 
         private fun save() = store.save(queueSnapshot(player))
+    }
+
+    /**
+     * Adds a song to Recently Played when it actually starts playing (not when a queue is restored paused at launch),
+     * once per song change: pausing and resuming the same song doesn't count it again.
+     */
+    private class PlayHistory(private val player: ExoPlayer, private val record: (com.naad.music.model.Track) -> Unit) : Player.Listener {
+        private var lastRecorded: String? = null
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) recordCurrent()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // A new song (or the same one again, on repeat-one) starts a new play.
+            lastRecorded = null
+            if (player.isPlaying) recordCurrent()
+        }
+
+        private fun recordCurrent() {
+            val item = player.currentMediaItem ?: return
+            if (item.mediaId == lastRecorded) return
+            lastRecorded = item.mediaId
+            record(QueueBuilder.track(item))
+        }
     }
 
     private var errorSeq = 0

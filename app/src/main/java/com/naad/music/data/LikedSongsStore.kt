@@ -1,27 +1,23 @@
 package com.naad.music.data
 
 import android.content.Context
-import androidx.datastore.core.CorruptionException
-import androidx.datastore.core.DataStore
-import androidx.datastore.core.DataStoreFactory
-import androidx.datastore.core.Serializer
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
+import com.naad.music.data.library.LikedSongDao
+import com.naad.music.data.library.LikedSongEntity
 import com.naad.music.model.ArtistRef
 import com.naad.music.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 
 /**
  * The persisted shape of a liked song: a snapshot of what the lists need (id, title, artists, album,
@@ -78,68 +74,75 @@ internal data class StoredTrack(
 @Serializable
 internal data class StoredArtistRef(val id: String, val name: String)
 
-/** Newest first. */
+/** v1.2's liked-songs file (DataStore, JSON), newest first. Only read once, to move it into the library database. */
 @Serializable
 internal data class LikedSongs(val tracks: List<StoredTrack> = emptyList())
 
-internal object LikedSongsSerializer : Serializer<LikedSongs> {
-    private val json = Json { ignoreUnknownKeys = true }
+private val legacyJson = Json { ignoreUnknownKeys = true }
 
-    override val defaultValue = LikedSongs()
-
-    override suspend fun readFrom(input: InputStream): LikedSongs = try {
-        json.decodeFromString(LikedSongs.serializer(), input.readBytes().decodeToString())
-    } catch (e: SerializationException) {
-        throw CorruptionException("Unable to read liked songs", e)
-    } catch (e: IllegalArgumentException) {
-        throw CorruptionException("Unable to read liked songs", e)
-    }
-
-    override suspend fun writeTo(t: LikedSongs, output: OutputStream) {
-        output.write(json.encodeToString(LikedSongs.serializer(), t).encodeToByteArray())
-    }
+/**
+ * v1.2's liked songs as library rows, keeping their order: the newest gets [now], each older one a millisecond less.
+ * Null if the text isn't a readable liked-songs file.
+ */
+internal fun legacyLikedSongs(text: String, now: Long): List<LikedSongEntity>? = try {
+    legacyJson.decodeFromString(LikedSongs.serializer(), text).tracks
+        .distinctBy { it.id }
+        .mapIndexed { i, track -> LikedSongEntity(track.id, track, now - i) }
+} catch (_: SerializationException) {
+    null
+} catch (_: IllegalArgumentException) {
+    null
 }
 
-/** The songs the user liked. (The other thing Naad persists is the playback queue, in [QueueStateStore].) */
+/**
+ * The songs the user liked, in the library database (Phase 6.2; v1.2 kept them in a DataStore file). The screens use
+ * the same three members as before: [tracks], [likedIds] and [toggle].
+ *
+ * On first start after the update, v1.2's file is moved in ([migrateLegacyFile]): its songs are added in their order,
+ * then the file is renamed to `liked_songs.json.migrated` (kept as a backup, never deleted). A file that can't be read
+ * is left where it is, untouched.
+ */
 class LikedSongsStore internal constructor(
-    private val dataStore: DataStore<LikedSongs>,
+    private val dao: LikedSongDao,
     scope: CoroutineScope,
+    private val legacyFile: File?,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private val data: Flow<LikedSongs> = dataStore.data.catch { e ->
-        if (e is IOException) emit(LikedSongs()) else throw e
-    }
-
     /** Liked songs, most recently liked first. */
-    val tracks: Flow<List<Track>> = data.map { liked -> liked.tracks.map(StoredTrack::toTrack) }
+    val tracks: Flow<List<Track>> = dao.all().map { rows -> rows.map { it.track.toTrack() } }
 
-    /** For heart buttons. Empty until the file has been read (a few milliseconds after start). */
-    val likedIds: StateFlow<Set<String>> = data
-        .map { liked -> liked.tracks.mapTo(HashSet()) { it.id } as Set<String> }
+    /** For heart buttons. Empty until the database has been read (a few milliseconds after start). */
+    val likedIds: StateFlow<Set<String>> = dao.ids()
+        .map { it.toHashSet() as Set<String> }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    init {
+        scope.launch { migrateLegacyFile() }
+    }
 
     /** Likes the track if it isn't liked yet, otherwise unlikes it. */
     suspend fun toggle(track: Track) {
-        dataStore.updateData { current ->
-            if (current.tracks.any { it.id == track.id }) {
-                LikedSongs(current.tracks.filterNot { it.id == track.id })
-            } else {
-                LikedSongs(listOf(StoredTrack.from(track)) + current.tracks)
-            }
+        if (dao.isLiked(track.id)) dao.delete(track.id)
+        else dao.insert(listOf(LikedSongEntity(track.id, StoredTrack.from(track), clock())))
+    }
+
+    internal suspend fun migrateLegacyFile() {
+        val file = legacyFile?.takeIf { it.isFile } ?: return
+        val text = try {
+            file.readText()
+        } catch (_: IOException) {
+            return
         }
+        val rows = legacyLikedSongs(text, clock()) ?: return
+        // INSERT OR IGNORE: a song liked again in the new version before this ran keeps its new time.
+        dao.insert(rows)
+        file.renameTo(File(file.parentFile, file.name + ".migrated"))
     }
 
     companion object {
-        private const val FILE_NAME = "liked_songs.json"
+        private const val LEGACY_FILE_NAME = "liked_songs.json"
 
-        fun create(context: Context, scope: CoroutineScope): LikedSongsStore = LikedSongsStore(
-            DataStoreFactory.create(
-                serializer = LikedSongsSerializer,
-                // A damaged file starts an empty list instead of crashing every launch.
-                corruptionHandler = ReplaceFileCorruptionHandler { LikedSongs() },
-                scope = scope,
-                produceFile = { context.dataStoreFile(FILE_NAME) },
-            ),
-            scope,
-        )
+        internal fun create(context: Context, dao: LikedSongDao, scope: CoroutineScope): LikedSongsStore =
+            LikedSongsStore(dao, scope, context.dataStoreFile(LEGACY_FILE_NAME))
     }
 }

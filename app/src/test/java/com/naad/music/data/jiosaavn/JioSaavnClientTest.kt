@@ -565,4 +565,49 @@ class JioSaavnClientTest {
         assertTrue(server.jioSaavn().radioFeedback("old", "saavn:abc", like = false) is SourceResult.Failure)
         assertEquals(1, server.requests.size)
     }
+
+    // --- lyrics fallback (Phase 6.2): android synced -> android plain -> web plain -> none ---
+
+    private val noLyrics = """{"status":"failure","error":{"msg":"Invalid CDN Signature"}}"""
+
+    @Test
+    fun `when the android call has no lyrics, the web call's plain lyrics are used`() = runTest {
+        val server = FakeServer { request ->
+            if (request.url.host == "www.jiosaavn.com") textResponse(request, """{"lyrics":"Line one<br>Line &quot;two&quot;","lyrics_copyright":"Lyrics powered by JioSaavn"}""")
+            else textResponse(request, noLyrics)
+        }
+        val lyrics = server.jioSaavn().lyrics("saavn:K7pHpFNL").value()!!
+        assertEquals(listOf("Line one", "Line \"two\""), lyrics.lines.map { it.text })
+        assertEquals(false, lyrics.synced)
+        assertEquals("Lyrics powered by JioSaavn", lyrics.copyright)
+    }
+
+    @Test
+    fun `synced lyrics from the android call win, and the web call isn't made`() = runTest {
+        val server = FakeServer { request ->
+            when (request.url.host) {
+                "cdn.test" -> textResponse(request, "[00:01.00] Line")
+                "www.jiosaavn.com" -> textResponse(request, """{"lyrics":"should not be used"}""")
+                else -> textResponse(request, """{"lyrics_cdn_uri":"","subtitles_cdn_uri":"https://cdn.test/a.lrc"}""")
+            }
+        }
+        val lyrics = server.jioSaavn().lyrics("saavn:abc").value()!!
+        assertEquals(true, lyrics.synced)
+        assertTrue(server.requests.none { it.url.host == "www.jiosaavn.com" })
+    }
+
+    @Test
+    fun `no lyrics on either host is no lyrics, not an error`() = runTest {
+        val server = FakeServer { textResponse(it, noLyrics) }
+        assertEquals(null, server.jioSaavn().lyrics("saavn:abc").value())
+    }
+
+    @Test
+    fun `a failed android call still shows the web lyrics`() = runTest {
+        val server = FakeServer { request ->
+            if (request.url.host == "www.jiosaavn.com") textResponse(request, """{"lyrics":"Hello"}""")
+            else textResponse(request, "oops", code = 500)
+        }
+        assertEquals(listOf("Hello"), server.jioSaavn().lyrics("saavn:abc").value()!!.lines.map { it.text })
+    }
 }

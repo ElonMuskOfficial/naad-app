@@ -24,6 +24,15 @@ import com.naad.music.model.MoreLink
 import com.naad.music.model.Section
 import com.naad.music.model.SongPage
 import com.naad.music.model.Track
+import com.naad.music.data.jiosaavn.dto.ChannelDto
+import com.naad.music.data.jiosaavn.dto.ShowItemDto
+import com.naad.music.data.jiosaavn.dto.ShowPageDto
+import com.naad.music.model.BrowseRow
+import com.naad.music.model.Channel
+import com.naad.music.model.ChannelPage
+import com.naad.music.model.PodcastEpisode
+import com.naad.music.model.PodcastShow
+import com.naad.music.model.ShowDetails
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -211,43 +220,62 @@ class JioSaavnClient internal constructor(
     }
 
     /**
-     * A song's lyrics, time-synced when JioSaavn has them that way (`subtitles_cdn_uri`, LRC), plain otherwise
-     * (`lyrics_cdn_uri`). Both are signed links that expire within minutes, so they are fetched right away and never
-     * kept. `Success(null)` means the song has no lyrics: JioSaavn answers those with an "Invalid CDN Signature" error.
+     * A song's lyrics, in this order:
+     * 1. time-synced (`subtitles_cdn_uri`, LRC) from the android call;
+     * 2. plain text (`lyrics_cdn_uri`) from the android call;
+     * 3. plain text from the web call (`lyrics.getLyrics` on the web host, `lyrics` field). The android call answers
+     *    "Invalid CDN Signature" for most songs (28 of 30 checked on 2026-12-19, Saiyaara among them, even with
+     *    `has_lyrics: true`), while the web call has their lyrics.
+     * The android links are signed and expire within minutes, so they are fetched right away and never kept.
+     * `Success(null)` means the song has no lyrics anywhere; a failed download is reported so it can be retried.
      */
     suspend fun lyrics(trackId: String): SourceResult<Lyrics?> {
-        val body = when (val result = http.get("lyrics.getLyrics", mapOf("lyrics_id" to stripIdPrefix(trackId)))) {
-            is SourceResult.Success -> result.value
-            is SourceResult.Failure -> {
-                val error = result.error
-                return if (error is SourceError.Api && error.message?.contains("CDN Signature", ignoreCase = true) == true) {
-                    SourceResult.Success(null)
-                } else {
-                    result
+        val rawId = stripIdPrefix(trackId)
+        var failure: SourceResult.Failure? = null
+        when (val result = http.get("lyrics.getLyrics", mapOf("lyrics_id" to rawId))) {
+            is SourceResult.Success -> {
+                val body = result.value
+                fun link(key: String) = (body[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://") }
+                val copyright = lyricsCopyright(body)
+                link("subtitles_cdn_uri")?.let { url ->
+                    when (val text = http.fetchText(url)) {
+                        is SourceResult.Success -> parseLrc(text.value).takeIf { it.isNotEmpty() }
+                            ?.let { return SourceResult.Success(Lyrics(it, synced = true, copyright = copyright)) }
+                        is SourceResult.Failure -> failure = text
+                    }
+                }
+                link("lyrics_cdn_uri")?.let { url ->
+                    when (val text = http.fetchText(url)) {
+                        is SourceResult.Success -> parsePlainLyrics(text.value).takeIf { it.isNotEmpty() }
+                            ?.let { return SourceResult.Success(Lyrics(it, synced = false, copyright = copyright)) }
+                        is SourceResult.Failure -> failure = text
+                    }
                 }
             }
-        }
-        fun link(key: String) = (body[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://") }
-        val copyright = (body["lyrics_copyright"] as? JsonPrimitive)?.contentOrNull?.let(::decodeHtmlEntities)?.trim()
-            ?.takeIf { it.isNotEmpty() }
-        var failure: SourceResult.Failure? = null
-        link("subtitles_cdn_uri")?.let { url ->
-            when (val text = http.fetchText(url)) {
-                is SourceResult.Success -> parseLrc(text.value).takeIf { it.isNotEmpty() }
-                    ?.let { return SourceResult.Success(Lyrics(it, synced = true, copyright = copyright)) }
-                is SourceResult.Failure -> failure = text
+            is SourceResult.Failure -> {
+                // "Invalid CDN Signature" is how the android call says it has nothing; the web call may still have them.
+                val error = result.error
+                val noLyricsHere = error is SourceError.Api && error.message?.contains("CDN Signature", ignoreCase = true) == true
+                if (!noLyricsHere) failure = result
             }
         }
-        link("lyrics_cdn_uri")?.let { url ->
-            when (val text = http.fetchText(url)) {
-                is SourceResult.Success -> parsePlainLyrics(text.value).takeIf { it.isNotEmpty() }
-                    ?.let { return SourceResult.Success(Lyrics(it, synced = false, copyright = copyright)) }
-                is SourceResult.Failure -> failure = text
+        when (val web = http.get("lyrics.getLyrics", mapOf("lyrics_id" to rawId), web = true)) {
+            is SourceResult.Success -> {
+                val text = (web.value["lyrics"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                parsePlainLyrics(text).takeIf { it.isNotEmpty() }
+                    ?.let { return SourceResult.Success(Lyrics(it, synced = false, copyright = lyricsCopyright(web.value))) }
+            }
+            is SourceResult.Failure -> {
+                val error = web.error
+                val none = error is SourceError.Api && error.message?.contains("CDN Signature", ignoreCase = true) == true
+                if (!none && failure == null) failure = web
             }
         }
-        // No usable file: a failed download is reported (it can be retried); otherwise there are simply no lyrics.
         return failure ?: SourceResult.Success(null)
     }
+
+    private fun lyricsCopyright(body: JsonObject): String? =
+        (body["lyrics_copyright"] as? JsonPrimitive)?.contentOrNull?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
      * One page of all the artist's songs, [ARTIST_SONGS_PAGE] at a time, most popular first; [page] counts from 0.
@@ -543,5 +571,172 @@ class JioSaavnClient internal constructor(
             "top_playlists" to "Top playlists",
             "charts" to "Charts",
         )
+    }
+
+    // --- Podcasts and Browse (Phase 6.2) ---
+
+    /**
+     * The Podcasts tab (`podcast.getAll`): its rows in the server's `position` order (the JSON key order happens to match
+     * today, but [home] showed the server reorders keys between calls), with titles and subtitles. Every item is a show,
+     * pictured by its square cover. An empty subtitle is null, so the UI picks its own fallback. "You Might Like" has
+     * no `view_more` (and different shows on every call); the other rows page through [podcastMore].
+     */
+    suspend fun podcastHome(): SourceResult<List<BrowseRow>> =
+        http.get("podcast.getAll").flatMap { body ->
+            val rows = browseRows(body)
+            if (rows.isEmpty()) bad() else SourceResult.Success(rows)
+        }
+
+    /**
+     * One page (from 1) of a Podcasts row's full list, [PodcastPaging.PODCAST_MORE_PAGE] at a time. Its `view_more` call
+     * (`podcast.getMoreData`) also needs the row's `source`, which [MoreLink] has no room for; it is the row's
+     * [Section.key] (checked for every row on 2026-12-20). A row without "See all" is an empty list; as in [moreItems],
+     * a failure past the first page is the end of the list.
+     */
+    suspend fun podcastMore(row: Section, page: Int): SourceResult<List<PodcastShow>> {
+        val link = row.more ?: return SourceResult.Success(emptyList())
+        val source = row.key ?: return SourceResult.Success(emptyList())
+        val params = mapOf(
+            "source" to source,
+            link.pageParam to page.toString(),
+            link.sizeParam to PodcastPaging.PODCAST_MORE_PAGE.toString(),
+        )
+        return when (val result = http.get(link.call, params)) {
+            is SourceResult.Success -> SourceResult.Success(
+                (result.value["data"] as? JsonArray).orEmpty().mapNotNull { browseEntity(it, json) as? PodcastShow },
+            )
+            is SourceResult.Failure -> {
+                val endOfList = page > 1 && (result.error is SourceError.Api || result.error == SourceError.BadPayload)
+                if (endOfList) SourceResult.Success(emptyList()) else result
+            }
+        }
+    }
+
+    /**
+     * A show's page (`show.getHomePage`): details, seasons and the first [PodcastPaging.SHOW_EPISODES_PAGE] episodes
+     * of [season], or of the latest season when it is null (what JioSaavn returns without `season_number`). Episodes
+     * come newest first here, but [showEpisodes] pages oldest first: that is how the two calls answer. The follower
+     * count, publisher and episode count rules are in [toShow]; JioSaavn's `language` for a show is not kept (it said
+     * "english" for a Hindi show).
+     */
+    suspend fun show(showId: String, season: Int? = null): SourceResult<ShowDetails> {
+        val params = buildMap {
+            put("show_id", stripIdPrefix(showId))
+            season?.let { put("season_number", it.toString()) }
+            put("n", PodcastPaging.SHOW_EPISODES_PAGE.toString())
+        }
+        return http.get("show.getHomePage", params).flatMap { body ->
+            decode<ShowPageDto>(body).flatMap { dto ->
+                val details = dto.show_details ?: return@flatMap bad()
+                val show = details.toShow()?.copy(seasons = dto.seasons.mapNotNull { it.toSeason() }.sortedBy { it.number })
+                    ?: return@flatMap bad()
+                SourceResult.Success(
+                    ShowDetails(
+                        show = show,
+                        season = details.more_info?.season_number?.toIntOrNull() ?: season,
+                        episodes = dto.episodes.mapNotNull { it.toEpisode(show) },
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * One page (from 1) of a season's episodes (`show.getAllEpisodes`), [PodcastPaging.SHOW_EPISODES_PAGE] at a time,
+     * oldest first; [season] null means the latest. The answer is a bare JSON array; past the last page it is empty, which ends the
+     * list.
+     */
+    suspend fun showEpisodes(showId: String, season: Int?, page: Int): SourceResult<List<PodcastEpisode>> {
+        val params = buildMap {
+            put("show_id", stripIdPrefix(showId))
+            season?.let { put("season_number", it.toString()) }
+            put("p", page.toString())
+            put("n", PodcastPaging.SHOW_EPISODES_PAGE.toString())
+        }
+        return http.getElement("show.getAllEpisodes", params).flatMap { element ->
+            val rows = element as? JsonArray ?: return@flatMap bad()
+            SourceResult.Success(rows.mapNotNull { showItemOrNull(it)?.toEpisode() })
+        }
+    }
+
+    /**
+     * The Browse tiles: JioSaavn's channels (`browse_discover`), in its order. There is no call for just this list
+     * (`channel.getAll`, `content.getBrowseDiscover` and the like are "not supported"), so it is read from
+     * `app.getLaunchData` on the android host, the smallest answer that has it (about 170 KB; `content.getBrowseModules`
+     * is 210 KB and the web `webapi.getLaunchData` 240 KB). Caller-tune channels are left out ([isCallerTuneChannel]).
+     * Channels JioSaavn marks `available: 0` are kept: their pages still have songs and playlists.
+     */
+    suspend fun browse(): SourceResult<List<Channel>> =
+        http.get("app.getLaunchData").flatMap { body ->
+            val tiles = body["browse_discover"] as? JsonArray ?: return@flatMap bad()
+            val channels = tiles.mapNotNull { tile ->
+                val dto = try {
+                    json.decodeFromJsonElement(ChannelDto.serializer(), tile)
+                } catch (_: SerializationException) {
+                    return@mapNotNull null
+                } catch (_: IllegalArgumentException) {
+                    return@mapNotNull null
+                }
+                if (dto.isCallerTuneChannel()) null else dto.toChannel()
+            }
+            if (channels.isEmpty()) bad() else SourceResult.Success(channels)
+        }
+
+    /**
+     * A channel's page (`channel.getDetails`), from the web host: the android host returns the same rows without their
+     * `modules` (no titles, order or layout). Rows come in `position` order with their `scroll_type`; the editor's
+     * note module (source `client`) becomes [ChannelPage.editorsNote]. A channel's `view_more` is always empty, so its
+     * rows have no "See all". An unknown id answers `{"available":"0"}`, which is a [SourceError.BadPayload].
+     */
+    suspend fun channel(channelId: String): SourceResult<ChannelPage> =
+        http.get("channel.getDetails", mapOf("channel_id" to stripIdPrefix(channelId)), web = true).flatMap { body ->
+            decode<ChannelDto>(body).flatMap { dto ->
+                val channel = dto.toChannel() ?: return@flatMap bad()
+                SourceResult.Success(
+                    ChannelPage(
+                        channel = channel,
+                        description = cleanDescription(dto.header_desc),
+                        editorsNote = cleanDescription(dto.more_info?.editors_note?.message),
+                        followerCount = dto.more_info?.follower_count?.toLongOrNull(),
+                        rows = browseRows(body),
+                    ),
+                )
+            }
+        }
+
+    /**
+     * Rows from a podcast or channel response's `modules`, in `position` order. Unlike [moduleSections], every row's
+     * `source` is a key of the same response, so nothing more is fetched. Rows with no title (the editor's note) or no
+     * items the app can show are left out.
+     */
+    private fun browseRows(body: JsonObject): List<BrowseRow> =
+        (body["modules"] as? JsonObject)?.entries.orEmpty()
+            .mapNotNull { (key, value) -> (value as? JsonObject)?.let { key to it } }
+            .sortedBy { (_, module) -> module.text("position")?.toIntOrNull() ?: Int.MAX_VALUE }
+            .mapNotNull { (key, module) ->
+                val title = module.text("title").clean() ?: return@mapNotNull null
+                val items = (body[module.text("source") ?: key] as? JsonArray).orEmpty().mapNotNull { browseEntity(it, json) }
+                if (items.isEmpty()) return@mapNotNull null
+                BrowseRow(
+                    section = Section(title, items, key = key, more = moreLink(module)),
+                    subtitle = module.text("subtitle").clean(),
+                    scrollType = module.text("scroll_type")?.takeIf { it.isNotBlank() },
+                )
+            }
+
+    private fun showItemOrNull(element: JsonElement): ShowItemDto? = try {
+        json.decodeFromJsonElement(ShowItemDto.serializer(), element)
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    private object PodcastPaging {
+        /** Episodes per show page and per `show.getAllEpisodes` page. */
+        const val SHOW_EPISODES_PAGE = 20
+
+        /** Shows per page of a Podcasts row's "See all". */
+        const val PODCAST_MORE_PAGE = 50
     }
 }

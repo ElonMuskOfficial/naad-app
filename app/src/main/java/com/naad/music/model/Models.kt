@@ -149,3 +149,87 @@ const val MAX_ARTWORK_PX = 500
 fun String.sized(px: Int): String = replace(IMAGE_SIZE_TOKEN, "${px}x$px")
 
 private val IMAGE_SIZE_TOKEN = Regex("""\d+x\d+(?=\.[A-Za-z0-9]+(?:\?.*)?$)""")
+
+// --- Podcasts and Browse (Phase 6.2) ---
+
+/**
+ * A JioSaavn podcast ("show"). Cards (Podcasts tab, channel rows) fill only the first fields; [ShowDetails] fills the
+ * rest. [imageUrl] is the square cover; [bannerUrl] is the wide banner JioSaavn also has (no size token, so [sized]
+ * leaves it alone), for a hero row drawn as a banner.
+ */
+data class PodcastShow(
+    override val id: String,
+    val title: String,
+    /** The host names JioSaavn puts on a few cards; null for most shows, so the UI picks its own fallback. */
+    val subtitle: String?,
+    override val imageUrl: String?,
+    val bannerUrl: String? = null,
+    val description: String? = null,
+    /** The show's label, e.g. "Omny Studios (OG)". Null when JioSaavn only has its placeholder "Podcaster". */
+    val publisher: String? = null,
+    val followerCount: Long? = null,
+    /** Episodes in the season the details were loaded for (JioSaavn counts per season), not in the whole show. */
+    val episodeCount: Int? = null,
+    val seasons: List<PodcastSeason> = emptyList(),
+) : MediaEntity
+
+/** One season of a show; [number] is what `show(…, season)` and `showEpisodes(…, season, …)` take. */
+data class PodcastSeason(val number: Int, val title: String, val episodeCount: Int?)
+
+/**
+ * One podcast episode. It plays like a song: [toTrack] gives a [Track] with the same `saavn:` id, and the usual
+ * `resolveStream` (`song.getDetails`) finds its audio. No description is kept: JioSaavn repeats the show's description
+ * on every episode. No episode number either: JioSaavn's `episode_number` is just the position in the list it came in.
+ */
+data class PodcastEpisode(
+    val id: String,
+    val title: String,
+    val showId: String,
+    val showTitle: String,
+    val seasonNumber: Int?,
+    /** `2025-09-23`. Often the same for a whole season, which JioSaavn uploads at once. */
+    val releaseDate: String?,
+    val durationSec: Int,
+    val imageUrl: String?,
+    val playCount: Long?,
+    val explicit: Boolean = false,
+) {
+    /** For the player and the queue: the show stands in for the artist; there is no album to open. */
+    fun toTrack(): Track = Track(
+        id = id,
+        title = title,
+        artists = showTitle,
+        album = null,
+        albumId = null,
+        durationSec = durationSec,
+        imageUrl = imageUrl,
+        explicit = explicit,
+        playCount = playCount,
+        releaseDate = releaseDate,
+    )
+}
+
+/**
+ * A show's page: the show with its seasons, the season shown ([season], the latest unless one was asked for) and the
+ * first page of its episodes, newest first.
+ */
+data class ShowDetails(val show: PodcastShow, val season: Int?, val episodes: List<PodcastEpisode>)
+
+/**
+ * A row of the Podcasts tab or of a Browse channel: a [Section] plus what those pages add. [scrollType] is JioSaavn's
+ * layout hint as sent (`SS_CONDENSED`, `SS_Basic`, `SS_Basic_Double`, `SS_Widescreen`, …); the UI decides what to make
+ * of it.
+ */
+data class BrowseRow(val section: Section, val subtitle: String?, val scrollType: String?)
+
+/** A Browse tile: one of JioSaavn's channels (moods, genres, decades). [badge] is e.g. "NEW"; [kind] is `mood`/`genre`/…. */
+data class Channel(val id: String, val title: String, val imageUrl: String?, val badge: String?, val kind: String?)
+
+/** A channel's page: its rows in JioSaavn's order, and the editor's note JioSaavn shows above them, if any. */
+data class ChannelPage(
+    val channel: Channel,
+    val description: String?,
+    val editorsNote: String?,
+    val followerCount: Long?,
+    val rows: List<BrowseRow>,
+)

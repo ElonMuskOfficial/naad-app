@@ -9,6 +9,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.naad.music.data.SettingsStore
 import com.naad.music.data.LanguageStore
 import com.naad.music.data.LikedSongsStore
+import com.naad.music.data.library.Library
+import com.naad.music.data.library.LibraryDatabase
 import com.naad.music.data.QueueStateStore
 import com.naad.music.data.jiosaavn.JioSaavnClient
 import com.naad.music.data.jiosaavn.JioSaavnJson
@@ -77,7 +79,12 @@ class AppContainer(context: Context) {
         appScope.launch { settings.quality.drop(1).collect { uriResolver.clearLinks() } }
     }
 
-    val likedSongs: LikedSongsStore = LikedSongsStore.create(context, appScope)
+    /** The library database (Phase 6.2): liked songs, Recently Played, Recent Searches, playlists, saved items. */
+    private val libraryDb: LibraryDatabase = LibraryDatabase.create(context)
+
+    val likedSongs: LikedSongsStore = LikedSongsStore.create(context, libraryDb.likedSongs(), appScope)
+
+    val library: Library = Library(libraryDb, appScope)
 
     /** The queue and playing position, written by the playback service and read back when it starts. */
     val queueState: QueueStateStore = QueueStateStore.create(context, appScope)
