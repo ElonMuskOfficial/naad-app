@@ -53,9 +53,10 @@ data class PlayerState(
 /**
  * The UI's only way to the player: a [MediaController] bound to [PlaybackService].
  * Call [connect] when an activity starts and [disconnect] when it stops; playback itself lives in
- * the service and carries on in between.
+ * the service and carries on in between. [skipExplicit] is the "Explicit content" setting: while it is on, explicit
+ * songs are left out of what gets queued (see `ExplicitFilter`).
  */
-class PlayerConnection(context: Context) {
+class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean = { false }) {
     private val appContext = context.applicationContext
     private val mainExecutor = ContextCompat.getMainExecutor(appContext)
 
@@ -77,6 +78,11 @@ class PlayerConnection(context: Context) {
      * confirmations like "Added to queue".
      */
     val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    private val _sleepTimer = MutableStateFlow<SleepTimerState?>(null)
+
+    /** The sleep timer running in the service, or null when it is off (or not connected). */
+    val sleepTimer: StateFlow<SleepTimerState?> = _sleepTimer.asStateFlow()
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) =
@@ -101,6 +107,7 @@ class PlayerConnection(context: Context) {
     }
 
     private fun handleExtras(extras: Bundle) {
+        _sleepTimer.value = SleepTimerCommand.read(extras)
         val seq = extras.getInt(PlaybackErrors.EXTRA_SEQ, 0)
         if (seq <= lastErrorSeq) return
         lastErrorSeq = seq
@@ -128,6 +135,7 @@ class PlayerConnection(context: Context) {
             _player.value = connected
             // Whatever error is already in the extras happened before we connected: don't replay it.
             lastErrorSeq = connected.sessionExtras.getInt(PlaybackErrors.EXTRA_SEQ, 0)
+            _sleepTimer.value = SleepTimerCommand.read(connected.sessionExtras)
             connected.addListener(listener)
             publish(connected, rebuildQueue = true, rebuildPlayOrder = true)
         }, mainExecutor)
@@ -138,6 +146,7 @@ class PlayerConnection(context: Context) {
         future?.let { MediaController.releaseFuture(it) }
         controller = null
         _player.value = null
+        _sleepTimer.value = null
         future = null
         cachedQueue = emptyList()
         cachedPlayOrder = emptyList()
@@ -149,11 +158,15 @@ class PlayerConnection(context: Context) {
      */
     fun play(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false, source: String? = null) {
         if (tracks.isEmpty()) return
-        val items = QueueBuilder.build(tracks)
+        val playable = playableList(tracks, startIndex, skipExplicit())
+            ?: return explicitSkipped()
+        // The song picked was skipped (the rest of the list plays on): say why.
+        if (isSkipped(tracks[startIndex.coerceIn(tracks.indices)])) explicitSkipped()
+        val items = QueueBuilder.build(playable.tracks)
         withController { c ->
             c.playlistMetadata = MediaMetadata.Builder().setTitle(source).build()
             c.shuffleModeEnabled = shuffle
-            c.setMediaItems(items, startIndex.coerceIn(items.indices), /* startPositionMs = */ 0L)
+            c.setMediaItems(items, playable.startIndex, /* startPositionMs = */ 0L)
             c.prepare()
             c.play()
         }
@@ -163,7 +176,12 @@ class PlayerConnection(context: Context) {
      * "Start radio": plays [track] on its own, and autoplay (`AutoplayRadio`, in the service) follows it with a JioSaavn
      * station made from it. Repeat and shuffle are turned off, since autoplay doesn't run with either on.
      */
-    fun startRadio(track: Track) = withController { c ->
+    fun startRadio(track: Track) {
+        if (isSkipped(track)) return explicitSkipped()
+        withController { c -> startRadioWith(c, track) }
+    }
+
+    private fun startRadioWith(c: MediaController, track: Track) {
         c.playlistMetadata = MediaMetadata.Builder().setTitle("${track.title} Radio").build()
         c.repeatMode = Player.REPEAT_MODE_OFF
         c.shuffleModeEnabled = false
@@ -185,8 +203,13 @@ class PlayerConnection(context: Context) {
     }
 
     /** Queues [track] right after the current song. With shuffle on there is no "next", so it just joins the queue. */
-    fun playNext(track: Track) = withController { c ->
-        if (c.mediaItemCount == 0) return@withController startWith(c, track)
+    fun playNext(track: Track) {
+        if (isSkipped(track)) return explicitSkipped()
+        withController { c -> playNextWith(c, track) }
+    }
+
+    private fun playNextWith(c: MediaController, track: Track) {
+        if (c.mediaItemCount == 0) return startWith(c, track)
         val index = c.currentMediaItemIndex + 1
         c.addMediaItem(index, QueueBuilder.mediaItem(track))
         playIfStopped(c, index)
@@ -194,8 +217,13 @@ class PlayerConnection(context: Context) {
     }
 
     /** Queues [track] after the user's own songs, before any autoplay songs ([addToQueueIndex]). */
-    fun addToQueue(track: Track) = withController { c ->
-        if (c.mediaItemCount == 0) return@withController startWith(c, track)
+    fun addToQueue(track: Track) {
+        if (isSkipped(track)) return explicitSkipped()
+        withController { c -> addToQueueWith(c, track) }
+    }
+
+    private fun addToQueueWith(c: MediaController, track: Track) {
+        if (c.mediaItemCount == 0) return startWith(c, track)
         val autoplay = List(c.mediaItemCount) { QueueBuilder.isAutoplay(c.getMediaItemAt(it)) }
         val index = addToQueueIndex(autoplay, c.currentMediaItemIndex)
         c.addMediaItem(index, QueueBuilder.mediaItem(track))
@@ -228,7 +256,8 @@ class PlayerConnection(context: Context) {
      */
     fun playStation(stationId: String, tracks: List<Track>, title: String) {
         if (tracks.isEmpty()) return
-        val items = tracks.map { QueueBuilder.mediaItem(it, autoplay = true, stationId = stationId) }
+        val playable = playableList(tracks, 0, skipExplicit()) ?: return explicitSkipped()
+        val items = playable.tracks.map { QueueBuilder.mediaItem(it, autoplay = true, stationId = stationId) }
         withController { c ->
             c.playlistMetadata = MediaMetadata.Builder().setTitle(title).build()
             c.repeatMode = Player.REPEAT_MODE_OFF
@@ -238,6 +267,19 @@ class PlayerConnection(context: Context) {
             c.play()
             _messages.tryEmit("Playing “$title”")
         }
+    }
+
+    /** Sets the sleep timer in the service to [minutes] from now; 0 turns it off. */
+    fun setSleepTimer(minutes: Int) = withController { c ->
+        if (c.isSessionCommandAvailable(SleepTimerCommand.COMMAND)) {
+            c.sendCustomCommand(SleepTimerCommand.COMMAND, SleepTimerCommand.args(minutes.coerceAtLeast(0)))
+        }
+    }
+
+    private fun isSkipped(track: Track): Boolean = track.explicit && skipExplicit()
+
+    private fun explicitSkipped() {
+        _messages.tryEmit(EXPLICIT_SKIPPED_MESSAGE)
     }
 
     fun moveQueueItem(from: Int, to: Int) = withController { c ->

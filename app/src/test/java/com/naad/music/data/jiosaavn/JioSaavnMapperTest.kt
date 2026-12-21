@@ -206,4 +206,44 @@ class JioSaavnMapperTest {
     fun `a song whose artists have no ids has no artist links`() {
         assertEquals(emptyList<ArtistRef>(), songDto().toTrack()!!.artistRefs)
     }
+
+    @Test
+    fun `song details group the credits by role, in order, each name once`() {
+        val dto = songDto().copy(
+            language = "hindi",
+            perma_url = "https://www.jiosaavn.com/s/song/hindi/saiyaara/saiyaara/O18beQR2eX8",
+            more_info = songDto().more_info!!.copy(
+                copyright_text = "(P) 2025 YRF Music",
+                artistMap = ArtistMapDto(
+                    artists = listOf(
+                        ArtistRefDto(name = "Tanishk Bagchi", role = "music"),
+                        ArtistRefDto(name = "Faheem Abdullah", role = "music"),
+                        ArtistRefDto(name = "Faheem Abdullah", role = "singer"),
+                        ArtistRefDto(name = "Irshad Kamil", role = "lyricist"),
+                        ArtistRefDto(name = "Aneet Padda", role = "starring"),
+                        ArtistRefDto(name = "Ahaan Panday", role = "starring"),
+                        ArtistRefDto(name = "Aneet Padda", role = "starring"),
+                    ),
+                ),
+            ),
+        )
+        val details = dto.toSongDetails()!!
+        assertEquals("hindi", details.language)
+        assertEquals(listOf("Tanishk Bagchi", "Faheem Abdullah"), details.music)
+        assertEquals(listOf("Irshad Kamil"), details.lyricists)
+        assertEquals(listOf("Faheem Abdullah"), details.singers)
+        assertEquals(listOf("Aneet Padda", "Ahaan Panday"), details.starring)
+        assertEquals("\u2117 2025 YRF Music", details.copyright)
+        assertEquals("https://www.jiosaavn.com/s/song/hindi/saiyaara/saiyaara/O18beQR2eX8", details.shareUrl)
+    }
+
+    @Test
+    fun `song details without credits fall back to the music line and leave the rest empty`() {
+        val details = songDto().toSongDetails()!!
+        assertEquals(listOf("fallback"), details.music)
+        assertEquals(emptyList<String>(), details.lyricists + details.singers + details.starring)
+        assertNull(details.language)
+        assertNull(details.copyright)
+        assertNull(details.shareUrl)
+    }
 }

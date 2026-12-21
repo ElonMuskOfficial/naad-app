@@ -180,6 +180,7 @@ class PodcastBrowseClientTest {
         assertEquals("Romance", channels.first().title)
         assertEquals("mood", channels.first().kind)
         assertNull(channels.first().badge)
+        assertTrue(channels.first().shareUrl!!.startsWith("https://"))
         assertEquals("app.getLaunchData", server.requests.single().url.queryParameter("__call"))
         assertEquals("www.saavn.com", server.requests.single().url.host)
     }
@@ -192,6 +193,7 @@ class PodcastBrowseClientTest {
 
         assertEquals("saavn:33", page.channel.id)
         assertEquals("Alternative", page.channel.title)
+        assertEquals("https://www.jiosaavn.com/s/channel/alternative/nmutII8VgGM_", page.channel.shareUrl)
         assertEquals("All About Alternative Music.", page.editorsNote)
         assertEquals(8261L, page.followerCount)
         assertEquals(listOf("What's Hot", "Top Playlists", "Top Songs"), page.rows.map { it.section.title })

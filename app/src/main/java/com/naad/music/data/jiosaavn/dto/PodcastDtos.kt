@@ -70,6 +70,7 @@ data class ChannelDto(
     val header_desc: String? = null,
     val type: String? = null,
     val image: String? = null,
+    val perma_url: String? = null,
     val more_info: ChannelMoreInfoDto? = null,
 )
 

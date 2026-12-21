@@ -1,5 +1,6 @@
 package com.naad.music.ui.designsystem
 
+import com.naad.music.ui.common.formatCount
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
@@ -369,25 +370,8 @@ fun totalLengthText(totalSec: Int): String? {
     }
 }
 
-/**
- * A follower count, short: "110.8M", "266.9K", "950". Cut down rather than rounded up, so a count never reads
- * higher than it is (110,892,833 is "110.8M").
- */
-fun shortCount(count: Long): String {
-    fun cut(value: Long, unit: Long, suffix: String): String {
-        val tenths = value * 10 / unit
-        return if (tenths % 10 == 0L) "${tenths / 10}$suffix" else "${tenths / 10}.${tenths % 10}$suffix"
-    }
-    return when {
-        count >= 1_000_000_000 -> cut(count, 1_000_000_000, "B")
-        count >= 1_000_000 -> cut(count, 1_000_000, "M")
-        count >= 1_000 -> cut(count, 1_000, "K")
-        else -> count.coerceAtLeast(0).toString()
-    }
-}
-
 /** "110.8M Followers", "1 Follower" (JioSaavn's word). */
-fun followersText(count: Long): String = if (count == 1L) "1 Follower" else "${shortCount(count)} Followers"
+fun followersText(count: Long): String = if (count == 1L) "1 Follower" else "${formatCount(count)} Followers"
 
 /** The line saying what the page is: "Album · 2025 · 7 songs · 33 min", leaving out what isn't known. */
 fun collectionInfoText(kind: String, year: String?, songCount: Int, totalSec: Int): String =

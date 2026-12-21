@@ -2,6 +2,7 @@ package com.naad.music.playback
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -27,8 +28,12 @@ import com.naad.music.data.QueueStateStore
 import com.naad.music.data.jiosaavn.ID_PREFIX
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /**
@@ -65,14 +70,76 @@ class PlaybackService : MediaSessionService() {
         player.addListener(SkipOnError(player, ::publishError))
         player.addListener(QueueSaver(player, container.queueState))
         player.addListener(PlayHistory(player) { track -> serviceScope.launch { container.library.recordPlayed(track) } })
-        val radio = AutoplayRadio(player, serviceScope, container.jioSaavn, enabled = { container.settings.autoplay.value })
+        val radio = AutoplayRadio(
+            player,
+            serviceScope,
+            container.jioSaavn,
+            enabled = { container.settings.autoplay.value },
+            skipExplicit = { container.settings.skipExplicit.value },
+        )
         player.addListener(radio)
         // Turning the switch on near the end of the queue adds songs at once, not only at the next song change.
         serviceScope.launch { container.settings.autoplay.collect { if (it) radio.refillIfNeeded(switchedOn = true) } }
+        // Turning "Explicit content" on takes the explicit songs out of the queue that is already there.
+        serviceScope.launch {
+            container.settings.skipExplicit.drop(1).filter { it }.collect { removeExplicit(player) }
+        }
+        player.addListener(SleepTimerCheck())
         restoreQueue(player, container.queueState)
         session = MediaSession.Builder(this, player)
-            .setCallback(SessionCallback(packageName, onRadioFeedback = radio::feedback))
+            .setCallback(SessionCallback(packageName, onRadioFeedback = radio::feedback, onSleepTimer = ::setSleepTimer))
             .build()
+    }
+
+    /** Removes the explicit songs from the queue (the "Explicit content" setting); playback moves on past them. */
+    private fun removeExplicit(player: Player) {
+        val explicit = List(player.mediaItemCount) { QueueBuilder.track(player.getMediaItemAt(it)).explicit }
+        explicitIndicesToRemove(explicit).forEach(player::removeMediaItem)
+    }
+
+    private val sleepTimer = SleepTimer()
+    private var sleepJob: Job? = null
+
+    /**
+     * Sets the sleep timer to [minutes] from now, or turns it off (0). It runs here in the service, so it keeps going
+     * with the app closed; when it runs out the music pauses. The time is measured on `elapsedRealtime`, which keeps
+     * counting while the phone sleeps.
+     */
+    private fun setSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        if (minutes > 0) {
+            sleepTimer.start(minutes, SystemClock.elapsedRealtime())
+            sleepJob = serviceScope.launch {
+                // A delay can run late while the CPU sleeps (nothing playing); it then checks again.
+                while (true) {
+                    val left = sleepTimer.remainingMs(SystemClock.elapsedRealtime()) ?: return@launch
+                    if (left == 0L) break
+                    delay(left)
+                }
+                sleepTimerDone()
+            }
+        } else {
+            sleepTimer.cancel()
+        }
+        publishExtras()
+    }
+
+    /** The timer ran out: the music pauses and the timer is off. */
+    private fun sleepTimerDone() {
+        sleepJob = null
+        sleepTimer.cancel()
+        session?.player?.pause()
+        publishExtras()
+    }
+
+    /** The timer's delay can run late while the phone sleeps: a timer found due when playback starts fires then. */
+    private inner class SleepTimerCheck : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying && sleepTimer.isDue(SystemClock.elapsedRealtime())) {
+                sleepJob?.cancel()
+                sleepTimerDone()
+            }
+        }
     }
 
     /**
@@ -86,7 +153,13 @@ class PlaybackService : MediaSessionService() {
             // A controller may have queued something while the file was being read: that wins.
             if (player.mediaItemCount > 0) return@launch
             val items = saved.tracks.mapIndexed { i, track -> QueueBuilder.mediaItem(track, autoplay = i in saved.autoplay) }
-            player.setMediaItems(items, saved.index, saved.positionMs)
+            // Explicit songs saved before "Explicit content" was turned on stay out; the position only applies when
+            // the saved song itself is still there.
+            val keep = items.indices.filterNot { container().settings.skipExplicit.value && saved.tracks[it].explicit }
+            if (keep.isEmpty()) return@launch
+            val index = keep.indexOfFirst { it >= saved.index }.takeIf { it >= 0 } ?: keep.lastIndex
+            val positionMs = if (keep[index] == saved.index) saved.positionMs else 0L
+            player.setMediaItems(keep.map(items::get), index, positionMs)
             player.playWhenReady = false
             player.prepare()
         }
@@ -191,22 +264,28 @@ class PlaybackService : MediaSessionService() {
 
     private var errorSeq = 0
 
+    /** What the session extras carry: the last playback error (with its sequence number) and the sleep timer. */
+    private val extras = Bundle()
+
     private fun publishError(message: String) {
-        session?.setSessionExtras(
-            Bundle().apply {
-                putString(PlaybackErrors.EXTRA_MESSAGE, message)
-                putInt(PlaybackErrors.EXTRA_SEQ, ++errorSeq)
-            },
-        )
+        extras.putString(PlaybackErrors.EXTRA_MESSAGE, message)
+        extras.putInt(PlaybackErrors.EXTRA_SEQ, ++errorSeq)
+        publishExtras()
+    }
+
+    private fun publishExtras() {
+        SleepTimerCommand.write(extras, sleepTimer.state)
+        session?.setSessionExtras(Bundle(extras))
     }
 
     /**
      * Connections keep Media3's default (since 1.11: full access for this app and trusted system controllers, read-only
-     * for other apps); this app's own controller also gets [RadioFeedback.COMMAND].
+     * for other apps); this app's own controller also gets [RadioFeedback.COMMAND] and [SleepTimerCommand.COMMAND].
      */
     private class SessionCallback(
         private val appPackage: String,
         private val onRadioFeedback: (trackId: String, like: Boolean) -> Unit,
+        private val onSleepTimer: (minutes: Int) -> Unit,
     ) : MediaSession.Callback {
         override fun onConnectAsync(
             session: MediaSession,
@@ -217,7 +296,9 @@ class PlaybackService : MediaSessionService() {
             return Futures.transform(default, { result ->
                 if (!result.isAccepted) return@transform result
                 MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-                    .setAvailableSessionCommands(result.availableSessionCommands.buildUpon().add(RadioFeedback.COMMAND).build())
+                    .setAvailableSessionCommands(
+                        result.availableSessionCommands.buildUpon().add(RadioFeedback.COMMAND).add(SleepTimerCommand.COMMAND).build(),
+                    )
                     .setAvailablePlayerCommands(result.availablePlayerCommands)
                     .build()
             }, MoreExecutors.directExecutor())
@@ -229,6 +310,10 @@ class PlaybackService : MediaSessionService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == SleepTimerCommand.ACTION) {
+                onSleepTimer(args.getInt(SleepTimerCommand.EXTRA_MINUTES).coerceAtLeast(0))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
             if (customCommand.customAction != RadioFeedback.ACTION) return super.onCustomCommand(session, controller, customCommand, args)
             val trackId = args.getString(RadioFeedback.EXTRA_TRACK_ID)
                 ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))

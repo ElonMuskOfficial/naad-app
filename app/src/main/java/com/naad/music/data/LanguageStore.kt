@@ -49,9 +49,16 @@ internal object SavedLanguagesSerializer : Serializer<SavedLanguages> {
  * Nothing chosen yet means [DEFAULT].
  */
 class LanguageStore internal constructor(private val dataStore: DataStore<SavedLanguages>, scope: CoroutineScope) {
-    private val stored: Flow<List<String>> = dataStore.data
+    private val saved: Flow<SavedLanguages> = dataStore.data
         .catch { e -> if (e is IOException) emit(SavedLanguages()) else throw e }
-        .map { saved -> normalize(saved.languages) }
+
+    private val stored: Flow<List<String>> = saved.map { normalize(it.languages) }
+
+    /**
+     * Whether the user has ever saved a choice; false on a first launch, which shows the language picker. Null until
+     * the file has been read once.
+     */
+    val chosen: StateFlow<Boolean?> = saved.map { it.languages.isNotEmpty() }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** The chosen languages; null until the file has been read once. */
     private val cached: StateFlow<List<String>?> = stored.stateIn(scope, SharingStarted.Eagerly, null)

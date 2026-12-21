@@ -94,6 +94,7 @@ fun ChannelDto.toChannel(): Channel? {
         imageUrl = image.toImageUrl(),
         badge = more_info?.badge.clean(),
         kind = more_info?.sub_type.clean(),
+        shareUrl = perma_url?.takeIf { it.startsWith("https://") },
     )
 }
 

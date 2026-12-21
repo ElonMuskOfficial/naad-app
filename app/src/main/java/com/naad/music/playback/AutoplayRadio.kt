@@ -31,6 +31,8 @@ internal class AutoplayRadio(
     private val source: JioSaavnClient,
     /** The user's switch in Up next; off means no queue station (a Home station still plays on). */
     private val enabled: () -> Boolean = { true },
+    /** The "Explicit content" setting: on leaves explicit songs out of every batch (see `ExplicitFilter`). */
+    private val skipExplicit: () -> Boolean = { false },
 ) : Player.Listener {
     /** The queue station in use and the seeds it was made from ([RadioPlan.key]). */
     private var queueStationId: String? = null
@@ -131,7 +133,7 @@ internal class AutoplayRadio(
                 }
             }
             if (plan is RadioPlan.Queue) firstFetch = false
-            fresh = newRadioTracks(tracks, queueItems().map { it.mediaId })
+            fresh = newRadioTracks(tracks, queueItems().map { it.mediaId }, skipExplicit())
             if (fresh.isNotEmpty()) break
         }
         retryDelayMs = FIRST_RETRY_MS
@@ -253,10 +255,13 @@ internal fun radioSeedIds(items: List<Pair<String, Boolean>>, max: Int = MAX_RAD
     return chosen.map { it.first }.distinct().takeLast(max)
 }
 
-/** The station's songs that are not in the queue already, each once, in the station's order. */
-internal fun newRadioTracks(tracks: List<Track>, queuedIds: List<String>): List<Track> {
+/**
+ * The station's songs that are not in the queue already, each once, in the station's order; without the explicit ones
+ * when [skipExplicit] is on.
+ */
+internal fun newRadioTracks(tracks: List<Track>, queuedIds: List<String>, skipExplicit: Boolean = false): List<Track> {
     val seen = queuedIds.toHashSet()
-    return tracks.filter { seen.add(it.id) }
+    return tracks.filter { !(skipExplicit && it.explicit) && seen.add(it.id) }
 }
 
 /**

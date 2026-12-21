@@ -21,6 +21,8 @@ class Destinations(
     val openLanguages: () -> Unit,
     /** Settings (languages, autoplay, audio quality). */
     val openSettings: () -> Unit,
+    /** Settings' Streaming Quality page. */
+    val openStreamingQuality: () -> Unit,
     /** A row's full list (its "See all"). */
     val openSeeAll: (title: String, more: MoreLink) -> Unit,
     val back: () -> Unit,
@@ -40,6 +42,9 @@ class Destinations(
     val openLikedSongs: () -> Unit,
     val openRecentlyPlayed: () -> Unit,
     val openUserPlaylist: (Long) -> Unit,
+    /** The Browse page (all of JioSaavn's channels), and one channel's page by its id. */
+    val openBrowse: () -> Unit,
+    val openChannel: (String) -> Unit,
 ) {
     /**
      * Opens the detail screen for an album, artist, playlist or show, or starts a radio station. Songs play instead; callers

@@ -17,11 +17,12 @@ import com.naad.music.model.RadioStation
 import com.naad.music.model.StationStart
 import com.naad.music.model.SearchPage
 import com.naad.music.model.SearchType
-import com.naad.music.model.Suggestion
+import com.naad.music.model.TopResults
 import com.naad.music.model.Lyrics
 import com.naad.music.model.MediaEntity
 import com.naad.music.model.MoreLink
 import com.naad.music.model.Section
+import com.naad.music.model.SongDetails
 import com.naad.music.model.SongPage
 import com.naad.music.model.Track
 import com.naad.music.data.jiosaavn.dto.ChannelDto
@@ -79,6 +80,14 @@ class JioSaavnClient internal constructor(
                 ?: return@flatMap bad()
             val direct = JioSaavnStreamResolver.decrypt(encrypted) ?: return@flatMap bad()
             SourceResult.Success(JioSaavnStreamResolver.toBitrate(direct, kbps))
+        }
+    }
+
+    /** A song with its credits (`song.getDetails`), for the Song Details sheet and the song's share link. */
+    suspend fun songDetails(trackId: String): SourceResult<SongDetails> {
+        val rawId = stripIdPrefix(trackId)
+        return http.get("song.getDetails", mapOf("pids" to rawId)).flatMap { body ->
+            findSong(body, rawId)?.toSongDetails()?.let { SourceResult.Success(it) } ?: bad()
         }
     }
 
@@ -156,9 +165,13 @@ class JioSaavnClient internal constructor(
         }
     }
 
-    /** Autocomplete for the search bar: songs, artists, albums and playlists that match [query]. */
-    suspend fun autocomplete(query: String): SourceResult<List<Suggestion>> =
-        http.get("autocomplete.get", mapOf("query" to query), retry = false).map { autocompleteSuggestions(it) }
+    /**
+     * JioSaavn's top results for [query] (`autocomplete.get`), as Search shows them while typing and under "All": the
+     * top result, then songs, albums, artists, playlists and podcasts in JioSaavn's order (see [topResults]). Not
+     * retried: it is asked again as the user types.
+     */
+    suspend fun autocomplete(query: String): SourceResult<TopResults> =
+        http.get("autocomplete.get", mapOf("query" to query), retry = false).map { topResults(it, json) }
 
     suspend fun album(albumId: String): SourceResult<AlbumDetails> =
         http.get("content.getAlbumDetails", mapOf("albumid" to stripIdPrefix(albumId))).flatMap { body ->

@@ -59,8 +59,12 @@ import com.naad.music.ui.designsystem.screenMarginFor
 import com.naad.music.ui.feature.album.AlbumScreen
 import com.naad.music.ui.feature.artist.ArtistScreen
 import com.naad.music.ui.feature.artist.ArtistSongsScreen
+import com.naad.music.ui.feature.browse.BrowseScreen
+import com.naad.music.ui.feature.browse.ChannelScreen
+import com.naad.music.ui.feature.languages.FirstLaunchLanguagesScreen
 import com.naad.music.ui.feature.languages.LanguagesScreen
 import com.naad.music.ui.feature.settings.SettingsScreen
+import com.naad.music.ui.feature.settings.StreamingQualityScreen
 import com.naad.music.ui.feature.seeall.SeeAllScreen
 import com.naad.music.model.MoreLink
 import com.naad.music.ui.feature.home.HomeScreen
@@ -123,6 +127,10 @@ data object SettingsKey : NavKey
 @Serializable
 data object LanguagesKey : NavKey
 
+/** Settings' Streaming Quality page. */
+@Serializable
+data object StreamingQualityKey : NavKey
+
 /** A podcast's page (the Show page). Pushed on the current tab, so Podcasts stays selected while browsing shows. */
 @Serializable
 data class ShowKey(val id: String) : NavKey
@@ -138,6 +146,14 @@ data class PodcastSeeAllKey(
     val pageParam: String,
     val sizeParam: String,
 ) : NavKey
+
+/** Browse: JioSaavn's channels (moods, genres, decades). */
+@Serializable
+data object BrowseKey : NavKey
+
+/** One Browse channel's page, by its prefixed id. */
+@Serializable
+data class ChannelKey(val id: String) : NavKey
 
 /** An artist's full song list; the name is carried so the page can title itself before anything loads. */
 @Serializable
@@ -165,9 +181,20 @@ private val tabs = listOf(
  * album, artist and playlist screens push on top of it. The full player and the queue are Material modal bottom
  * sheets, which bring their own drag handle, drag-to-close and back handling.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NaadApp(container: AppContainer) {
+    // On a first launch (no languages chosen yet) the language picker comes before anything else.
+    val languagesChosen by container.languages.chosen.collectAsStateWithLifecycle()
+    when (languagesChosen) {
+        null -> Unit // the choice is still being read (a few milliseconds)
+        false -> FirstLaunchLanguagesScreen(container)
+        true -> AppShell(container)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppShell(container: AppContainer) {
     val backStack = rememberNavBackStack(HomeKey)
     val playerState by container.playerConnection.state.collectAsStateWithLifecycle()
     val connectedPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
@@ -184,6 +211,7 @@ fun NaadApp(container: AppContainer) {
             openArtistSongs = { id, name -> backStack.add(ArtistSongsKey(id, name)) },
             openLanguages = { backStack.add(LanguagesKey) },
             openSettings = { backStack.add(SettingsKey) },
+            openStreamingQuality = { backStack.add(StreamingQualityKey) },
             openSeeAll = { title, more -> backStack.add(SeeAllKey(title, more.call, more.pageParam, more.sizeParam)) },
             back = { backStack.removeLastOrNull() },
             openPlayer = { playerExpanded = true },
@@ -217,6 +245,8 @@ fun NaadApp(container: AppContainer) {
             openLikedSongs = { backStack.add(LikedSongsKey) },
             openRecentlyPlayed = { backStack.add(RecentlyPlayedKey) },
             openUserPlaylist = { backStack.add(UserPlaylistKey(it)) },
+            openBrowse = { backStack.add(BrowseKey) },
+            openChannel = { backStack.add(ChannelKey(it)) },
         )
     }
 
@@ -341,6 +371,9 @@ fun NaadApp(container: AppContainer) {
                     entry<ArtistSongsKey> { ArtistSongsScreen(it.id, it.name, container, destinations) }
                     entry<LanguagesKey> { LanguagesScreen(container, destinations) }
                     entry<SettingsKey> { SettingsScreen(container, destinations) }
+                    entry<BrowseKey> { BrowseScreen(container, destinations) }
+                    entry<ChannelKey> { ChannelScreen(it.id, container, destinations) }
+                    entry<StreamingQualityKey> { StreamingQualityScreen(container, destinations) }
                     entry<SeeAllKey> {
                         SeeAllScreen(it.title, MoreLink(it.call, it.pageParam, it.sizeParam), container, destinations)
                     }

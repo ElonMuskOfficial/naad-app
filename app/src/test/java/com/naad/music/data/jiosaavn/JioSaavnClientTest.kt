@@ -6,7 +6,9 @@ import com.naad.music.model.Album
 import com.naad.music.model.Artist
 import com.naad.music.model.MoreLink
 import com.naad.music.model.Playlist
+import com.naad.music.model.PodcastShow
 import com.naad.music.model.RadioStation
+import com.naad.music.model.SearchGroupKind
 import com.naad.music.model.SearchType
 import com.naad.music.model.Track
 import kotlinx.coroutines.test.runTest
@@ -51,22 +53,23 @@ class JioSaavnClientTest {
     }
 
     @Test
-    fun `autocomplete flattens the groups in a fixed order, decodes entities and drops repeats`() = runTest {
-        val suggestions = client.autocomplete("tum").value()
+    fun `autocomplete keeps the top result and the groups in JioSaavn's position order`() = runTest {
+        val top = client.autocomplete("tum").value()
 
+        // topquery is Tum Hi Ho; then artists (1), albums (2), songs (3), playlists (4), shows (5); episodes are empty.
+        assertEquals("Tum Hi Ho", (top.top as Track).title)
         assertEquals(
-            listOf(SearchType.Songs, SearchType.Artists, SearchType.Albums, SearchType.Playlists),
-            suggestions.map { it.type }.distinct(),
+            listOf(SearchGroupKind.Artists, SearchGroupKind.Albums, SearchGroupKind.Songs, SearchGroupKind.Playlists, SearchGroupKind.Podcasts),
+            top.groups.map { it.kind },
         )
-        assertEquals(
-            listOf("Tum Hi Ho", "Tum Hi Ho (From \"Aashiqui 2\")", "Tum Ho Toh"),
-            suggestions.filter { it.type == SearchType.Songs }.map { it.title },
-        )
-        assertTrue(suggestions.none { "&quot;" in it.title })
-        assertTrue(suggestions.groupBy { it.type }.values.all { it.size <= 3 })
-        assertEquals("Aashiqui 2", suggestions.first { it.type == SearchType.Songs }.detail)
-        assertEquals("singer", suggestions.first { it.type == SearchType.Artists }.detail)
-        assertEquals("Pritam", suggestions.first { it.type == SearchType.Albums }.detail)
+        val songs = top.groups.single { it.kind == SearchGroupKind.Songs }.items.map { it as Track }
+        // The top result is not repeated in its group, and titles are decoded.
+        assertEquals(listOf("Tum Hi Ho (From \"Aashiqui 2\")", "Tum Hi Ho (From \"Aashiqui 2\")", "Tum Ho Toh"), songs.take(3).map { it.title })
+        assertTrue(songs.none { it.id == top.top?.id })
+        // Autocomplete songs name their artists only in `primary_artists`.
+        assertEquals("Mithoon, Arijit Singh", songs.first().artists)
+        assertTrue(top.groups.single { it.kind == SearchGroupKind.Podcasts }.items.all { it is PodcastShow })
+        assertTrue(top.groups.single { it.kind == SearchGroupKind.Artists }.items.single() is Artist)
         assertEquals("autocomplete.get", server.requests.last().url.queryParameter("__call"))
         assertEquals("tum", server.requests.last().url.queryParameter("query"))
     }
@@ -84,12 +87,16 @@ class JioSaavnClientTest {
     }
 
     @Test
-    fun `autocomplete with no groups or odd items is just an empty list`() = runTest {
+    fun `autocomplete with no groups or odd items gives no results, dropping odd items and repeats`() = runTest {
         val empty = FakeServer { textResponse(it, "{}") }.jioSaavn()
-        assertEquals(emptyList<Any>(), empty.autocomplete("x").value())
+        assertTrue(empty.autocomplete("x").value().isEmpty)
 
-        val odd = FakeServer { textResponse(it, """{"songs":{"data":[{"id":"1"},{"title":"  "},"text",{"title":"Real"}]}}""") }.jioSaavn()
-        assertEquals(listOf("Real"), odd.autocomplete("x").value().map { it.title })
+        val odd = FakeServer {
+            textResponse(it, """{"songs":{"position":1,"data":[{"id":"1","type":"song"},{"id":"2","title":"  ","type":"song"},"text",{"id":"3","title":"Real","type":"song"},{"id":"3","title":"Real","type":"song"}]},"albums":{"data":[]}}""")
+        }.jioSaavn()
+        val groups = odd.autocomplete("x").value().groups
+        assertEquals(listOf(SearchGroupKind.Songs), groups.map { it.kind })
+        assertEquals(listOf("Real"), groups.single().items.map { (it as Track).title })
     }
 
     @Test
@@ -300,6 +307,21 @@ class JioSaavnClientTest {
         val details = server.jioSaavn().playlist("saavn:77").value()
 
         assertEquals(100, details.tracks.size)
+    }
+
+    @Test
+    fun `songDetails maps the recorded song with its credits`() = runTest {
+        val details = client.songDetails("saavn:rjkrTnma").value()
+
+        assertEquals("saavn:rjkrTnma", details.track.id)
+        assertEquals("Kesariya", details.track.title)
+        assertEquals("hindi", details.language)
+        assertEquals(listOf("Pritam"), details.music)
+        assertEquals(listOf("Amitabh Bhattacharya"), details.lyricists)
+        assertEquals(listOf("Ranbir Kapoor", "Alia Bhatt", "Amitabh Bachchan"), details.starring)
+        assertEquals("\u2117 2022 Sony Music Entertainment India Pvt. Ltd.", details.copyright)
+        assertEquals("https://www.jiosaavn.com/s/song/hindi/brahmastra/kesariya/AgIAQyBeWlI", details.shareUrl)
+        assertEquals("rjkrTnma", server.requests.last().url.queryParameter("pids"))
     }
 
     @Test

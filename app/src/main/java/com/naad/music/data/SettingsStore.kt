@@ -32,6 +32,8 @@ internal data class SavedSettings(
     val autoplay: Boolean = true,
     val wifiKbps: Int = 320,
     val mobileKbps: Int = 320,
+    /** JioSaavn's "Explicit content" switch: on skips songs JioSaavn marks explicit. Off by default, as in JioSaavn. */
+    val skipExplicit: Boolean = false,
 )
 
 internal object SavedSettingsSerializer : Serializer<SavedSettings> {
@@ -53,8 +55,8 @@ internal object SavedSettingsSerializer : Serializer<SavedSettings> {
 
 /**
  * The app's playback settings: whether autoplay adds similar songs when the queue runs low (on by default), and the
- * streaming quality on Wi-Fi and on mobile data (320 kbps by default, as before there was a choice). The flows hold the
- * defaults until the file has been read.
+ * streaming quality on Wi-Fi and on mobile data (320 kbps by default, as before there was a choice), and whether explicit
+ * songs are skipped (off by default). The flows hold the defaults until the file has been read.
  */
 class SettingsStore internal constructor(private val dataStore: DataStore<SavedSettings>, private val scope: CoroutineScope) {
     private val saved: StateFlow<SavedSettings> = dataStore.data
@@ -67,7 +69,12 @@ class SettingsStore internal constructor(private val dataStore: DataStore<SavedS
         .map { AudioQuality(validKbps(it.wifiKbps), validKbps(it.mobileKbps)) }
         .stateIn(scope, SharingStarted.Eagerly, AudioQuality())
 
+    /** True when songs JioSaavn marks explicit are skipped: they aren't queued or played (see `ExplicitFilter`). */
+    val skipExplicit: StateFlow<Boolean> = saved.map { it.skipExplicit }.stateIn(scope, SharingStarted.Eagerly, false)
+
     fun setAutoplay(enabled: Boolean) = update { it.copy(autoplay = enabled) }
+
+    fun setSkipExplicit(skip: Boolean) = update { it.copy(skipExplicit = skip) }
 
     fun setWifiKbps(kbps: Int) = update { it.copy(wifiKbps = validKbps(kbps)) }
 

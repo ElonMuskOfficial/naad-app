@@ -1,46 +1,51 @@
 package com.naad.music.ui.feature.search
 
-import com.naad.music.ui.designsystem.PageTopPadding
-import com.naad.music.ui.designsystem.PageBottomPadding
-import com.naad.music.ui.designsystem.SectionGap
-import com.naad.music.ui.designsystem.CarouselSection
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,233 +55,462 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.model.MediaEntity
-import com.naad.music.data.map
-import com.naad.music.data.SourceResult
-import com.naad.music.model.MoreLink
+import com.naad.music.model.SearchGroup
+import com.naad.music.model.SearchGroupKind
 import com.naad.music.model.SearchPage
-import com.naad.music.model.Section
 import com.naad.music.model.SearchType
-import com.naad.music.model.Suggestion
+import com.naad.music.model.TopResults
 import com.naad.music.model.Track
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.EmptyMessage
-import com.naad.music.ui.common.LoadState
+import com.naad.music.ui.common.ErrorMessage
 import com.naad.music.ui.common.LoadMoreEffect
+import com.naad.music.ui.common.LoadState
 import com.naad.music.ui.common.LoadStateContent
 import com.naad.music.ui.common.LoadingMoreRow
-import com.naad.music.ui.common.ResourceContent
 import com.naad.music.ui.common.ResourceViewModel
 import com.naad.music.ui.common.TrackActions
 import com.naad.music.ui.common.rememberTrackActions
-import com.naad.music.ui.designsystem.EntityRow
+import com.naad.music.ui.designsystem.Artwork
+import com.naad.music.ui.designsystem.HeaderToRow
+import com.naad.music.ui.designsystem.ListArtworkSize
+import com.naad.music.ui.designsystem.ListRow
+import com.naad.music.ui.designsystem.LocalNowPlaying
+import com.naad.music.ui.designsystem.SectionGap
+import com.naad.music.ui.designsystem.SectionHeader
+import com.naad.music.ui.designsystem.SectionSpacing
+import com.naad.music.ui.designsystem.SongListRow
+import com.naad.music.ui.designsystem.isPerson
 import com.naad.music.ui.designsystem.screenMargin
+import com.naad.music.ui.designsystem.subtitleText
+import com.naad.music.ui.designsystem.titleText
+import com.naad.music.ui.feature.browse.ChannelGridPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+
+/** What Now Playing says a song from Search plays from. */
+private const val SEARCH_SOURCE = "Search"
+
+/** Items per group in the top results; "See all" opens the rest. */
+private const val GROUP_SIZE = 3
+
+/** Rows of Browse tiles under Search's idle page; "See all" opens Browse. */
+private const val BROWSE_ROWS = 3
 
 /**
- * Search: an ordinary page with one text field at the top, focused when the page opens.
- * While you type, the page lists autocomplete suggestions; searching (the keyboard's search key, or choosing a
- * suggestion) swaps them for the results, under the type chips, on the same page. Back from the results returns to the
- * suggestions for what was typed, with the keyboard open; Back, or the field's arrow, anywhere else leaves Search for
- * Home. With nothing typed the page shows browse rows. The field is Material's search bar input field in a rounded
- * container; the modal search view is not used, because it holds the suggestions and results in a window of its own.
+ * Search (Figma "Search · Phone", "Search · Suggestions typing", "Search · Results Songs"), one text field over three
+ * states (see [SearchViewModel]):
+ * - nothing typed: Recent Searches (each removable, and Clear for all), JioSaavn's Trending Searches, and the first
+ *   rows of Browse with "See all";
+ * - typing: JioSaavn's top results for the text (Top Result, then its groups, each with "See all");
+ * - after searching: the filter chips (All, Songs, Albums, Artists, Playlists) and the results for the chip.
+ * The field's arrow and Back go back to nothing typed; Back from there goes Home, as before.
+ *
+ * The field is Material's search bar input field in its rounded container, not the modal search view, which would hold
+ * the suggestions and results in a window of its own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(container: AppContainer, destinations: Destinations) {
-    val vm = viewModel<SearchViewModel>(factory = SearchViewModel.factory(container.jioSaavn))
-    val results by vm.results.collectAsStateWithLifecycle()
+    val history = remember(container) { container.library.asSearchHistory() }
+    val vm = viewModel<SearchViewModel>(factory = SearchViewModel.factory(container.jioSaavn, history))
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+    val topResults by vm.topResults.collectAsStateWithLifecycle()
+    val results by vm.results.collectAsStateWithLifecycle()
     val actions = rememberTrackActions(container)
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
-    // The input field wants a search bar state; this page is always "expanded" (the field is simply there).
-    val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
-    val showingResults = vm.showingResults
+    var focused by remember { mutableStateOf(false) }
+    val typed = vm.queryState.text.isNotEmpty()
+    val active = focused || typed
 
-    // Opening Search puts the cursor in the field (unless a search is already on screen).
-    LaunchedEffect(Unit) { if (!vm.showingResults) focusRequester.requestFocus() }
-
-    fun backToSuggestions() {
-        vm.backToSuggestions()
-        focusRequester.requestFocus()
-    }
-    /** The back arrow and the system Back: results go back to the suggestions; anything else leaves Search for Home. */
-    fun back() {
-        if (vm.showingResults) backToSuggestions() else destinations.goHome()
+    fun leave() {
+        vm.clear()
+        focusManager.clearFocus()
     }
     // The keyboard takes the first system Back itself, as everywhere; this handles the ones after it.
-    BackHandler { back() }
+    BackHandler { if (active) leave() else destinations.goHome() }
 
-    /**
-     * A song starts on its own and opens the full player; autoplay (`AutoplayRadio`) follows it with similar songs, as in
-     * JioSaavn, instead of the other results. Anything else opens its own page.
-     */
-    val open: (MediaEntity, List<Track>) -> Unit = { entity, _ ->
-        if (entity is Track) {
-            container.playerConnection.play(listOf(entity))
-            destinations.openPlayer()
-        } else {
-            destinations.open(entity)
-        }
+    /** A result opened or played: the search that found it goes into Recent Searches. */
+    val openResult: (MediaEntity) -> Unit = { entity ->
+        vm.recordOpened()
+        open(entity, container, destinations)
     }
 
-    Scaffold(
-        topBar = {
-            // No status bar padding here: the app's Scaffold already pads every screen below the status bar.
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = screenMargin(), vertical = 8.dp),
-                shape = SearchBarDefaults.inputFieldShape,
-                color = SearchBarDefaults.colors().containerColor,
-            ) {
-                SearchBarDefaults.InputField(
-                    textFieldState = vm.queryState,
-                    searchBarState = searchBarState,
-                    onSearch = {
-                        vm.submit()
-                        focusManager.clearFocus()
-                    },
-                    modifier = Modifier
-                        .focusRequester(focusRequester)
-                        // Tapping the field while results are showing goes back to editing the query.
-                        .onFocusChanged { if (it.isFocused && vm.showingResults) vm.backToSuggestions() },
-                    placeholder = { Text("Type to search", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = {
-                        IconButton(onClick = ::back) {
-                            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
-                        }
-                    },
-                    trailingIcon = {
-                        if (vm.queryState.text.isNotEmpty()) {
-                            IconButton(onClick = { vm.clear(); focusRequester.requestFocus() }) {
-                                Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear")
-                            }
-                        }
-                    },
-                )
-            }
-        },
-        // The screen sits inside the app's own Scaffold, which already pads for the bottom bar.
-        contentWindowInsets = WindowInsets(0),
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            val current = results
+    Column(Modifier.fillMaxSize()) {
+        SearchField(
+            vm = vm,
+            active = active,
+            onSearch = {
+                vm.submit()
+                focusManager.clearFocus()
+            },
+            onBack = ::leave,
+            onClear = {
+                vm.clear()
+                focusRequester.requestFocus()
+            },
+            modifier = Modifier.focusRequester(focusRequester).onFocusChanged { focused = it.isFocused },
+        )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                showingResults && current != null -> {
-                    TypeChips(vm.type, vm::selectType)
-                    ResultsList(
-                        results = current,
-                        query = vm.submittedQuery.orEmpty(),
-                        actions = actions,
-                        onRetry = vm::retry,
-                        onOpen = open,
-                        paging = ResultsPaging(vm.hasMore, vm.loadMoreFailed, vm::loadMore),
+                vm.showingResults -> Column(Modifier.fillMaxSize()) {
+                    FilterChips(vm.filter, vm::selectFilter)
+                    val query = vm.submittedQuery.orEmpty()
+                    val currentResults = results
+                    val currentTop = topResults
+                    if (vm.filter == null && currentTop != null) {
+                        LoadStateContent(currentTop, onRetry = vm::retry) { top ->
+                            TopResultsList(top, query, onOpen = openResult, onSeeAll = { vm.submit(it) })
+                        }
+                    } else if (currentResults != null) {
+                        ResultsList(
+                            results = currentResults,
+                            query = query,
+                            actions = actions,
+                            onRetry = vm::retry,
+                            onOpen = openResult,
+                            paging = ResultsPaging(vm.hasMore, vm.loadMoreFailed, vm::loadMore),
+                        )
+                    }
+                }
+                typed -> suggestions?.let { top ->
+                    TopResultsList(
+                        top,
+                        vm.queryState.text.toString().trim(),
+                        onOpen = openResult,
+                        onSeeAll = { type ->
+                            vm.submit(type)
+                            focusManager.clearFocus()
+                        },
                     )
                 }
-                vm.queryState.text.isBlank() -> BrowseSections(container, open, destinations.openSeeAll)
-                suggestions.isNotEmpty() -> SuggestionList(
-                    suggestions = suggestions,
-                    onChoose = {
-                        vm.chooseSuggestion(it)
+                else -> IdleContent(
+                    vm = vm,
+                    container = container,
+                    destinations = destinations,
+                    onSearchAgain = { query ->
+                        vm.searchAgain(query)
                         focusManager.clearFocus()
                     },
                 )
-                // Typing, before the suggestions for it have arrived.
-                else -> Unit
             }
         }
     }
 }
 
 /**
- * What the page shows with nothing typed: JioSaavn's top searches, then the New Releases, Top Charts and Editorial
- * Picks rows of the home feed (the same call as Home), each with its "See all".
+ * A song plays on its own and opens the full player; autoplay (`AutoplayRadio`) follows it with similar songs, as in
+ * JioSaavn, rather than the other results. Anything else opens its page (or starts, for a station).
  */
+private fun open(entity: MediaEntity, container: AppContainer, destinations: Destinations) {
+    if (entity is Track) {
+        container.playerConnection.play(listOf(entity), source = SEARCH_SOURCE)
+        destinations.openPlayer()
+    } else {
+        destinations.open(entity)
+    }
+}
+
+/**
+ * The search field in its rounded container on the screen margin. Idle it shows a search icon and the hint; once in use
+ * ([active]) the icon becomes Back, and there is a clear button while something is typed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BrowseSections(
-    container: AppContainer,
-    open: (MediaEntity, List<Track>) -> Unit,
-    onSeeAll: (String, MoreLink) -> Unit,
+private fun SearchField(
+    vm: SearchViewModel,
+    active: Boolean,
+    onSearch: () -> Unit,
+    onBack: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val vm = viewModel<ResourceViewModel<List<Section>>>(
-        key = "searchBrowse",
+    // The input field wants a search bar state; this page's field is always "expanded" (it is simply there).
+    val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
+    // No status bar padding: the app's scaffold already keeps every screen below the status bar.
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = screenMargin(), vertical = 8.dp),
+        shape = SearchBarDefaults.inputFieldShape,
+        color = SearchBarDefaults.colors().containerColor,
+    ) {
+        SearchBarDefaults.InputField(
+            textFieldState = vm.queryState,
+            searchBarState = searchBarState,
+            onSearch = { onSearch() },
+            modifier = modifier,
+            placeholder = { Text("Songs, albums, artists, podcasts", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = {
+                if (active) {
+                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
+                } else {
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = null)
+                }
+            },
+            trailingIcon = {
+                if (vm.queryState.text.isNotEmpty()) {
+                    IconButton(onClick = onClear) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear") }
+                }
+            },
+        )
+    }
+}
+
+// --- Nothing typed ------------------------------------------------------------------------
+
+/**
+ * Recent Searches (from the library, shown at once), then Trending Searches and Browse (from JioSaavn, loading below
+ * them). Each section is one [SectionSpacing] below the one before.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun IdleContent(
+    vm: SearchViewModel,
+    container: AppContainer,
+    destinations: Destinations,
+    onSearchAgain: (String) -> Unit,
+) {
+    val recent by vm.recentSearches.collectAsStateWithLifecycle()
+    val home = viewModel<ResourceViewModel<SearchHome>>(
+        key = "searchHome",
         factory = ResourceViewModel.factory {
-            // JioSaavn's top searches first (a bonus: left out if that call fails), then three home rows, picked by
-            // their keys, which stay put when JioSaavn renames a row.
-            val top = (container.jioSaavn.topSearches() as? SourceResult.Success)?.value.orEmpty()
-            container.jioSaavn.home().map { sections ->
-                val browse = sections.filter { it.key in BROWSE_KEYS }
-                if (top.isEmpty()) browse else listOf(Section("Trending searches", top, key = "top_searches")) + browse
+            coroutineScope {
+                val trending = async { container.jioSaavn.topSearches() }
+                val channels = async { container.jioSaavn.browse() }
+                searchHome(trending.await(), channels.await())
             }
         },
     )
-    ResourceContent(vm) { sections ->
-        // The search bar keeps 8 dp below itself, so with the page's top padding the first title is one section gap
-        // below the bar, as the Home heading is above its first section.
-        LazyColumn(
-            contentPadding = PaddingValues(top = PageTopPadding, bottom = PageBottomPadding),
-            verticalArrangement = Arrangement.spacedBy(SectionGap),
+    val homeState by home.state.collectAsStateWithLifecycle()
+    var confirmClear by remember { mutableStateOf(false) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = SectionSpacing)) {
+        if (recent.isNotEmpty()) {
+            item(key = "recent-header") { RecentHeader(onClear = { confirmClear = true }) }
+            items(recent, key = { "recent-$it" }) { query ->
+                RecentSearchRow(query, onClick = { onSearchAgain(query) }, onRemove = { vm.removeRecent(query) })
+            }
+        }
+        val sectionTop = if (recent.isNotEmpty()) SectionSpacing else 0.dp
+        when (val state = homeState) {
+            LoadState.Loading -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(top = sectionTop + 32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            }
+            is LoadState.Failed -> item(key = "error") { ErrorMessage(state.error, onRetry = home::reload, Modifier.padding(top = sectionTop)) }
+            is LoadState.Loaded -> {
+                val trending = state.value.trending
+                if (trending.isNotEmpty()) {
+                    item(key = "trending-header") {
+                        SectionHeader("Trending Searches", Modifier.padding(top = sectionTop))
+                    }
+                    // Index keys: JioSaavn can list an item twice.
+                    itemsIndexed(trending, key = { index, _ -> "trending-$index" }) { _, entity ->
+                        // Not a search the user ran, so it is not recorded.
+                        EntityRow(entity, onClick = { open(entity, container, destinations) })
+                    }
+                }
+                val channels = state.value.channels
+                if (channels.isNotEmpty()) {
+                    item(key = "browse") {
+                        Column(
+                            Modifier.padding(top = if (trending.isNotEmpty()) SectionSpacing else sectionTop),
+                            verticalArrangement = Arrangement.spacedBy(HeaderToRow),
+                        ) {
+                            SectionHeader("Browse", onSeeAll = destinations.openBrowse)
+                            ChannelGridPreview(channels, rows = BROWSE_ROWS, onOpen = { destinations.openChannel(it.id) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmClear) {
+        // JioSaavn's own wording.
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Do you want to clear recent searches?") },
+            text = { Text("This will clear all your recent searches!") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    vm.clearRecent()
+                }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** "Recent Searches" in the section title style, with "Clear" where a section's "See all" goes. */
+@Composable
+private fun RecentHeader(onClear: () -> Unit) {
+    val margin = screenMargin()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = margin, end = margin - 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Recent Searches",
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onClear) { Text("Clear", style = MaterialTheme.typography.labelLargeEmphasized) }
+    }
+}
+
+/**
+ * A recent search: the history icon on the margin, the query in Body Large, and a remove button whose 48 dp target
+ * ends 4 dp from the edge. At least 64 dp tall (the button and 8 dp above and below), taller with larger text.
+ */
+@Composable
+private fun RecentSearchRow(query: String, onClick: () -> Unit, onRemove: () -> Unit) {
+    val margin = screenMargin()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(start = margin, end = margin - 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_history), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(query, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        IconButton(onClick = onRemove) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = "Remove $query", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+// --- Top results (typing, and "All") ----------------------------------------------------------
+
+/**
+ * JioSaavn's top results: "Top Result" as a card, then each group under its name, [GROUP_SIZE] items at most, with "See
+ * all" opening that filter (podcasts have none: JioSaavn has no paged podcast search).
+ */
+@Composable
+private fun TopResultsList(
+    results: TopResults,
+    query: String,
+    onOpen: (MediaEntity) -> Unit,
+    onSeeAll: (SearchType) -> Unit,
+) {
+    if (results.isEmpty) {
+        // JioSaavn's wording.
+        EmptyMessage("No results found for “$query”")
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = SectionSpacing)) {
+        val top = results.top
+        if (top != null) {
+            item(key = "top") {
+                Column {
+                    SectionHeader("Top Result")
+                    TopResultCard(top, onClick = { onOpen(top) })
+                }
+            }
+        }
+        results.groups.forEachIndexed { index, group ->
+            groupItems(group, first = top == null && index == 0, onOpen = onOpen, onSeeAll = onSeeAll)
+        }
+    }
+}
+
+private fun LazyListScope.groupItems(
+    group: SearchGroup,
+    first: Boolean,
+    onOpen: (MediaEntity) -> Unit,
+    onSeeAll: (SearchType) -> Unit,
+) {
+    item(key = "group-${group.kind}") {
+        val type = group.kind.searchType
+        SectionHeader(
+            group.kind.label(),
+            Modifier.padding(top = if (first) 0.dp else SectionGap),
+            onSeeAll = type?.let { { onSeeAll(it) } },
+        )
+    }
+    items(group.items.take(GROUP_SIZE), key = { "group-${group.kind}-${it.id}" }) { entity ->
+        EntityRow(entity, onClick = { onOpen(entity) })
+    }
+}
+
+/** The top result: a Surface Container card on the margins, the picture (round for a person), the name and what it is. */
+@Composable
+private fun TopResultCard(entity: MediaEntity, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = screenMargin()),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(sections) { section ->
-                val tracks = section.items.filterIsInstance<Track>()
-                CarouselSection(
-                    section.title,
-                    section.items,
-                    onClick = { open(it, tracks) },
-                    onSeeAll = section.more?.let { more -> { onSeeAll(section.title, more) } },
+            Artwork(entity.imageUrl, size = 80.dp, shape = if (entity.isPerson()) CircleShape else MaterialTheme.shapes.medium)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(entity.titleText(), style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    entity.subtitleText(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
     }
 }
 
-/** The home rows Search shows with nothing typed: new releases, charts and editorial playlists. */
-private val BROWSE_KEYS = setOf("new_albums", "charts", "top_playlists")
-
+/**
+ * Any result as a list row: 56 dp artwork (round for a person), the title and the [subtitleText] line (all the main
+ * artists for a song). The song in the player is the selected row.
+ */
 @Composable
-private fun TypeChips(selected: SearchType, onSelect: (SearchType) -> Unit) {
+private fun EntityRow(entity: MediaEntity, onClick: () -> Unit) {
+    val nowPlaying = LocalNowPlaying.current
+    ListRow(
+        title = entity.titleText(),
+        subtitle = entity.subtitleText(),
+        onClick = onClick,
+        selected = entity is Track && entity.id == nowPlaying.id,
+        leading = {
+            Artwork(entity.imageUrl, size = ListArtworkSize, shape = if (entity.isPerson()) CircleShape else MaterialTheme.shapes.small)
+        },
+    )
+}
+
+// --- Results ---------------------------------------------------------------------------------
+
+/** All, then one chip per type, in JioSaavn's names. */
+private val FILTERS: List<SearchType?> = listOf(null) + SearchType.entries
+
+/** Material filter chips; the selected one shows a check. */
+@Composable
+private fun FilterChips(selected: SearchType?, onSelect: (SearchType?) -> Unit) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = screenMargin()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        itemsIndexed(SearchType.entries) { _, type ->
-            // Material's elevated filter chip: unselected it has the container grey, as the search bar does; selected,
-            // the theme's primary role (white with dark text), as the app's other selected states.
-            ElevatedFilterChip(
-                selected = selected == type,
-                onClick = { onSelect(type) },
-                label = { Text(type.label()) },
-                colors = FilterChipDefaults.elevatedFilterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            )
-        }
-    }
-}
-
-/**
- * Suggestions as Material list items with only a search icon. Each is a one-line-tall two-line item: the
- * supporting text is kept to one line, so every row is the same compact height.
- */
-@Composable
-private fun SuggestionList(suggestions: List<Suggestion>, onChoose: (Suggestion) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(suggestions) { suggestion ->
-            ListItem(
-                onClick = { onChoose(suggestion) },
-                // ListItem keeps a minimum height set by the caller: the one-line height (56 dp) with less vertical
-                // padding gives compact two-line rows of about 60 dp, instead of Material's 72 dp.
-                modifier = Modifier.heightIn(min = 56.dp),
-                contentPadding = PaddingValues(horizontal = screenMargin(), vertical = 8.dp),
-                leadingContent = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-                supportingContent = {
-                    Text(
-                        listOfNotNull(suggestion.type.singular(), suggestion.detail).joinToString(" · "),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        items(FILTERS, key = { it?.name ?: "all" }) { filter ->
+            val isSelected = filter == selected
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(filter) },
+                label = { Text(filter?.label() ?: "All") },
+                leadingIcon = if (isSelected) {
+                    { Icon(painterResource(R.drawable.ic_check), contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+                } else {
+                    null
                 },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                content = { Text(suggestion.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
     }
@@ -285,39 +519,36 @@ private fun SuggestionList(suggestions: List<Suggestion>, onChoose: (Suggestion)
 /** Whether more results can load, whether the last try failed, and how to load them. */
 private class ResultsPaging(val hasMore: Boolean, val failed: Boolean, val loadMore: () -> Unit)
 
-/** The results, 20 at a time: the next page loads as the list nears its end. */
+/** One type's results, 20 at a time: the next page loads as the list nears its end. Songs have ⋮ for their options. */
 @Composable
 private fun ResultsList(
     results: LoadState<SearchPage>,
     query: String,
     actions: TrackActions,
     onRetry: () -> Unit,
-    onOpen: (MediaEntity, List<Track>) -> Unit,
+    onOpen: (MediaEntity) -> Unit,
     paging: ResultsPaging,
 ) {
     LoadStateContent(results, onRetry = onRetry) { page ->
         if (page.items.isEmpty()) {
-            EmptyMessage("No results for “$query”.")
+            EmptyMessage("No results found for “$query”")
             return@LoadStateContent
         }
-        val tracks = page.items.filterIsInstance<Track>()
         // A new search (another query or type) starts at the top of a fresh list.
         val listState = remember(query, page.type) { LazyListState() }
         if (paging.hasMore && !paging.failed) LoadMoreEffect(listState, paging.loadMore)
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = PageBottomPadding)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = SectionSpacing)) {
+            // No keys: JioSaavn can list an item twice.
             itemsIndexed(page.items) { _, entity ->
-                EntityRow(entity, actions = actions, onClick = { onOpen(entity, tracks) })
+                if (entity is Track) {
+                    SongListRow(entity, onClick = { onOpen(entity) }, actions = actions)
+                } else {
+                    EntityRow(entity, onClick = { onOpen(entity) })
+                }
             }
             if (paging.hasMore) item(key = "loading-more") { LoadingMoreRow(paging.failed, paging.loadMore) }
         }
     }
-}
-
-private fun SearchType.singular() = when (this) {
-    SearchType.Songs -> "Song"
-    SearchType.Albums -> "Album"
-    SearchType.Artists -> "Artist"
-    SearchType.Playlists -> "Playlist"
 }
 
 private fun SearchType.label() = when (this) {
@@ -325,4 +556,12 @@ private fun SearchType.label() = when (this) {
     SearchType.Albums -> "Albums"
     SearchType.Artists -> "Artists"
     SearchType.Playlists -> "Playlists"
+}
+
+private fun SearchGroupKind.label() = when (this) {
+    SearchGroupKind.Songs -> "Songs"
+    SearchGroupKind.Albums -> "Albums"
+    SearchGroupKind.Artists -> "Artists"
+    SearchGroupKind.Playlists -> "Playlists"
+    SearchGroupKind.Podcasts -> "Podcasts"
 }

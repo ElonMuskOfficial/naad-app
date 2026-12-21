@@ -40,6 +40,22 @@ data class Track(
 /** One artist of a song: enough to show the name and open the artist's page. */
 data class ArtistRef(val id: String, val name: String)
 
+/**
+ * A song's credits and facts for the Song Details sheet, from `song.getDetails`: the song itself, its language
+ * (`hindi`), the music directors, lyricists, singers and actors (`more_info.artistMap.artists` by `role`, in the API's
+ * order), the copyright line and the song's JioSaavn page link.
+ */
+data class SongDetails(
+    val track: Track,
+    val language: String? = null,
+    val music: List<String> = emptyList(),
+    val lyricists: List<String> = emptyList(),
+    val singers: List<String> = emptyList(),
+    val starring: List<String> = emptyList(),
+    val copyright: String? = null,
+    val shareUrl: String? = null,
+)
+
 data class Album(
     override val id: String,
     val title: String,
@@ -107,8 +123,24 @@ data class MoreLink(val call: String, val pageParam: String, val sizeParam: Stri
 
 enum class SearchType { Songs, Albums, Artists, Playlists }
 
-/** One autocomplete line: what to show, what kind of thing it is (searching it uses that tab) and a short detail. */
-data class Suggestion(val title: String, val type: SearchType, val detail: String?)
+/** A group of [TopResults]; [searchType] is the filter its "See all" opens, null for podcasts (JioSaavn has no paged podcast search). */
+enum class SearchGroupKind(val searchType: SearchType?) {
+    Songs(SearchType.Songs),
+    Albums(SearchType.Albums),
+    Artists(SearchType.Artists),
+    Playlists(SearchType.Playlists),
+    Podcasts(null),
+}
+
+data class SearchGroup(val kind: SearchGroupKind, val items: List<MediaEntity>)
+
+/**
+ * What JioSaavn's autocomplete (`autocomplete.get`) finds for a query: the top result, then its groups in JioSaavn's
+ * order (the order changes with the query). The top result is not repeated in its group.
+ */
+data class TopResults(val top: MediaEntity?, val groups: List<SearchGroup>) {
+    val isEmpty: Boolean get() = top == null && groups.isEmpty()
+}
 
 data class SearchPage(val type: SearchType, val total: Int, val items: List<MediaEntity>)
 
@@ -252,7 +284,15 @@ data class ShowDetails(val show: PodcastShow, val season: Int?, val episodes: Li
 data class BrowseRow(val section: Section, val subtitle: String?, val scrollType: String?)
 
 /** A Browse tile: one of JioSaavn's channels (moods, genres, decades). [badge] is e.g. "NEW"; [kind] is `mood`/`genre`/…. */
-data class Channel(val id: String, val title: String, val imageUrl: String?, val badge: String?, val kind: String?)
+data class Channel(
+    val id: String,
+    val title: String,
+    val imageUrl: String?,
+    val badge: String?,
+    val kind: String?,
+    /** The channel's JioSaavn page, for Share. */
+    val shareUrl: String? = null,
+)
 
 /** A channel's page: its rows in JioSaavn's order, and the editor's note JioSaavn shows above them, if any. */
 data class ChannelPage(

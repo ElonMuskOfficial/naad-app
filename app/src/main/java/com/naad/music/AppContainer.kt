@@ -72,7 +72,7 @@ class AppContainer(context: Context) {
         uriResolver,
     )
 
-    val playerConnection = PlayerConnection(context)
+    val playerConnection = PlayerConnection(context, skipExplicit = { settings.skipExplicit.value })
 
     init {
         // A new quality applies from the next song: resolved links are for the old bitrate, so they are dropped.

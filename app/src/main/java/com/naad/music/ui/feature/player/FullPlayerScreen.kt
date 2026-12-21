@@ -66,14 +66,13 @@ import com.naad.music.model.Track
 import com.naad.music.ui.common.LocalTrackNavigation
 import com.naad.music.ui.common.rememberTrackActions
 import com.naad.music.ui.designsystem.Artwork
-import com.naad.music.ui.designsystem.TrackOptionsSheet
 
 /** Now Playing's side margin (the approved design): wider than lists' 16 dp, for a calmer full-screen layout. */
 private val PlayerMargin = 24.dp
 
 /**
  * Now Playing (Figma "Now Playing · Phone" and its states), Material 3 Expressive:
- * - top bar: collapse, "Playing from" with the queue's source, and the song's options (⋮);
+ * - top bar: collapse, "Playing from" with the queue's source, and More options (⋮, [NowPlayingOptionsSheet]);
  * - the cover (extra-large-increased corners), the title (scrolls when long), the artists (each a link) and Like;
  * - Media3's [ProgressSlider] (Material's slider) and the times;
  * - Shuffle and Repeat as toggle buttons, Previous and Next as 56 dp tonal buttons, and Play / Pause as the large wide
@@ -152,7 +151,7 @@ fun FullPlayerScreen(
         )
     }
 
-    if (optionsOpen) TrackOptionsSheet(track, actions, onDismiss = { optionsOpen = false })
+    if (optionsOpen) NowPlayingOptionsSheet(track, container, actions, onDismiss = { optionsOpen = false })
 }
 
 /** Collapse, "Playing from <source>" in the middle, and ⋮; below the status bar (the sheet runs under it). */

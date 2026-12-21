@@ -45,6 +45,13 @@ class AutoplayRadioTest {
         assertEquals(listOf("x", "y"), fresh.map { it.id })
     }
 
+    @Test
+    fun `with explicit content skipped, explicit radio songs are dropped too`() {
+        val tracks = listOf(track("x"), track("e").copy(explicit = true), track("y"))
+        assertEquals(listOf("x", "e", "y"), newRadioTracks(tracks, emptyList()).map { it.id })
+        assertEquals(listOf("x", "y"), newRadioTracks(tracks, emptyList(), skipExplicit = true).map { it.id })
+    }
+
     // --- which station to ask (bugs 3, 8, 11 of the 2026-12-20 queue audit) ---
 
     private fun user(id: String) = QueueEntry(id, autoplay = false)

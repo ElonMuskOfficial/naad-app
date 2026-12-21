@@ -8,10 +8,14 @@ import com.naad.music.model.ArtistRef
 import com.naad.music.model.MediaEntity
 import com.naad.music.model.Playlist
 import com.naad.music.model.RadioStation
-import com.naad.music.model.SearchType
-import com.naad.music.model.Suggestion
+import com.naad.music.model.SearchGroup
+import com.naad.music.model.SearchGroupKind
+import com.naad.music.model.TopResults
+import com.naad.music.model.SongDetails
 import com.naad.music.model.Track
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -97,6 +101,27 @@ fun ItemDto.toTrack(): Track? {
             "false" -> false
             else -> null
         },
+    )
+}
+
+/**
+ * A song with its credits, for the Song Details sheet. The credits are `more_info.artistMap.artists` grouped by `role`
+ * (`music`, `lyricist`, `singer`, `starring`), in the API's order, each name once; Music falls back to `more_info.music`.
+ */
+fun ItemDto.toSongDetails(): SongDetails? {
+    val track = toTrack() ?: return null
+    val credits = more_info?.artistMap?.artists.orEmpty()
+    fun role(vararg names: String): List<String> =
+        credits.filter { it.role in names }.mapNotNull { it.name.clean()?.let(::artistName) }.filter { it.isNotEmpty() }.distinct()
+    return SongDetails(
+        track = track,
+        language = language?.takeIf { it.isNotBlank() },
+        music = role("music").ifEmpty { listOfNotNull(track.composer) },
+        lyricists = role("lyricist"),
+        singers = role("singer", "singers"),
+        starring = role("starring"),
+        copyright = copyrightText(more_info?.copyright_text),
+        shareUrl = perma_url?.takeIf { it.startsWith("https://") },
     )
 }
 
@@ -194,35 +219,41 @@ fun cleanDescription(text: String?): String? = text?.let(::decodeHtmlEntities)
     ?.takeIf { it.isNotEmpty() }
 
 /**
- * `autocomplete.get` answers with a group per kind (`songs`, `artists`, `albums`, `playlists`, plus a top query and
- * shows we ignore), each with a `data` array. This flattens the groups we search for into one list, at most
- * [perGroup] of each and without repeats (the API lists "Shape of You" and "Shape of You (Acoustic)" separately,
- * but also the same title twice).
+ * `autocomplete.get` answers with a group per kind (`songs`, `albums`, `artists`, `playlists`, `shows`, plus `topquery`
+ * and `episodes`), each with a `position` and a `data` array. This keeps JioSaavn's top result and the groups the app
+ * can show, in `position` order (it changes with the query: playlists come first for "arijit", artists for "tum").
+ * The top result is taken out of its group, an item listed twice in a group is kept once, and empty groups are left
+ * out. Autocomplete songs carry their artists only as text (`more_info.primary_artists`), with no ids or duration.
  */
-fun autocompleteSuggestions(body: JsonObject, perGroup: Int = 3): List<Suggestion> {
-    val groups = listOf(
-        "songs" to SearchType.Songs,
-        "artists" to SearchType.Artists,
-        "albums" to SearchType.Albums,
-        "playlists" to SearchType.Playlists,
-    )
-    return groups.flatMap { (key, type) ->
-        val items = (body[key] as? JsonObject)?.get("data") as? JsonArray ?: return@flatMap emptyList()
-        items.mapNotNull { element ->
-            val item = element as? JsonObject ?: return@mapNotNull null
-            val title = (item["title"] as? JsonPrimitive)?.contentOrNull?.let(::decodeHtmlEntities)?.trim()
-                ?.let { if (type == SearchType.Artists) artistName(it) else it }
-            if (title.isNullOrEmpty()) return@mapNotNull null
-            val info = item["more_info"] as? JsonObject
-            val detail = when (type) {
-                SearchType.Songs -> info?.text("album")
-                SearchType.Albums -> info?.text("music")
-                SearchType.Artists -> (item["extra"] as? JsonPrimitive)?.contentOrNull
-                SearchType.Playlists -> null
-            }?.let(::decodeHtmlEntities)?.takeIf { it.isNotBlank() }
-            Suggestion(title, type, detail)
-        }.distinctBy { it.title.lowercase() }.take(perGroup)
-    }
+fun topResults(body: JsonObject, json: Json): TopResults {
+    fun items(key: String): List<MediaEntity> =
+        ((body[key] as? JsonObject)?.get("data") as? JsonArray).orEmpty().mapNotNull { autocompleteEntity(it, json) }
+    val top = items("topquery").firstOrNull()
+    val groups = AUTOCOMPLETE_GROUPS
+        .mapNotNull { (key, kind) ->
+            val group = body[key] as? JsonObject ?: return@mapNotNull null
+            val position = (group["position"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: Int.MAX_VALUE
+            val entities = items(key).filter { it.id != top?.id }.distinctBy { it.id }
+            if (entities.isEmpty()) null else position to SearchGroup(kind, entities)
+        }
+        .sortedBy { it.first }
+        .map { it.second }
+    return TopResults(top, groups)
+}
+
+private val AUTOCOMPLETE_GROUPS = listOf(
+    "songs" to SearchGroupKind.Songs,
+    "albums" to SearchGroupKind.Albums,
+    "artists" to SearchGroupKind.Artists,
+    "playlists" to SearchGroupKind.Playlists,
+    "shows" to SearchGroupKind.Podcasts,
+)
+
+private fun autocompleteEntity(element: JsonElement, json: Json): MediaEntity? {
+    val entity = browseEntity(element, json)
+    if (entity !is Track || entity.artists.isNotEmpty()) return entity
+    val artists = ((element as? JsonObject)?.get("more_info") as? JsonObject)?.text("primary_artists").clean()
+    return if (artists == null) entity else entity.copy(artists = artistName(artists))
 }
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

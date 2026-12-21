@@ -87,8 +87,8 @@ class UiHelpersTest {
 
     @Test
     fun `play counts are short`() {
-        assertEquals("215M plays", com.naad.music.ui.common.formatPlayCount(215_189_082))
-        assertEquals("12K plays", com.naad.music.ui.common.formatPlayCount(12_345))
+        assertEquals("215.1M plays", com.naad.music.ui.common.formatPlayCount(215_189_082))
+        assertEquals("12.3K plays", com.naad.music.ui.common.formatPlayCount(12_345))
         assertEquals("1.2M plays", com.naad.music.ui.common.formatPlayCount(1_234_567))
         assertEquals("2B plays", com.naad.music.ui.common.formatPlayCount(2_000_000_000))
         assertEquals("999 plays", com.naad.music.ui.common.formatPlayCount(999))
@@ -105,7 +105,7 @@ class UiHelpersTest {
     @Test
     fun `song details skip a composer who is the artist and anything missing`() {
         val track = Track("saavn:a", "T", "Pritam", null, null, 0, null, playCount = 215_189_082, label = "Sony Music", releaseDate = "2022-10-06", composer = "Pritam")
-        assertEquals("Sony Music · Released 6 Oct 2022 · 215M plays", track.detailsText())
+        assertEquals("Sony Music · Released 6 Oct 2022 · 215.1M plays", track.detailsText())
         assertNull(Track("saavn:b", "T", "", null, null, 0, null).detailsText())
     }
 

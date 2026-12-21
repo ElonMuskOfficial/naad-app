@@ -3,7 +3,7 @@ package com.naad.music.ui
 import com.naad.music.ui.designsystem.collectionInfoText
 import com.naad.music.ui.designsystem.followersText
 import com.naad.music.ui.designsystem.heroLine
-import com.naad.music.ui.designsystem.shortCount
+import com.naad.music.ui.common.formatCount
 import com.naad.music.ui.designsystem.songCountText
 import com.naad.music.ui.designsystem.totalLengthText
 import org.junit.Assert.assertEquals
@@ -23,11 +23,11 @@ class CollectionPageTextTest {
 
     @Test
     fun `counts are cut to one decimal, never rounded up`() {
-        assertEquals("110.8M", shortCount(110_892_833))
-        assertEquals("266.9K", shortCount(266_950))
-        assertEquals("1M", shortCount(1_000_400))
-        assertEquals("2.1B", shortCount(2_190_000_000))
-        assertEquals("950", shortCount(950))
+        assertEquals("110.8M", formatCount(110_892_833))
+        assertEquals("266.9K", formatCount(266_950))
+        assertEquals("1M", formatCount(1_000_400))
+        assertEquals("2.1B", formatCount(2_190_000_000))
+        assertEquals("950", formatCount(950))
         assertEquals("110.8M Followers", followersText(110_892_833))
         assertEquals("1 Follower", followersText(1))
     }
