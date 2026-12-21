@@ -8,14 +8,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +56,6 @@ import com.naad.music.ui.designsystem.NowPlaying
 import com.naad.music.ui.designsystem.LocalScreenMargin
 import com.naad.music.ui.designsystem.MiniPlayer
 import com.naad.music.ui.designsystem.screenMarginFor
-import com.naad.music.ui.designsystem.sheetScrim
 import com.naad.music.ui.feature.album.AlbumScreen
 import com.naad.music.ui.feature.artist.ArtistScreen
 import com.naad.music.ui.feature.artist.ArtistSongsScreen
@@ -74,10 +65,15 @@ import com.naad.music.ui.feature.seeall.SeeAllScreen
 import com.naad.music.model.MoreLink
 import com.naad.music.ui.feature.home.HomeScreen
 import com.naad.music.ui.feature.liked.LikedScreen
+import com.naad.music.ui.feature.library.LibraryScreen
+import com.naad.music.ui.feature.library.RecentlyPlayedScreen
+import com.naad.music.ui.feature.library.UserPlaylistScreen
 import com.naad.music.ui.feature.player.FullPlayerScreen
-import com.naad.music.ui.feature.player.QueueScreen
 import com.naad.music.ui.feature.playlist.PlaylistScreen
+import com.naad.music.ui.feature.podcasts.PodcastSeeAllScreen
 import com.naad.music.ui.feature.podcasts.PodcastsScreen
+import com.naad.music.ui.feature.podcasts.ShowScreen
+import com.naad.music.model.Section
 import com.naad.music.ui.feature.search.SearchScreen
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.launch
@@ -91,9 +87,19 @@ data object SearchKey : NavKey
 @Serializable
 data object PodcastsKey : NavKey
 
-/** My Library. Until its own screen is built (Phase 6.3) it shows Liked Songs. */
 @Serializable
 data object LibraryKey : NavKey
+
+/** My Library's song pages. */
+@Serializable
+data object LikedSongsKey : NavKey
+
+@Serializable
+data object RecentlyPlayedKey : NavKey
+
+/** One of the user's own playlists, by its id in the library database. */
+@Serializable
+data class UserPlaylistKey(val id: Long) : NavKey
 
 /** Detail screens. The ids are the prefixed `saavn:<id>` form used everywhere in the app. */
 @Serializable
@@ -116,6 +122,22 @@ data object SettingsKey : NavKey
 /** Music languages. */
 @Serializable
 data object LanguagesKey : NavKey
+
+/** A podcast's page (the Show page). Pushed on the current tab, so Podcasts stays selected while browsing shows. */
+@Serializable
+data class ShowKey(val id: String) : NavKey
+
+/**
+ * A Podcasts row's full list: its title, and what `podcastMore` needs (the row's `source` key and its `view_more`).
+ */
+@Serializable
+data class PodcastSeeAllKey(
+    val title: String,
+    val source: String,
+    val call: String,
+    val pageParam: String,
+    val sizeParam: String,
+) : NavKey
 
 /** An artist's full song list; the name is carried so the page can title itself before anything loads. */
 @Serializable
@@ -169,6 +191,14 @@ fun NaadApp(container: AppContainer) {
                 backStack.clear()
                 backStack.add(HomeKey)
             },
+            openShow = { backStack.add(ShowKey(it)) },
+            openPodcastSeeAll = { row ->
+                val more = row.more
+                val source = row.key
+                if (more != null && source != null) {
+                    backStack.add(PodcastSeeAllKey(row.title, source, more.call, more.pageParam, more.sizeParam))
+                }
+            },
             playStation = { station ->
                 scope.launch {
                     val start = (container.jioSaavn.startStation(station) as? SourceResult.Success)?.value
@@ -180,19 +210,22 @@ fun NaadApp(container: AppContainer) {
                     }
                 }
             },
+            openSearch = {
+                backStack.clear()
+                backStack.add(SearchKey)
+            },
+            openLikedSongs = { backStack.add(LikedSongsKey) },
+            openRecentlyPlayed = { backStack.add(RecentlyPlayedKey) },
+            openUserPlaylist = { backStack.add(UserPlaylistKey(it)) },
         )
     }
 
-    var queueOpen by rememberSaveable { mutableStateOf(false) }
     val hasTrack = playerState.track != null
     // Don't let the player or queue pop open on their own the next time something starts playing.
     LaunchedEffect(hasTrack) {
-        if (!hasTrack) {
-            playerExpanded = false
-            queueOpen = false
-        }
+        if (!hasTrack) playerExpanded = false
     }
-    val sheetOpen = hasTrack && (playerExpanded || queueOpen)
+    val sheetOpen = hasTrack && playerExpanded
 
     LaunchedEffect(container) {
         container.playerConnection.messages.collect { message ->
@@ -219,12 +252,10 @@ fun NaadApp(container: AppContainer) {
         TrackNavigation(
             openArtist = { id ->
                 playerExpanded = false
-                queueOpen = false
                 destinations.openArtist(id)
             },
             openAlbum = { id ->
                 playerExpanded = false
-                queueOpen = false
                 destinations.openAlbum(id)
             },
         )
@@ -294,8 +325,16 @@ fun NaadApp(container: AppContainer) {
                 entryProvider = entryProvider {
                     entry<HomeKey> { HomeScreen(container, destinations) }
                     entry<SearchKey> { SearchScreen(container, destinations) }
-                    entry<PodcastsKey> { PodcastsScreen() }
-                    entry<LibraryKey> { LikedScreen(container) }
+                    entry<PodcastsKey> { PodcastsScreen(container, destinations) }
+                    entry<ShowKey> { ShowScreen(it.id, container, destinations) }
+                    entry<PodcastSeeAllKey> {
+                        val row = Section(it.title, emptyList(), key = it.source, more = MoreLink(it.call, it.pageParam, it.sizeParam))
+                        PodcastSeeAllScreen(row, container, destinations)
+                    }
+                    entry<LibraryKey> { LibraryScreen(container, destinations) }
+                    entry<LikedSongsKey> { LikedScreen(container, destinations) }
+                    entry<RecentlyPlayedKey> { RecentlyPlayedScreen(container, destinations) }
+                    entry<UserPlaylistKey> { UserPlaylistScreen(it.id, container, destinations) }
                     entry<AlbumKey> { AlbumScreen(it.id, container, destinations) }
                     entry<ArtistKey> { ArtistScreen(it.id, container, destinations) }
                     entry<PlaylistKey> { PlaylistScreen(it.id, container, destinations) }
@@ -327,7 +366,6 @@ fun NaadApp(container: AppContainer) {
                     FullPlayerScreen(
                         container = container,
                         onCollapse = { playerExpanded = false },
-                        onOpenQueue = { queueOpen = true },
                         modifier = Modifier.navigationBarsPadding(),
                     )
                     SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
@@ -335,43 +373,5 @@ fun NaadApp(container: AppContainer) {
             }
         }
 
-        if (hasTrack && queueOpen) {
-            ModalBottomSheet(
-                onDismissRequest = { queueOpen = false },
-                modifier = Modifier.sheetBelowStatusBar(),
-                // Opens half-way, below the player's controls, and drags up to full height.
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                scrimColor = sheetScrim,
-            ) {
-                // Half-open, the lower part of the sheet is below the screen, and with it the bottom of this box. The
-                // Undo message is lifted by however much of the box is below the window's bottom edge, so it stays on
-                // screen at any sheet height (by nothing when the sheet is fully open).
-                val windowHeight = LocalWindowInfo.current.containerSize.height
-                var belowScreenPx by remember { mutableIntStateOf(0) }
-                Box(
-                    Modifier.onGloballyPositioned { box ->
-                        val bottom = box.positionInWindow().y + box.size.height
-                        belowScreenPx = (bottom - windowHeight).roundToInt().coerceAtLeast(0)
-                    },
-                ) {
-                    QueueScreen(container = container, modifier = Modifier.navigationBarsPadding())
-                    SnackbarHost(
-                        snackbarHost,
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .offset { IntOffset(0, -belowScreenPx) }
-                            .navigationBarsPadding(),
-                    )
-                }
-            }
-        }
     }
 }
-
-/**
- * A full-height bottom sheet reaches the top of the window, behind the status bar, with only its content kept
- * clear. This moves the whole sheet down by the status bar's height and a small gap, so its rounded top corners
- * are visible and nothing of it sits in the system's safe area.
- */
-private fun Modifier.sheetBelowStatusBar(): Modifier = this.statusBarsPadding().padding(top = 8.dp)

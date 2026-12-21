@@ -7,6 +7,7 @@ import com.naad.music.model.MoreLink
 import com.naad.music.model.Playlist
 import com.naad.music.model.PodcastShow
 import com.naad.music.model.RadioStation
+import com.naad.music.model.Section
 import com.naad.music.model.Track
 
 /** Where screens can send the user. Built once in [NaadApp] over the navigation back stack. */
@@ -29,9 +30,19 @@ class Destinations(
     val goHome: () -> Unit,
     /** Starts a radio station and opens the player, or shows a message if JioSaavn has no songs for it. */
     val playStation: (RadioStation) -> Unit,
+    /** A podcast's page (the Show page): the show's id. */
+    val openShow: (String) -> Unit,
+    /** A Podcasts row's full list (its "See all"), paged through `podcastMore`. */
+    val openPodcastSeeAll: (Section) -> Unit,
+    /** Switches to the Search tab (My Library's "Browse"). */
+    val openSearch: () -> Unit,
+    /** My Library's song pages: Liked Songs, Recently Played, and one of the user's own playlists by its id. */
+    val openLikedSongs: () -> Unit,
+    val openRecentlyPlayed: () -> Unit,
+    val openUserPlaylist: (Long) -> Unit,
 ) {
     /**
-     * Opens the detail screen for an album, artist or playlist, or starts a radio station. Songs play instead; callers
+     * Opens the detail screen for an album, artist, playlist or show, or starts a radio station. Songs play instead; callers
      * handle those, because what plays with them depends on the screen.
      */
     fun open(entity: MediaEntity) {
@@ -40,8 +51,7 @@ class Destinations(
             is Artist -> openArtist(entity.id)
             is Playlist -> openPlaylist(entity.id)
             is RadioStation -> playStation(entity)
-            // The Show screen comes in step 6.3; until then no screen lists shows.
-            is PodcastShow -> Unit
+            is PodcastShow -> openShow(entity.id)
             is Track -> Unit
         }
     }

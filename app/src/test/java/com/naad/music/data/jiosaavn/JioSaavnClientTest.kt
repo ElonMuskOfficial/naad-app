@@ -146,20 +146,39 @@ class JioSaavnClientTest {
         assertEquals("2022", details.album.year)
         assertEquals(9, details.tracks.size)
         assertTrue(details.tracks.all { it.durationSec > 0 && it.artists.isNotEmpty() })
-        assertTrue(details.copyright!!.contains("Sony Music"))
+        // JioSaavn's "(P)" is shown as the phonogram sign.
+        assertEquals("\u2117 2022 Sony Music Entertainment India Pvt. Ltd.", details.copyright)
+        assertEquals("https://www.jiosaavn.com/p/album/hindi/brahmastra-2022/xq4v9ZFC9iA_", details.shareUrl)
         assertEquals("38845390", server.request("content.getAlbumDetails").queryParameter("albumid"))
 
         // JioSaavn's rows for the album: the page's modules, each fetched from its source.
+        // The Artists module (source "artists") is the album's own row: its songs' main artists, each once, in order.
         assertEquals(
-            listOf("You Might Like", "Currently Trending Albums", "Top Albums from Same Year"),
+            listOf("You Might Like", "Currently Trending Albums", "Top Albums from Same Year", "Artists"),
             details.sections.map { it.title },
         )
         assertTrue(details.sections.all { it.items.isNotEmpty() })
+        val artists = details.sections.last().items
+        assertTrue(artists.all { it is Artist })
+        assertEquals(listOf("saavn:456323", "saavn:459320", "saavn:458681"), artists.take(3).map { it.id })
+        assertEquals(artists.map { it.id }.distinct(), artists.map { it.id })
         val page = server.request("webapi.get")
         assertEquals("xq4v9ZFC9iA_", page.queryParameter("token"))
         assertEquals("album", page.queryParameter("type"))
         assertEquals("38845390", server.request("reco.getAlbumReco").queryParameter("albumid"))
         assertEquals("2022", server.request("search.topAlbumsoftheYear").queryParameter("album_year"))
+    }
+
+    @Test
+    fun `a page's own album is left out of its rows`() = runTest {
+        // Top Albums from Same Year lists the album itself; here every row's call answers with it.
+        val server = FakeServer.fixtures(
+            mapOf("search.topAlbumsoftheYear" to "row_selfAlbum.json"),
+        )
+        val details = server.jioSaavn().album("saavn:38845390").value()
+
+        assertTrue(details.sections.flatMap { it.items }.none { it.id == "saavn:38845390" })
+        assertTrue(details.sections.none { it.title == "Top Albums from Same Year" })
     }
 
     @Test
@@ -172,7 +191,8 @@ class JioSaavnClientTest {
         val details = rowsFail.jioSaavn().album("saavn:38845390").value()
 
         assertEquals(9, details.tracks.size)
-        assertEquals(emptyList<Any>(), details.sections)
+        // Only the album's own Artists row is left.
+        assertEquals(listOf("Artists"), details.sections.map { it.title })
         // Rows are a bonus: their calls are not retried.
         assertEquals(1, rowsFail.requests.count { it.url.queryParameter("__call") == "webapi.get" })
     }
@@ -187,11 +207,18 @@ class JioSaavnClientTest {
         assertEquals(12, details.topAlbums.size)
         assertEquals("456323", server.request("artist.getArtistPageDetails").queryParameter("artistId"))
 
-        // The artist's other rows, by position; Top Songs and Top Albums (source "client") are the page's own.
+        // The artist's other rows, by position. Top Songs (source "client") is the page's list; Top Albums takes the
+        // artist call's own albums, in its module's place.
         assertEquals(
-            listOf("Just Arijit Singh", "Featured In", "Singles", "Latest Releases"),
+            listOf("Just Arijit Singh", "Featured In", "Top Albums", "Singles", "Latest Releases"),
             details.sections.map { it.title },
         )
+        assertEquals(details.topAlbums, details.sections.single { it.title == "Top Albums" }.items)
+        assertEquals(36_512_972L, details.followerCount)
+        assertTrue(details.isVerified)
+        assertTrue(details.hasRadio)
+        assertEquals("hindi", details.language)
+        assertEquals("https://www.saavn.com/s/artist/pritam-songs/OaFg9HPZgq8_", details.shareUrl)
         assertTrue(details.sections.single { it.title == "Singles" }.items.all { it is Album })
         // The token comes from the page links, not the numeric id.
         assertEquals("OaFg9HPZgq8_", server.request("webapi.get").queryParameter("token"))
@@ -211,9 +238,12 @@ class JioSaavnClientTest {
         assertEquals("1", call.queryParameter("p"))
         assertEquals(1, server.requests.count { it.url.queryParameter("__call") == "playlist.getDetails" })
         assertEquals(
-            listOf("Related Playlist", "Currently Trending Playlists"),
+            listOf("Related Playlist", "Currently Trending Playlists", "Artists"),
             details.sections.map { it.title },
         )
+        assertEquals(listOf("saavn:4795470", "saavn:471913"), details.sections.last().items.take(2).map { it.id })
+        assertEquals("JioSaavn", details.owner)
+        assertEquals(161_585L, details.followerCount)
     }
 
     /** A playlist of [total] songs served [pageSize] at a time; [pageFor] can override what a page returns. */

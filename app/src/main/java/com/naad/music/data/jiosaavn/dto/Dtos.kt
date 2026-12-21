@@ -44,6 +44,9 @@ data class MoreInfoDto(
     val music: String? = null,
     val song_count: String? = null,
     val follower_count: String? = null,
+    /** A playlist's owner: `firstname` "JioSaavn" for editorial playlists, plus `lastname` for a user's. */
+    val firstname: String? = null,
+    val lastname: String? = null,
     val artistMap: ArtistMapDto? = null,
     /** Radio station rows: `featured` or `artist`, the artist's name for an artist station, and the language. */
     val featured_station_type: String? = null,
@@ -84,6 +87,7 @@ data class ListDetailsDto(
     val type: String? = null,
     val image: String? = null,
     val year: String? = null,
+    val language: String? = null,
     val perma_url: String? = null,
     val list_count: String? = null,
     val more_info: MoreInfoDto? = null,
@@ -97,6 +101,12 @@ data class ArtistPageDto(
     val name: String? = null,
     val subtitle: String? = null,
     val image: String? = null,
+    val follower_count: String? = null,
+    /** A JSON boolean; the lenient decoder reads it as "true" / "false". */
+    val isVerified: String? = null,
+    val dominantLanguage: String? = null,
+    /** Whether JioSaavn has an artist station for this artist (a JSON boolean, read as text). */
+    val isRadioPresent: String? = null,
     val topSongs: TopSongsDto? = null,
     val topAlbums: TopAlbumsDto? = null,
     /** Page links; their last path segment is the artist's token for `webapi.get`. */

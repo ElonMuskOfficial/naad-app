@@ -9,20 +9,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naad.music.AppContainer
+import com.naad.music.R
 import com.naad.music.data.SourceResult
 import com.naad.music.data.jiosaavn.JioSaavnClient
 import com.naad.music.model.Track
@@ -34,11 +32,14 @@ import com.naad.music.ui.common.LoadStateContent
 import com.naad.music.ui.common.LoadingMoreRow
 import com.naad.music.ui.common.appendPage
 import com.naad.music.ui.common.rememberTrackActions
-import com.naad.music.ui.designsystem.BackBar
-import com.naad.music.ui.designsystem.PageBottomPadding
-import com.naad.music.ui.designsystem.PlayActions
+import com.naad.music.ui.designsystem.CollectionAction
+import com.naad.music.ui.designsystem.CollectionActions
+import com.naad.music.ui.designsystem.CollectionTopBar
+import com.naad.music.ui.designsystem.HeaderToRow
+import com.naad.music.ui.designsystem.SectionHeader
+import com.naad.music.ui.designsystem.SectionSpacing
 import com.naad.music.ui.designsystem.TrackRow
-import com.naad.music.ui.designsystem.screenMargin
+import com.naad.music.ui.designsystem.songCountText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -117,44 +118,49 @@ class ArtistSongsViewModel(private val client: JioSaavnClient, private val artis
     }
 }
 
-/** The "See all" page for an artist's songs. Play and Shuffle use the songs loaded so far. */
+/**
+ * The "See all" page for an artist's songs, in the artist page's style: the top bar with the artist's name, "Top Songs"
+ * with the song count, Play and Shuffle, and the song rows. Play and Shuffle use the songs loaded so far.
+ */
 @Composable
 fun ArtistSongsScreen(artistId: String, artistName: String, container: AppContainer, destinations: Destinations) {
     val vm = viewModel<ArtistSongsViewModel>(factory = ArtistSongsViewModel.factory(container.jioSaavn, artistId))
     val player = container.playerConnection
     val actions = rememberTrackActions(container)
+    val listState = rememberLazyListState()
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(destinations.back)
+        CollectionTopBar(
+            title = artistName,
+            scrolled = listState.canScrollBackward,
+            showTitle = true,
+            onBack = destinations.back,
+        )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LoadStateContent(vm.songs, onRetry = vm::retry) { songs ->
                 if (songs.isEmpty()) {
                     EmptyMessage("$artistName has no songs to show yet.")
                     return@LoadStateContent
                 }
-                val listState = rememberLazyListState()
                 if (vm.hasMore && !vm.loadMoreFailed) LoadMoreEffect(listState, vm::loadMore)
-                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = PageBottomPadding)) {
-                    item {
-                        Column(Modifier.padding(horizontal = screenMargin(), vertical = 8.dp)) {
-                            Text(artistName, style = MaterialTheme.typography.headlineSmall)
-                            Text(
-                                if (vm.total == 1) "1 song" else "${vm.total} songs",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = SectionSpacing)) {
+                    item(key = "header") {
+                        SectionHeader("Top Songs", subtitle = songCountText(vm.total))
                     }
-                    item {
-                        PlayActions(
-                            onPlay = { player.play(songs) },
-                            onShuffle = { player.play(songs, Random.nextInt(songs.size), shuffle = true) },
+                    item(key = "actions") {
+                        CollectionActions(
+                            onPlay = { player.play(songs, source = artistName) },
+                            leading = null,
+                            trailing = CollectionAction.Tonal(R.drawable.ic_shuffle, "Shuffle") {
+                                player.play(songs, Random.nextInt(songs.size), shuffle = true, source = artistName)
+                            },
+                            modifier = Modifier.padding(top = SectionSpacing - HeaderToRow, bottom = SectionSpacing),
                         )
                     }
-                    itemsIndexed(songs) { index, track ->
-                        TrackRow(track, actions = actions, onClick = { player.play(songs, index) })
+                    itemsIndexed(songs, key = { index, track -> "track-$index-${track.id}" }) { index, track ->
+                        TrackRow(track, actions = actions, onClick = { player.play(songs, index, source = artistName) })
                     }
-                    if (vm.hasMore) item { LoadingMoreRow(vm.loadMoreFailed, vm::loadMore) }
+                    if (vm.hasMore) item(key = "more") { LoadingMoreRow(vm.loadMoreFailed, vm::loadMore) }
                 }
             }
         }

@@ -1,20 +1,17 @@
 package com.naad.music.ui.feature.player
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,8 +20,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.naad.music.data.jiosaavn.JioSaavnClient
@@ -35,47 +30,38 @@ import com.naad.music.ui.common.EmptyMessage
 import com.naad.music.ui.common.LoadState
 import com.naad.music.ui.common.LoadStateContent
 import com.naad.music.ui.common.toLoadState
-import com.naad.music.ui.designsystem.screenMargin
-import com.naad.music.ui.designsystem.sheetScrim
 import kotlinx.coroutines.delay
 
 /** How often the highlighted line checks the playback position. */
 private const val POSITION_POLL_MS = 200L
 
+/** Lyrics' side margin: the same 24 dp as Now Playing, for the large text. */
+private val LyricsMargin = 24.dp
+
 /**
- * The playing song's lyrics in a sheet over the player. Synced lyrics follow the song: the current line is highlighted
- * and kept in view, and tapping a line jumps there. Plain lyrics just scroll. Loaded when the sheet opens, and again
- * when the song changes.
+ * The Lyrics page (Figma "Now Playing · Lyrics (synced)" and "(plain)"), loaded for the playing song and again when it
+ * changes. Lines are Headline Small Emphasized:
+ * - synced lyrics follow the song: the current line in On Surface, the others in Outline (only the colour changes, so
+ *   lines never jump), the current line kept a third of the way down, and tapping a line jumps there;
+ * - plain lyrics are all in On Surface, with no highlight (pretending to follow the song would mislead);
+ * - JioSaavn's copyright line ("Lyrics powered by JioSaavn") closes the page.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LyricsSheet(track: Track, client: JioSaavnClient, player: Player?, onDismiss: () -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.statusBarsPadding().padding(top = 8.dp),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        scrimColor = sheetScrim,
-    ) {
-        var attempt by remember { mutableIntStateOf(0) }
-        val lyrics by produceState<LoadState<Lyrics?>>(LoadState.Loading, track.id, attempt) {
-            value = LoadState.Loading
-            value = client.lyrics(track.id).toLoadState()
-        }
-        Box(Modifier.fillMaxSize()) {
-            LoadStateContent(lyrics, onRetry = { attempt++ }) { loaded ->
-                if (loaded == null) {
-                    EmptyMessage("No lyrics for “${track.title}”.")
-                } else {
-                    LyricsList(track, loaded, player)
-                }
-            }
+fun LyricsPage(track: Track, client: JioSaavnClient, player: Player?) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val lyrics by produceState<LoadState<Lyrics?>>(LoadState.Loading, track.id, attempt) {
+        value = LoadState.Loading
+        value = client.lyrics(track.id).toLoadState()
+    }
+    Box(Modifier.fillMaxSize()) {
+        LoadStateContent(lyrics, onRetry = { attempt++ }) { loaded ->
+            if (loaded == null) EmptyMessage("No lyrics for “${track.title}”.") else LyricsList(loaded, player)
         }
     }
 }
 
 @Composable
-private fun LyricsList(track: Track, lyrics: Lyrics, player: Player?) {
+private fun LyricsList(lyrics: Lyrics, player: Player?) {
     val position by produceState(player?.currentPosition ?: 0L, player, lyrics.synced) {
         if (!lyrics.synced || player == null) return@produceState
         while (true) {
@@ -89,39 +75,21 @@ private fun LyricsList(track: Track, lyrics: Lyrics, player: Player?) {
     LaunchedEffect(current) {
         if (current < 0 || listState.isScrollInProgress) return@LaunchedEffect
         val third = listState.layoutInfo.viewportSize.height / 3
-        listState.animateScrollToItem(current + HEADER_ROWS, scrollOffset = -third)
+        listState.animateScrollToItem(current, scrollOffset = -third)
     }
     LazyColumn(
         Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(horizontal = screenMargin(), vertical = 8.dp),
+        contentPadding = PaddingValues(start = LyricsMargin, end = LyricsMargin, top = 24.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        item {
-            Text(
-                track.title,
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                track.artists,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 16.dp),
-            )
-        }
         itemsIndexed(lyrics.lines) { index, line ->
             val start = line.startMs
-            val isCurrent = index == current
+            val dimmed = lyrics.synced && index != current
             Text(
                 line.text,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                color = if (isCurrent || !lyrics.synced) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                color = if (dimmed) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
@@ -133,8 +101,7 @@ private fun LyricsList(track: Track, lyrics: Lyrics, player: Player?) {
                         } else {
                             Modifier
                         },
-                    )
-                    .padding(vertical = 6.dp),
+                    ),
             )
         }
         lyrics.copyright?.let {
@@ -143,12 +110,9 @@ private fun LyricsList(track: Track, lyrics: Lyrics, player: Player?) {
                     it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
         }
     }
 }
-
-/** Rows above the first line of lyrics (the title and artist). */
-private const val HEADER_ROWS = 1

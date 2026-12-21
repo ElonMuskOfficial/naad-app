@@ -1,44 +1,45 @@
 package com.naad.music.ui.designsystem
 
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.res.painterResource
-import com.naad.music.R
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.naad.music.R
 import com.naad.music.model.Track
 import com.naad.music.ui.common.TrackActions
 
 /**
- * One song. Pass [number] for tracklists (album) to show a track number instead of artwork. The song that is in the
- * player ([LocalNowPlaying]) is marked: equaliser bars over its artwork (or in place of its number), moving while it
- * plays, and a bold title, since the app's accent colour is plain white.
+ * One song (the approved design's list row): 56 dp artwork with small corners, or the track number for an album's
+ * tracklist ([number]); the title in Body Large Emphasized and all the main artists in Body Medium; and ⋮ for the
+ * song's options sheet. At least 72 dp tall, sized by its text otherwise.
+ *
+ * The song in the player ([LocalNowPlaying]) is Material's selected list item: a Secondary Container background with
+ * large corners, inset 4 dp from both screen edges. Every row keeps that inset, with 4 dp less inner padding, so the
+ * content sits on the same keylines whether a row is highlighted or not. In a tracklist the number gives way to the
+ * equaliser bars, which move while the song plays.
  */
 @Composable
 fun TrackRow(
@@ -50,63 +51,77 @@ fun TrackRow(
 ) {
     val nowPlaying = LocalNowPlaying.current
     val isCurrent = nowPlaying.id == track.id
-    Row(
+    val margin = screenMargin()
+    ListItem(
+        selected = isCurrent,
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .then(if (isCurrent) Modifier.semantics { stateDescription = if (nowPlaying.isPlaying) "Now playing" else "Paused" } else Modifier)
-            // 48 dp artwork plus 8 dp above and below: album rows, which show a number instead, keep the same height.
-            .heightIn(min = 64.dp)
-            .clickable(onClick = onClick)
-            // The menu button is 40 dp around a 24 dp glyph, so this end padding puts the glyph on the screen margin.
-            .padding(start = screenMargin(), end = if (actions != null) screenMargin() - 16.dp else screenMargin(), top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (number != null) {
-            Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-                if (isCurrent) {
-                    EqualizerBars(playing = nowPlaying.isPlaying)
+            .padding(horizontal = RowInset)
+            .heightIn(min = 72.dp)
+            .then(if (isCurrent) Modifier.semantics { stateDescription = if (nowPlaying.isPlaying) "Now playing" else "Paused" } else Modifier),
+        leadingContent = {
+            // Material's list item puts 12 dp after the leading content; the design has 16.
+            Box(Modifier.padding(end = 4.dp)) {
+                if (number != null) {
+                    Box(Modifier.width(NumberWidth), contentAlignment = Alignment.Center) {
+                        if (isCurrent) {
+                            EqualizerBars(playing = nowPlaying.isPlaying, color = LocalContentColor.current, size = 24.dp)
+                        } else {
+                            Text(
+                                number.toString(),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 } else {
-                    Text(
-                        text = number.toString(),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Artwork(url = track.imageUrl, size = 56.dp, shape = MaterialTheme.shapes.small)
                 }
             }
-        } else {
-            Box(contentAlignment = Alignment.Center) {
-                Artwork(url = track.imageUrl)
-                if (isCurrent) {
-                    Box(Modifier.size(48.dp).background(NowPlayingScrim, RoundedCornerShape(6.dp)))
-                    EqualizerBars(playing = nowPlaying.isPlaying)
-                }
-            }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isCurrent) FontWeight.Bold else null,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (track.artists.isNotEmpty() || track.explicit) {
+        },
+        supportingContent = if (track.artists.isNotEmpty() || track.explicit) {
+            {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (track.explicit) ExplicitBadge()
                     Text(
-                        text = track.artists,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        track.artists,
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        }
+        } else {
+            null
+        },
         // A row ends with only the ⋮ button: liking is in its sheet and the player, the length in the player.
-        if (actions != null) TrackMenu(track, actions)
+        trailingContent = actions?.let { { TrackMenu(track, it) } },
+        colors = ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+            supportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            trailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedLeadingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedSupportingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedTrailingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+        // Content on the screen margin; the ⋮ button's 48 dp target ends 4 dp from the edge, under the top bar's ⋮.
+        contentPadding = PaddingValues(
+            start = margin - RowInset,
+            end = if (actions != null) 0.dp else margin - RowInset,
+            top = 8.dp,
+            bottom = 8.dp,
+        ),
+    ) {
+        Text(
+            track.title,
+            style = MaterialTheme.typography.bodyLargeEmphasized,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -114,15 +129,14 @@ fun TrackRow(
 @Composable
 private fun TrackMenu(track: Track, actions: TrackActions) {
     var open by remember { mutableStateOf(false) }
-    IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
-        Icon(
-            painter = painterResource(R.drawable.ic_more_vert),
-            contentDescription = "More options for ${track.title}",
-            tint = MaterialTheme.colorScheme.onSurface,
-        )
+    IconButton(onClick = { open = true }) {
+        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options for ${track.title}")
     }
     if (open) TrackOptionsSheet(track, actions, onDismiss = { open = false })
 }
 
-/** Darkens the artwork under the equaliser so the white bars read on any cover. */
-private val NowPlayingScrim = Color.Black.copy(alpha = 0.55f)
+/** How far a row's (highlight) background stays from the screen edges. */
+private val RowInset = 4.dp
+
+/** The track number's column in a tracklist: the number is centred 28 dp from the screen edge, the title at 56 dp. */
+private val NumberWidth = 24.dp

@@ -112,12 +112,17 @@ data class Suggestion(val title: String, val type: SearchType, val detail: Strin
 
 data class SearchPage(val type: SearchType, val total: Int, val items: List<MediaEntity>)
 
-/** [sections] are JioSaavn's rows for the page (You Might Like, Top Albums from Same Year, …), empty if they failed. */
+/**
+ * [sections] are JioSaavn's rows for the page (You Might Like, Top Albums from Same Year, …) in its order, with the
+ * album's Artists row (built from its songs) where JioSaavn places it; without the album itself. [shareUrl] is the
+ * album's JioSaavn page.
+ */
 data class AlbumDetails(
     val album: Album,
     val copyright: String?,
     val tracks: List<Track>,
     val sections: List<Section> = emptyList(),
+    val shareUrl: String? = null,
 )
 
 data class ArtistDetails(
@@ -127,16 +132,31 @@ data class ArtistDetails(
     /** How many songs the artist has in all ([topSongs] is the first few); null if the API didn't say. */
     val songCount: Int? = null,
     val topAlbums: List<Album>,
-    /** JioSaavn's other rows for the artist (Just *artist*, Featured In, Singles, Latest Releases). */
+    /**
+     * JioSaavn's other rows for the artist in its order (Just *artist*, Featured In, Top Albums, Singles, Latest
+     * Releases); Top Songs is [topSongs].
+     */
     val sections: List<Section> = emptyList(),
+    val followerCount: Long? = null,
+    /** JioSaavn's verified mark. */
+    val isVerified: Boolean = false,
+    /** The artist's main language (`dominantLanguage`), for the artist station. */
+    val language: String? = null,
+    /** Whether JioSaavn has an artist station for them (`isRadioPresent`). */
+    val hasRadio: Boolean = false,
+    val shareUrl: String? = null,
 )
 
 data class PlaylistDetails(
     val playlist: Playlist,
     val description: String?,
     val tracks: List<Track>,
-    /** JioSaavn's rows for the page (Related Playlist, Currently Trending Playlists). */
+    /** JioSaavn's rows for the page (Related Playlist, Currently Trending Playlists, and Artists from its songs). */
     val sections: List<Section> = emptyList(),
+    /** Who made it: "JioSaavn" for editorial playlists. */
+    val owner: String? = null,
+    val followerCount: Long? = null,
+    val shareUrl: String? = null,
 )
 
 /**

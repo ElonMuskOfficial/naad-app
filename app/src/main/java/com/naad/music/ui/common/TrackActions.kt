@@ -6,9 +6,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naad.music.AppContainer
+import com.naad.music.data.library.Library
 import com.naad.music.model.Track
 
-/** What a song row can do beyond playing: like it, queue it, or start a radio from it. */
+/**
+ * What a song row can do beyond playing: like it, queue it, start a radio from it, or add it to one of the user's
+ * playlists ([library]; null where there is none, such as tests).
+ */
 @Stable
 class TrackActions(
     private val likedIds: Set<String>,
@@ -16,6 +20,7 @@ class TrackActions(
     private val onPlayNext: (Track) -> Unit,
     private val onAddToQueue: (Track) -> Unit,
     private val onStartRadio: (Track) -> Unit,
+    val library: Library? = null,
 ) {
     fun isLiked(track: Track): Boolean = track.id in likedIds
     fun toggleLike(track: Track) = onToggleLike(track)
@@ -42,6 +47,7 @@ fun rememberTrackActions(container: AppContainer): TrackActions {
                 container.settings.setAutoplay(true)
                 container.playerConnection.startRadio(track)
             },
+            library = container.library,
         )
     }
 }

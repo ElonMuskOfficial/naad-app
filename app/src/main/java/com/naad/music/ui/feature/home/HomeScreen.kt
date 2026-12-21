@@ -95,7 +95,7 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
                 }
                 if (recent.isNotEmpty()) {
                     item(key = "recently-played") {
-                        RecentlyPlayed(recent.take(RECENT_ON_HOME)) { track ->
+                        RecentlyPlayed(recent.take(RECENT_ON_HOME), onSeeAll = destinations.openRecentlyPlayed) { track ->
                             container.playerConnection.play(recent, recent.indexOf(track), source = "Recently Played")
                         }
                     }
@@ -169,10 +169,9 @@ private fun LanguageChips(languages: List<String>, onRemove: (String) -> Unit, o
 
 /** The songs last played, newest first, as 116 dp cards. */
 @Composable
-private fun RecentlyPlayed(tracks: List<Track>, onPlay: (Track) -> Unit) {
+private fun RecentlyPlayed(tracks: List<Track>, onSeeAll: () -> Unit, onPlay: (Track) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(HeaderToRow)) {
-        // "See all" arrives with My Library's Recently Played page (Phase 6.3).
-        SectionHeader("Recently Played")
+        SectionHeader("Recently Played", onSeeAll = onSeeAll)
         LazyRow(contentPadding = PaddingValues(horizontal = screenMargin()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(tracks) { track -> MediaTile(track, 116.dp, MaterialTheme.shapes.large, onClick = { onPlay(track) }) }
         }

@@ -155,6 +155,23 @@ fun ItemDto.toRadioStation(): RadioStation? {
     )
 }
 
+/**
+ * The main artists of [songs] as artists to open, each once, in song order (the first song's first): the album and
+ * playlist pages' "Artists" row. A "Various Artists" album credits each song's own artists, so this is who is on it.
+ */
+fun songArtists(songs: List<ItemDto>): List<Artist> =
+    songs.flatMap { it.more_info?.artistMap?.primary_artists.orEmpty() }
+        .mapNotNull { ref -> ItemDto(id = ref.id, name = ref.name, image = ref.image).toArtist() }
+        .distinctBy { it.id }
+
+/** JioSaavn writes the copyright and phonogram marks as "(C)" and "(P)"; this shows the real signs. */
+fun copyrightText(text: String?): String? =
+    text.clean()?.replace("(C)", "\u00A9")?.replace("(c)", "\u00A9")?.replace("(P)", "\u2117")?.replace("(p)", "\u2117")
+
+/** A playlist's owner as JioSaavn shows it: `firstname` and `lastname` ("JioSaavn" for its editorial playlists). */
+fun ownerName(firstname: String?, lastname: String?): String? =
+    listOfNotNull(firstname.clean(), lastname.clean()).joinToString(" ").takeIf { it.isNotEmpty() }
+
 /** Maps by `type`; types the app can't show (channels, shows, episodes) become null. */
 fun ItemDto.toEntity(): MediaEntity? = when (type) {
     "song" -> toTrack()

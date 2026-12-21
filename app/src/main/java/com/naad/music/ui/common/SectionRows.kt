@@ -4,14 +4,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.naad.music.model.MediaEntity
 import com.naad.music.model.Section
 import com.naad.music.model.Track
 import com.naad.music.playback.PlayerConnection
 import com.naad.music.ui.Destinations
-import com.naad.music.ui.designsystem.CarouselSection
-import com.naad.music.ui.designsystem.SectionGap
+import com.naad.music.ui.designsystem.SectionBlock
+import com.naad.music.ui.designsystem.SectionSpacing
 
 /**
  * What tapping a card in one of JioSaavn's rows does: a song plays with the rest of the row's songs, a radio station
@@ -27,18 +26,19 @@ fun openFromRow(entity: MediaEntity, row: List<MediaEntity>, player: PlayerConne
 }
 
 /**
- * JioSaavn's rows below an album, playlist or artist page, as the server titles and orders them. They follow track
- * rows, which keep 8 dp of their own, so the first row's gap is reduced by that; later rows are a full [SectionGap]
- * apart.
+ * JioSaavn's rows below an album, playlist or artist page, as the server titles and orders them, each a
+ * [SectionBlock] (no hero carousel: the page's own cover is the hero) one [SectionSpacing] below what comes before it.
+ * A song in a row plays with the row's songs, from the row's title.
  */
 fun LazyListScope.sectionRows(sections: List<Section>, player: PlayerConnection, destinations: Destinations) {
-    itemsIndexed(sections, key = { index, section -> "section-$index-${section.title}" }) { index, section ->
-        CarouselSection(
-            section.title,
-            section.items,
-            onClick = { openFromRow(it, section.items, player, destinations) },
-            Modifier.padding(top = if (index == 0) SectionGap - 8.dp else SectionGap),
+    itemsIndexed(sections, key = { index, section -> "section-$index-${section.key ?: section.title}" }) { index, section ->
+        SectionBlock(
+            section = section,
+            index = index,
+            onClick = { openFromRow(it, section.items, player, destinations, source = section.title) },
             onSeeAll = section.more?.let { more -> { destinations.openSeeAll(section.title, more) } },
+            modifier = Modifier.padding(top = SectionSpacing),
+            allowHero = false,
         )
     }
 }

@@ -164,13 +164,14 @@ class JioSaavnClient internal constructor(
         http.get("content.getAlbumDetails", mapOf("albumid" to stripIdPrefix(albumId))).flatMap { body ->
             decode<ListDetailsDto>(body).flatMap { dto ->
                 val album = dto.asItem().toAlbum() ?: return@flatMap bad()
+                val artists = Section(ARTISTS_ROW, songArtists(dto.list), key = ARTISTS_KEY)
                 SourceResult.Success(
                     AlbumDetails(
                         album = album,
-                        copyright = dto.more_info?.copyright_text?.let(::decodeHtmlEntities)?.trim()
-                            ?.takeIf { it.isNotEmpty() },
+                        copyright = copyrightText(dto.more_info?.copyright_text),
                         tracks = dto.list.mapNotNull { it.toTrack() },
-                        sections = pageSections(pageToken(dto.perma_url), "album"),
+                        sections = pageSections(pageToken(dto.perma_url), "album", own = listOf(artists), selfId = album.id),
+                        shareUrl = dto.perma_url?.takeIf { it.startsWith("https://") },
                     ),
                 )
             }
@@ -181,14 +182,26 @@ class JioSaavnClient internal constructor(
             decode<ArtistPageDto>(body).flatMap { dto ->
                 val artist = ItemDto(id = dto.artistId, name = dto.name, image = dto.image).toArtist()
                     ?: return@flatMap bad()
+                val topAlbums = dto.topAlbums?.albums.orEmpty().mapNotNull { it.toAlbum() }
                 SourceResult.Success(
                     ArtistDetails(
                         artist = artist,
                         subtitle = dto.subtitle?.takeIf { it.isNotBlank() },
                         topSongs = dto.topSongs?.songs.orEmpty().mapNotNull { it.toTrack() },
                         songCount = dto.topSongs?.total?.toIntOrNull(),
-                        topAlbums = dto.topAlbums?.albums.orEmpty().mapNotNull { it.toAlbum() },
-                        sections = pageSections(pageToken(dto.urls?.songs), "artist"),
+                        topAlbums = topAlbums,
+                        // The page's Top Albums module points at the artist call's own albums (source "client").
+                        sections = pageSections(
+                            pageToken(dto.urls?.songs),
+                            "artist",
+                            own = listOf(Section(TOP_ALBUMS_ROW, topAlbums, key = TOP_ALBUMS_KEY)),
+                            selfId = artist.id,
+                        ),
+                        followerCount = dto.follower_count?.toLongOrNull(),
+                        isVerified = dto.isVerified == "true",
+                        language = dto.dominantLanguage?.takeIf { it.isNotBlank() },
+                        hasRadio = dto.isRadioPresent == "true",
+                        shareUrl = dto.urls?.songs?.takeIf { it.startsWith("https://") },
                     ),
                 )
             }
@@ -309,23 +322,31 @@ class JioSaavnClient internal constructor(
             val item = dto.asItem()
             val playlist = item.toPlaylist() ?: return@flatMap bad()
             val total = dto.list_count?.toIntOrNull() ?: playlist.songCount ?: 0
-            val tracks = dto.list.mapNotNull { it.toTrack() }.toMutableList()
-            val seen = tracks.mapTo(HashSet()) { it.id }
+            val items = dto.list.filter { it.toTrack() != null }.toMutableList()
+            val seen = items.mapTo(HashSet()) { it.id }
             var page = 1
-            while (tracks.size < total && page < MAX_PLAYLIST_PAGES) {
+            while (items.size < total && page < MAX_PLAYLIST_PAGES) {
                 page++
                 val more = (playlistPage(rawId, page) as? SourceResult.Success)?.value?.list.orEmpty()
-                    .mapNotNull { it.toTrack() }
-                    .filter { seen.add(it.id) }
+                    .filter { it.toTrack() != null && seen.add(it.id) }
                 if (more.isEmpty()) break
-                tracks += more
+                items += more
             }
+            val tracks = items.mapNotNull { it.toTrack() }
             SourceResult.Success(
                 PlaylistDetails(
                     playlist = playlist.copy(songCount = playlist.songCount ?: dto.list_count?.toIntOrNull()),
                     description = cleanDescription(dto.header_desc),
                     tracks = tracks,
-                    sections = pageSections(pageToken(dto.perma_url), "playlist"),
+                    sections = pageSections(
+                        pageToken(dto.perma_url),
+                        "playlist",
+                        own = listOf(Section(ARTISTS_ROW, songArtists(items), key = ARTISTS_KEY)),
+                        selfId = playlist.id,
+                    ),
+                    owner = ownerName(dto.more_info?.firstname, dto.more_info?.lastname),
+                    followerCount = dto.more_info?.follower_count?.toLongOrNull(),
+                    shareUrl = dto.perma_url?.takeIf { it.startsWith("https://") },
                 ),
             )
         }
@@ -400,16 +421,27 @@ class JioSaavnClient internal constructor(
      * then [moduleSections]. These rows are a bonus, so any failure gives no rows rather than failing the page. The
      * page's own data (`list`, `artists`, and the artist's songs and albums, marked `client`) is already shown and skipped.
      */
-    private suspend fun pageSections(token: String?, type: String): List<Section> {
-        if (token == null) return emptyList()
-        return (pageSectionsResult(token, type) as? SourceResult.Success)?.value.orEmpty()
+    private suspend fun pageSections(
+        token: String?,
+        type: String,
+        own: List<Section> = emptyList(),
+        selfId: String? = null,
+    ): List<Section> {
+        val sections = token?.let { (pageSectionsResult(it, type, own, selfId) as? SourceResult.Success)?.value }
+        // Without the page's modules, its own rows still show, after the songs.
+        return sections ?: own.filter { it.items.isNotEmpty() }
     }
 
     /** [pageSections], keeping a failed `webapi.get` call as a failure. */
-    private suspend fun pageSectionsResult(token: String, type: String): SourceResult<List<Section>> {
+    private suspend fun pageSectionsResult(
+        token: String,
+        type: String,
+        own: List<Section> = emptyList(),
+        selfId: String? = null,
+    ): SourceResult<List<Section>> {
         // The smallest page: only the modules and the data they point at are used.
         val params = mapOf("token" to token, "type" to type, "p" to "1", "n" to "1", "n_song" to "1", "n_album" to "1")
-        return http.get("webapi.get", params, retry = false, web = true).map { moduleSections(it) }
+        return http.get("webapi.get", params, retry = false, web = true).map { moduleSections(it, own, selfId) }
     }
 
     /**
@@ -417,8 +449,12 @@ class JioSaavnClient internal constructor(
      * either a key of the same response holding its items, or another call to make with `source_params` (run in
      * parallel, at most [MAX_PARALLEL_MODULES] at a time). A module that fails, or whose items the app can't show
      * (podcasts), is left out.
+     *
+     * A page passes its [own] rows (the Artists of an album or playlist, an artist's Top Albums): each takes the place
+     * and title of the module with its [Section.key], and one JioSaavn has no module for goes at the end. [selfId], the
+     * page's own album or playlist, is taken out of every row (Top Albums from Same Year lists the album itself).
      */
-    private suspend fun moduleSections(body: JsonObject): List<Section> {
+    private suspend fun moduleSections(body: JsonObject, own: List<Section> = emptyList(), selfId: String? = null): List<Section> {
         val modules = (body["modules"] as? JsonObject)?.entries.orEmpty()
             .mapNotNull { (key, value) -> (value as? JsonObject)?.let { key to it } }
             .sortedBy { (_, module) -> module.text("position")?.toIntOrNull() ?: Int.MAX_VALUE }
@@ -429,13 +465,18 @@ class JioSaavnClient internal constructor(
                     val title = module.text("title")?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() }
                         ?: return@async null
                     val source = module.text("source") ?: key
-                    if (source in PAGE_OWN_SOURCES) return@async null
-                    val items = body[source] ?: if ('.' in source) {
-                        permits.withPermit { fetchModule(source, module["source_params"] as? JsonObject) }
+                    val ownRow = own.firstOrNull { it.key == key }
+                    val entities = if (ownRow != null) {
+                        ownRow.items
                     } else {
-                        null
-                    }
-                    val entities = itemArray(items)?.mapNotNull { itemOrNull(it)?.toEntity() }.orEmpty()
+                        if (source in PAGE_OWN_SOURCES) return@async null
+                        val items = body[source] ?: if ('.' in source) {
+                            permits.withPermit { fetchModule(source, module["source_params"] as? JsonObject) }
+                        } else {
+                            null
+                        }
+                        itemArray(items)?.mapNotNull { itemOrNull(it)?.toEntity() }.orEmpty()
+                    }.filter { it.id != selfId }
                     if (entities.isEmpty()) null else Section(
                         title, entities, key = key, more = moreLink(module),
                         subtitle = module.text("subtitle")?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() },
@@ -443,7 +484,7 @@ class JioSaavnClient internal constructor(
                     )
                 }
             }.awaitAll().filterNotNull()
-        }
+        }.let { rows -> rows + own.filter { row -> row.key !in modules.map { it.first } && row.items.isNotEmpty() } }
     }
 
     /** A module's `view_more` (`{"api": …, "page_param": "p", "size_param": "n"}`), when it has one. */
@@ -561,8 +602,14 @@ class JioSaavnClient internal constructor(
         /** Module calls in flight at once on one page. */
         const val MAX_PARALLEL_MODULES = 4
 
-        /** Module sources for data the page already shows itself. */
+        /** Module sources for data the page already shows itself, or passes in as its own rows. */
         val PAGE_OWN_SOURCES = setOf("client", "list", "artists")
+
+        /** The page's own rows: their module keys, and their titles when JioSaavn has no module for them. */
+        const val ARTISTS_KEY = "artists"
+        const val ARTISTS_ROW = "Artists"
+        const val TOP_ALBUMS_KEY = "topAlbums"
+        const val TOP_ALBUMS_ROW = "Top Albums"
 
         /** Songs per `webradio.getSong` call; the official app asks for 20. */
         const val RADIO_BATCH = 20
@@ -736,7 +783,7 @@ class JioSaavnClient internal constructor(
         null
     }
 
-    private object PodcastPaging {
+    internal object PodcastPaging {
         /** Episodes per show page and per `show.getAllEpisodes` page. */
         const val SHOW_EPISODES_PAGE = 20
 

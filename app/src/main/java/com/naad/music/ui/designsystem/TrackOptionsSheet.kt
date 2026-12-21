@@ -17,7 +17,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -37,10 +41,23 @@ import kotlinx.coroutines.launch
  * close button beside it, then a divider and the actions. Opened from a song row's ⋮ and from the full player's ⋮.
  * Choosing an action closes the sheet first, with its slide-down, and then runs it; the like toggle keeps it open.
  * "Go to album" and "Go to artist" appear when the song has an album id / artist ids ([LocalTrackNavigation]).
+ * "Add to Playlist" (when [TrackActions.library] is set) swaps this sheet for [AddToPlaylistSheet]; [onRemoveFromPlaylist]
+ * adds "Remove from Playlist", for songs listed in one of the user's playlists.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackOptionsSheet(track: Track, actions: TrackActions, onDismiss: () -> Unit) {
+fun TrackOptionsSheet(
+    track: Track,
+    actions: TrackActions,
+    onDismiss: () -> Unit,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
+) {
+    var choosingPlaylist by rememberSaveable { mutableStateOf(false) }
+    val library = actions.library
+    if (choosingPlaylist && library != null) {
+        AddToPlaylistSheet(track, library, onDismiss)
+        return
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -103,6 +120,23 @@ fun TrackOptionsSheet(track: Track, actions: TrackActions, onDismiss: () -> Unit
             colors = transparent,
             content = { Text("Add to queue") },
         )
+        if (library != null) {
+            ListItem(
+                // This sheet slides away and the playlist sheet takes its place.
+                onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { choosingPlaylist = true } },
+                leadingContent = { Icon(painterResource(R.drawable.ic_format_list_bulleted_add), contentDescription = null) },
+                colors = transparent,
+                content = { Text("Add to Playlist") },
+            )
+        }
+        if (onRemoveFromPlaylist != null) {
+            ListItem(
+                onClick = { close(onRemoveFromPlaylist) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_playlist_remove), contentDescription = null) },
+                colors = transparent,
+                content = { Text("Remove from Playlist") },
+            )
+        }
         ListItem(
             onClick = { close { actions.startRadio(track) } },
             leadingContent = { Icon(painterResource(R.drawable.ic_radio), contentDescription = null) },

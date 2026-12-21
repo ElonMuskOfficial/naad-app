@@ -1,5 +1,6 @@
 package com.naad.music.ui.feature.player
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +87,6 @@ private val PlayerMargin = 24.dp
 fun FullPlayerScreen(
     container: AppContainer,
     onCollapse: () -> Unit,
-    onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by container.playerConnection.state.collectAsStateWithLifecycle()
@@ -93,13 +94,25 @@ fun FullPlayerScreen(
     val likedIds by container.likedSongs.likedIds.collectAsStateWithLifecycle()
     val actions = rememberTrackActions(container)
     var optionsOpen by remember { mutableStateOf(false) }
-    var lyricsOpen by remember { mutableStateOf(false) }
-    var relatedOpen by remember { mutableStateOf(false) }
+    // Lyrics, Queue or Recommended, shown in place of the player; Back (or the arrow, or the mini player) returns.
+    var page by rememberSaveable { mutableStateOf<PlayerPage?>(null) }
+    BackHandler(enabled = page != null) { page = null }
 
     val track = state.track
     if (track == null) {
         // Nothing left to show (the queue ended or the service stopped): close ourselves.
         LaunchedEffect(Unit) { onCollapse() }
+        return
+    }
+
+    page?.let { open ->
+        PlayerSubPage(open, container, onBack = { page = null }) {
+            when (open) {
+                PlayerPage.Lyrics -> LyricsPage(track, container.jioSaavn, player)
+                PlayerPage.Queue -> QueuePage(container)
+                PlayerPage.Recommended -> RecommendedPage(track, container)
+            }
+        }
         return
     }
 
@@ -133,15 +146,13 @@ fun FullPlayerScreen(
             Spacer(Modifier.weight(1f))
         }
         BottomActions(
-            onLyrics = if (track.hasLyrics == false) null else ({ lyricsOpen = true }),
-            onQueue = onOpenQueue,
-            onRecommended = { relatedOpen = true },
+            onLyrics = if (track.hasLyrics == false) null else ({ page = PlayerPage.Lyrics }),
+            onQueue = { page = PlayerPage.Queue },
+            onRecommended = { page = PlayerPage.Recommended },
         )
     }
 
     if (optionsOpen) TrackOptionsSheet(track, actions, onDismiss = { optionsOpen = false })
-    if (lyricsOpen) LyricsSheet(track, container.jioSaavn, player, onDismiss = { lyricsOpen = false })
-    if (relatedOpen) RelatedSheet(track, container, onDismiss = { relatedOpen = false })
 }
 
 /** Collapse, "Playing from <source>" in the middle, and ⋮; below the status bar (the sheet runs under it). */
