@@ -12,6 +12,16 @@ import com.naad.music.model.Track
 data class QueueItem(val key: String, val track: Track, val autoplay: Boolean = false, val stationId: String? = null)
 
 /**
+ * Where "Play Next" in the queue moves the song at [index]: right after the current song. Null when there is nothing
+ * to move: the song is the current one or already next, or an index is out of range.
+ */
+fun playNextTarget(currentIndex: Int, index: Int, count: Int): Int? {
+    if (currentIndex !in 0 until count || index !in 0 until count) return null
+    val target = currentIndex + 1
+    return if (index > target) target else null
+}
+
+/**
  * Where "Add to Queue" puts a song: after the user's own songs, before the radio songs that follow the current one.
  * A user wouldn't expect their song to wait behind a whole batch of autoplay songs. [autoplay] is per queue index.
  */

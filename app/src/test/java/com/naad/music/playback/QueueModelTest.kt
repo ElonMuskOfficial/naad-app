@@ -43,4 +43,18 @@ class QueueModelTest {
         // [r0, a(current), b] -> end.
         assertEquals(3, addToQueueIndex(listOf(true, false, false), currentIndex = 1))
     }
+
+    @Test
+    fun `Play Next in the queue moves a later song right after the current one`() {
+        assertEquals(3, playNextTarget(currentIndex = 2, index = 6, count = 10))
+    }
+
+    @Test
+    fun `Play Next has nothing to do for the current song, the next one, or bad indices`() {
+        assertEquals(null, playNextTarget(currentIndex = 2, index = 3, count = 10))
+        assertEquals(null, playNextTarget(currentIndex = 2, index = 2, count = 10))
+        assertEquals(null, playNextTarget(currentIndex = 2, index = 1, count = 10))
+        assertEquals(null, playNextTarget(currentIndex = -1, index = 4, count = 10))
+        assertEquals(null, playNextTarget(currentIndex = 2, index = 10, count = 10))
+    }
 }

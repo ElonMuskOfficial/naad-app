@@ -1,5 +1,11 @@
 package com.naad.music.ui.feature.player
 
+import com.naad.music.ui.common.TrackActions
+import com.naad.music.ui.common.rememberTrackActions
+import com.naad.music.ui.designsystem.TrackOptionsSheet
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,8 +53,9 @@ import com.naad.music.ui.designsystem.screenMargin
  * - **Up Next**: the user's own songs after it;
  * - **Autoplay**: the switch with JioSaavn's description, then the songs the radio added. While Shuffle or Repeat is
  *   on the radio doesn't add songs, and the page says so.
- * Tap a song to jump to it; swipe it left or right to remove it (a message offers Undo, and removing a radio song
- * tells its station). Songs already played aren't listed.
+ * Tap a song to jump to it. Each song's ⋮ opens its options with Play Next (moves it up) and Remove from Queue; swiping it left or right is a
+ * shortcut for the same (a message offers Undo, and removing a radio song tells its station). Songs already played
+ * aren't listed.
  */
 @Composable
 fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerColor: Color = MaterialTheme.colorScheme.surface) {
@@ -56,6 +63,7 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerC
     val state by player.state.collectAsStateWithLifecycle()
     val autoplayOn by container.settings.autoplay.collectAsStateWithLifecycle()
     val snackbars = LocalSnackbars.current
+    val actions = rememberTrackActions(container)
     val queue = state.queue
     val current = state.currentIndex
     if (queue.isEmpty() || current !in queue.indices) {
@@ -91,9 +99,11 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerC
                 val item = queue[index]
                 QueueRow(
                     containerColor = containerColor,
+                    actions = actions,
                     item = item,
                     onClick = { player.skipTo(index) },
                     onRemove = { remove(index, item) },
+                    onPlayNext = if (index == current + 1) null else ({ player.playQueueItemNext(index) }),
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -109,9 +119,11 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerC
             val item = queue[index]
             QueueRow(
                 containerColor = containerColor,
+                actions = actions,
                 item = item,
                 onClick = { player.skipTo(index) },
                 onRemove = { remove(index, item) },
+                onPlayNext = if (index == current + 1) null else ({ player.playQueueItemNext(index) }),
                 modifier = Modifier.animateItem(),
             )
         }
@@ -144,14 +156,16 @@ private fun AutoplayHeader(on: Boolean, paused: Boolean, onToggle: (Boolean) -> 
     }
 }
 
-/** A song in Up Next or Autoplay: Material's swipe-to-dismiss around a [SongListItem]. */
+/** A song in Up Next or Autoplay: Material's swipe-to-dismiss around a [SongListItem], with ⋮ for its options. */
 @Composable
 private fun QueueRow(
     // What the page sits on: rows are opaque (a swiped row uncovers the remove strip), in the same colour.
     containerColor: Color,
+    actions: TrackActions,
     item: QueueItem,
     onClick: () -> Unit,
     onRemove: () -> Unit,
+    onPlayNext: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     // A plain (not saved) state: a saved one would bring back a song restored by Undo in its swiped-away state.
@@ -163,7 +177,20 @@ private fun QueueRow(
         onDismiss = { onRemove() },
         backgroundContent = { RemoveBackground(swipeState.dismissDirection) },
     ) {
-        SongListItem(item.track, onClick = onClick, modifier = Modifier.background(containerColor))
+        var menuOpen by remember { mutableStateOf(false) }
+        SongListItem(
+            item.track,
+            onClick = onClick,
+            modifier = Modifier.background(containerColor),
+            trailing = {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options for ${item.track.title}")
+                }
+            },
+        )
+        if (menuOpen) {
+            TrackOptionsSheet(item.track, actions, onDismiss = { menuOpen = false }, onRemoveFromQueue = onRemove, onPlayNextInQueue = onPlayNext)
+        }
     }
 }
 

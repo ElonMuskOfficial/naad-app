@@ -28,8 +28,11 @@ private enum class SongSheet { Menu, AddToPlaylist, Artists }
 /**
  * A song row's ⋮: the same sheet as Now Playing's (Figma "Now Playing · More options") with the actions that make sense
  * from a list: the song header, then Like, Play Next, Add to Queue, Add to Playlist (and Remove from Playlist in the
- * user's own playlists), Song Radio, Album and Artists, with JioSaavn's names. Choosing an action slides the sheet away
- * first; Like keeps it open; Add to Playlist and (for a song with several artists) Artists open their sheet in its place.
+ * user's own playlists), Song Radio, Album and Artists, with JioSaavn's names. In the queue ([onRemoveFromQueue]) Play
+ * Next moves the song up ([onPlayNextInQueue], absent for the song already next) and Remove from Queue replaces Add to
+ * Queue, since the song is already queued. Choosing an action
+ * slides the sheet away first; Like keeps it open; Add to Playlist and (for a song with several artists) Artists open
+ * their sheet in its place.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +41,8 @@ fun TrackOptionsSheet(
     actions: TrackActions,
     onDismiss: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
+    onRemoveFromQueue: (() -> Unit)? = null,
+    onPlayNextInQueue: (() -> Unit)? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(SongSheet.Menu) }
     val library = actions.library
@@ -69,8 +74,15 @@ fun TrackOptionsSheet(
                 if (liked) "Remove from Liked Songs" else "Like",
                 if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite,
             ) { actions.toggleLike(track) }
-            OptionRow("Play Next", R.drawable.ic_playlist_play) { close { actions.playNext(track) } }
-            OptionRow("Add to Queue", R.drawable.ic_queue_music) { close { actions.addToQueue(track) } }
+            if (onRemoveFromQueue != null) {
+                if (onPlayNextInQueue != null) {
+                    OptionRow("Play Next", R.drawable.ic_playlist_play) { close(onPlayNextInQueue) }
+                }
+                OptionRow("Remove from Queue", R.drawable.ic_delete) { close(onRemoveFromQueue) }
+            } else {
+                OptionRow("Play Next", R.drawable.ic_playlist_play) { close { actions.playNext(track) } }
+                OptionRow("Add to Queue", R.drawable.ic_queue_music) { close { actions.addToQueue(track) } }
+            }
             if (library != null) {
                 OptionRow("Add to Playlist", R.drawable.ic_playlist_add) { open(SongSheet.AddToPlaylist) }
             }

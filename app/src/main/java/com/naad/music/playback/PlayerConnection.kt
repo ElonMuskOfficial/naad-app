@@ -289,6 +289,21 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
         c.addMediaItem(index.coerceIn(0, c.mediaItemCount), mediaItem)
     }
 
+    /**
+     * Moves the queued song at [index] to play right after the current one ([playNextTarget]). An Autoplay suggestion
+     * moved this way becomes one of the user's own songs: they chose it.
+     */
+    fun playQueueItemNext(index: Int) = withController { c ->
+        val target = playNextTarget(c.currentMediaItemIndex, index, c.mediaItemCount) ?: return@withController
+        val item = c.getMediaItemAt(index)
+        if (QueueBuilder.isAutoplay(item)) {
+            c.removeMediaItem(index)
+            c.addMediaItem(target, QueueBuilder.mediaItem(QueueBuilder.track(item)))
+        } else {
+            c.moveMediaItem(index, target)
+        }
+    }
+
     /** Jumps to the song at [index] in the queue and plays it. */
     fun skipTo(index: Int) = withController { c ->
         if (index in 0 until c.mediaItemCount) {
