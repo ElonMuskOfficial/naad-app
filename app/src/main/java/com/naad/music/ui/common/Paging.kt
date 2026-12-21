@@ -4,7 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,13 +58,14 @@ fun LoadMoreEffect(listState: LazyListState, onLoadMore: () -> Unit) {
 }
 
 /** The last row of a list that loads in pages: a spinner while the next page loads, or Retry if it failed. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadingMoreRow(failed: Boolean, onRetry: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
         if (failed) {
             TextButton(onClick = onRetry) { Text("Couldn't load more. Retry") }
         } else {
-            CircularProgressIndicator()
+            LoadingIndicator()
         }
     }
 }

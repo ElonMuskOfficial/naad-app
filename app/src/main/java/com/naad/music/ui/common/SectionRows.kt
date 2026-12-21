@@ -17,10 +17,10 @@ import com.naad.music.ui.designsystem.SectionGap
  * What tapping a card in one of JioSaavn's rows does: a song plays with the rest of the row's songs, a radio station
  * starts, anything else opens its page.
  */
-fun openFromRow(entity: MediaEntity, row: List<MediaEntity>, player: PlayerConnection, destinations: Destinations) {
+fun openFromRow(entity: MediaEntity, row: List<MediaEntity>, player: PlayerConnection, destinations: Destinations, source: String? = null) {
     if (entity is Track) {
         val tracks = row.filterIsInstance<Track>()
-        player.play(tracks, tracks.indexOf(entity))
+        player.play(tracks, tracks.indexOf(entity), source = source)
     } else {
         destinations.open(entity)
     }

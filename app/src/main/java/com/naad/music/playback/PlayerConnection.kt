@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -39,6 +40,12 @@ data class PlayerState(
      * timeline. The mini player swipes through songs in this order.
      */
     val playOrder: List<Int> = emptyList(),
+    /**
+     * Where the music comes from, for Now Playing's "Playing from": the row, album, playlist or station it was
+     * started from, or "Autoplay" once the radio plays on after the user's own songs. Null when unknown (a queue
+     * restored after a restart).
+     */
+    val source: String? = null,
 ) {
     val mediaId: String? get() = track?.id
 }
@@ -136,11 +143,15 @@ class PlayerConnection(context: Context) {
         cachedPlayOrder = emptyList()
     }
 
-    /** Plays [tracks] starting at [startIndex]; the queue is just that list (album, playlist, results). */
-    fun play(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false) {
+    /**
+     * Plays [tracks] starting at [startIndex]; the queue is just that list (album, playlist, results). [source] is what
+     * Now Playing shows under "Playing from" (Media3's playlist title).
+     */
+    fun play(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false, source: String? = null) {
         if (tracks.isEmpty()) return
         val items = QueueBuilder.build(tracks)
         withController { c ->
+            c.playlistMetadata = MediaMetadata.Builder().setTitle(source).build()
             c.shuffleModeEnabled = shuffle
             c.setMediaItems(items, startIndex.coerceIn(items.indices), /* startPositionMs = */ 0L)
             c.prepare()
@@ -153,6 +164,7 @@ class PlayerConnection(context: Context) {
      * station made from it. Repeat and shuffle are turned off, since autoplay doesn't run with either on.
      */
     fun startRadio(track: Track) = withController { c ->
+        c.playlistMetadata = MediaMetadata.Builder().setTitle("${track.title} Radio").build()
         c.repeatMode = Player.REPEAT_MODE_OFF
         c.shuffleModeEnabled = false
         c.setMediaItems(listOf(QueueBuilder.mediaItem(track)), 0, 0L)
@@ -218,6 +230,7 @@ class PlayerConnection(context: Context) {
         if (tracks.isEmpty()) return
         val items = tracks.map { QueueBuilder.mediaItem(it, autoplay = true, stationId = stationId) }
         withController { c ->
+            c.playlistMetadata = MediaMetadata.Builder().setTitle(title).build()
             c.repeatMode = Player.REPEAT_MODE_OFF
             c.shuffleModeEnabled = false
             c.setMediaItems(items, 0, 0L)
@@ -299,6 +312,18 @@ class PlayerConnection(context: Context) {
             queue = cachedQueue,
             currentIndex = if (item == null) -1 else player.currentMediaItemIndex,
             playOrder = cachedPlayOrder,
+            source = playingFrom(
+                queueTitle = player.playlistMetadata.title?.toString()?.takeIf { it.isNotBlank() },
+                currentIsAutoplay = item != null && QueueBuilder.isAutoplay(item),
+                queueHasUserSongs = cachedQueue.any { !it.autoplay },
+            ),
         )
     }
 }
+
+/**
+ * Now Playing's "Playing from": "Autoplay" while the radio plays on after the user's own songs; otherwise the queue's
+ * title (a Home station's queue is all radio songs, and its title is the station's).
+ */
+internal fun playingFrom(queueTitle: String?, currentIsAutoplay: Boolean, queueHasUserSongs: Boolean): String? =
+    if (currentIsAutoplay && queueHasUserSongs) "Autoplay" else queueTitle

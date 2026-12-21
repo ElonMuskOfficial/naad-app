@@ -45,24 +45,26 @@ class UiHelpersTest {
     }
 
     @Test
-    fun `entity text`() {
+    fun `entity text follows the design's subtitle rule`() {
+        // JioSaavn's subtitle first; a song shows all its main artists; otherwise what the item is.
         val track = Track("saavn:1", "Kesariya", "Pritam, Arijit Singh", "Brahmastra", null, 268, null)
         assertEquals("Kesariya", track.titleText())
         assertEquals("Pritam, Arijit Singh", track.subtitleText())
-        assertNull(track.copy(artists = "").subtitleText())
+        assertEquals("Song", track.copy(artists = "").subtitleText())
 
         val album = Album("saavn:2", "Brahmastra", "Pritam", "2022", null)
-        assertEquals("Pritam · 2022", album.subtitleText())
-        assertEquals("2022", album.copy(artists = "").subtitleText())
-        assertNull(album.copy(artists = "", year = null).subtitleText())
+        assertEquals("Pritam", album.subtitleText())
+        assertEquals("Hindi Film", album.copy(subtitle = "Hindi Film").subtitleText())
+        assertEquals("Album · 8 songs", album.copy(artists = "", songCount = 8).subtitleText())
+        assertEquals("Album", album.copy(artists = "", songCount = 1).subtitleText())
+        assertEquals("Album", album.copy(artists = "").subtitleText())
 
         val artist = Artist("saavn:3", "Arijit Singh", null)
         assertEquals("Arijit Singh", artist.titleText())
         assertEquals("Artist", artist.subtitleText())
 
-        assertEquals("30 songs", Playlist("saavn:4", "Mix", 30, null).subtitleText())
-        assertEquals("1 song", Playlist("saavn:4", "Mix", 1, null).subtitleText())
-        assertEquals("Playlist", Playlist("saavn:4", "Mix", null, null).subtitleText())
+        assertEquals("Just Updated", Playlist("saavn:4", "Mix", 30, null, subtitle = "Just Updated").subtitleText())
+        assertEquals("Playlist", Playlist("saavn:4", "Mix", 30, null).subtitleText())
     }
 
     @Test

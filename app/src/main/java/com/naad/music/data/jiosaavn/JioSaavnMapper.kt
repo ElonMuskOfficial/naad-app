@@ -109,6 +109,8 @@ fun ItemDto.toAlbum(): Album? {
         artists = artistsText(),
         year = year?.takeIf { it.isNotBlank() },
         imageUrl = image.toImageUrl(),
+        subtitle = subtitle.clean(),
+        songCount = more_info?.song_count?.toIntOrNull(),
     )
 }
 
@@ -126,6 +128,7 @@ fun ItemDto.toPlaylist(): Playlist? {
         title = title,
         songCount = more_info?.song_count?.toIntOrNull(),
         imageUrl = image.toImageUrl(),
+        subtitle = subtitle.clean(),
     )
 }
 

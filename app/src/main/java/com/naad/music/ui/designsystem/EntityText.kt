@@ -18,11 +18,16 @@ fun MediaEntity.titleText(): String = when (this) {
     is PodcastShow -> title
 }
 
-fun MediaEntity.subtitleText(): String? = when (this) {
-    is Track -> artists.ifEmpty { null }
-    is Album -> listOfNotNull(artists.ifEmpty { null }, year).joinToString(" · ").ifEmpty { null }
+/**
+ * The line under a card's title (the approved design's rule): JioSaavn's own subtitle when it sends one; for a song, all
+ * its main artists; otherwise what the item is ("Album · 8 songs", "Playlist", "Song"), so every card has a second line
+ * telling what tapping it opens.
+ */
+fun MediaEntity.subtitleText(): String = when (this) {
+    is Track -> artists.ifEmpty { "Song" }
+    is Album -> subtitle ?: artists.ifEmpty { null } ?: songCount?.takeIf { it > 1 }?.let { "Album · $it songs" } ?: "Album"
     is Artist -> "Artist"
-    is Playlist -> songCount?.let { if (it == 1) "1 song" else "$it songs" } ?: "Playlist"
+    is Playlist -> subtitle ?: "Playlist"
     is RadioStation -> subtitle ?: "Radio"
     is PodcastShow -> subtitle ?: "Podcast"
 }

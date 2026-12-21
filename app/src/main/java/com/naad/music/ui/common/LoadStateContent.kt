@@ -6,7 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.naad.music.data.SourceError
 
 /** Loading spinner, error with Retry, or [content]. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> LoadStateContent(
     state: LoadState<T>,
@@ -26,7 +28,7 @@ fun <T> LoadStateContent(
 ) {
     when (state) {
         LoadState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            LoadingIndicator()
         }
         is LoadState.Failed -> ErrorMessage(state.error, onRetry, modifier)
         is LoadState.Loaded -> content(state.value)

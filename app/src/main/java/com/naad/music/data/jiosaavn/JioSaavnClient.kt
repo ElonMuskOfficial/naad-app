@@ -436,7 +436,11 @@ class JioSaavnClient internal constructor(
                         null
                     }
                     val entities = itemArray(items)?.mapNotNull { itemOrNull(it)?.toEntity() }.orEmpty()
-                    if (entities.isEmpty()) null else Section(title, entities, key = key, more = moreLink(module))
+                    if (entities.isEmpty()) null else Section(
+                        title, entities, key = key, more = moreLink(module),
+                        subtitle = module.text("subtitle")?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() },
+                        scrollType = module.text("scroll_type")?.takeIf { it.isNotBlank() },
+                    )
                 }
             }.awaitAll().filterNotNull()
         }

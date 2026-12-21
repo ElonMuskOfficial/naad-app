@@ -46,6 +46,9 @@ data class Album(
     val artists: String,
     val year: String?,
     override val imageUrl: String?,
+    /** JioSaavn's own line under the title in its rows, when it sends one. */
+    val subtitle: String? = null,
+    val songCount: Int? = null,
 ) : MediaEntity
 
 data class Artist(
@@ -59,6 +62,8 @@ data class Playlist(
     val title: String,
     val songCount: Int?,
     override val imageUrl: String?,
+    /** JioSaavn's own line under the title ("Just Updated", "217 Followers"), when it sends one. */
+    val subtitle: String? = null,
 ) : MediaEntity
 
 /**
@@ -91,6 +96,10 @@ data class Section(
     val items: List<MediaEntity>,
     val key: String? = null,
     val more: MoreLink? = null,
+    /** JioSaavn's line under the row title ("Most heard in India"), when it sends one. */
+    val subtitle: String? = null,
+    /** JioSaavn's layout hint for the row (`SS_Condensed`: one row, `SS_Condensed_Double`: two rows). */
+    val scrollType: String? = null,
 )
 
 /** A row's full list, as a module's `view_more` describes it: the call, and the names of its page and size parameters. */
