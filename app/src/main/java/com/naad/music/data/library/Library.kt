@@ -20,14 +20,19 @@ data class SavedItem(val id: String, val kind: SavedKind, val title: String, val
 enum class PlaylistNameError(val message: String) {
     Blank("Playlist name cannot be empty or have only blank spaces!"),
     LikedSongs("Playlist cannot be named \"Liked Songs\""),
+    Duplicate("Playlist by the same name already exists."),
 }
 
-/** Checks a new playlist name; returns the trimmed name, or why it is refused. */
-fun checkPlaylistName(name: String): Result<String> {
+/**
+ * Checks a new playlist name against the rules and the user's [otherNames] (their other playlists; letter case doesn't
+ * make a name different); returns the trimmed name, or why it is refused.
+ */
+fun checkPlaylistName(name: String, otherNames: Collection<String> = emptyList()): Result<String> {
     val trimmed = name.trim()
     return when {
         trimmed.isEmpty() -> Result.failure(PlaylistNameException(PlaylistNameError.Blank))
         trimmed.equals(LIKED_SONGS, ignoreCase = true) -> Result.failure(PlaylistNameException(PlaylistNameError.LikedSongs))
+        otherNames.any { it.trim().equals(trimmed, ignoreCase = true) } -> Result.failure(PlaylistNameException(PlaylistNameError.Duplicate))
         else -> Result.success(trimmed)
     }
 }
@@ -35,6 +40,9 @@ fun checkPlaylistName(name: String): Result<String> {
 class PlaylistNameException(val error: PlaylistNameError) : IllegalArgumentException(error.message)
 
 private const val LIKED_SONGS = "Liked Songs"
+
+/** No playlist has this id (Room's ids start at 1): "every playlist" for [UserPlaylistDao.namesExcept]. */
+private const val NO_PLAYLIST = 0L
 
 /** Songs kept in Recently Played; older plays drop off. */
 internal const val RECENTLY_PLAYED_LIMIT = 200
@@ -95,13 +103,17 @@ class Library internal constructor(
 
     fun playlistSongs(playlistId: Long): Flow<List<Track>> = db.playlists().songs(playlistId).map { rows -> rows.map { it.track.toTrack() } }
 
-    /** Creates a playlist; fails with a [PlaylistNameException] for a blank name or "Liked Songs". Returns its id. */
-    suspend fun createPlaylist(name: String): Result<Long> = checkPlaylistName(name).map { valid ->
+    /**
+     * Creates a playlist; fails with a [PlaylistNameException] for a blank name, "Liked Songs" or the name of another of
+     * the user's playlists. Returns its id.
+     */
+    suspend fun createPlaylist(name: String): Result<Long> = checkPlaylistName(name, db.playlists().namesExcept(NO_PLAYLIST)).map { valid ->
         val now = clock()
         db.playlists().insertPlaylist(UserPlaylistEntity(name = valid, createdAt = now, updatedAt = now))
     }
 
-    suspend fun renamePlaylist(id: Long, name: String): Result<Unit> = checkPlaylistName(name).map { valid ->
+    /** Renames a playlist, by the same rules as [createPlaylist] (keeping its own name is fine). */
+    suspend fun renamePlaylist(id: Long, name: String): Result<Unit> = checkPlaylistName(name, db.playlists().namesExcept(id)).map { valid ->
         db.playlists().rename(id, valid, clock())
     }
 

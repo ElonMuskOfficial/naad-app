@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -51,18 +52,20 @@ val ListArtworkSize = 56.dp
 private val SelectedInset = 4.dp
 
 /**
- * A list row: [leading] artwork, the title and an optional subtitle, and an optional [trailing] icon button whose 48 dp
- * target ends 4 dp from the screen edge.
+ * The app's one list row (songs, albums, playlists, artists, library entries): [leading] artwork, the title and an
+ * optional subtitle (after the "E" badge when [explicit]), and an optional [trailing] icon button whose 48 dp target
+ * ends 4 dp from the screen edge. [selected] is the playing song's highlight.
  */
 @Composable
 fun ListRow(
     title: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     leading: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    explicit: Boolean = false,
     selected: Boolean = false,
-    trailing: (@Composable () -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val margin = screenMargin()
     val inset = if (selected) SelectedInset else 0.dp
@@ -81,7 +84,7 @@ fun ListRow(
                     Modifier
                 },
             )
-            .clickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 72.dp)
             // A trailing button's 48 dp target ends 12 dp inside the margin (4 dp from a phone's edge), so its icon lines
             // up with the top bar's.
@@ -98,17 +101,20 @@ fun ListRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = subtitleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (subtitle != null || explicit) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (explicit) ExplicitBadge()
+                    Text(
+                        subtitle.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = subtitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
-        trailing?.invoke()
+        trailing?.invoke(this)
     }
 }
 
@@ -155,37 +161,4 @@ fun PlaylistMosaic(covers: List<String>, modifier: Modifier = Modifier, size: Dp
             shape = shape,
         )
     }
-}
-
-/**
- * A song in a list: its artwork, title and all its main artists, and ⋮ for its options sheet. The song in the player
- * is the selected row. [onRemove] adds "Remove from Playlist" to the sheet (the user's own playlists).
- */
-@Composable
-fun SongListRow(
-    track: Track,
-    onClick: () -> Unit,
-    actions: TrackActions,
-    modifier: Modifier = Modifier,
-    onRemove: (() -> Unit)? = null,
-) {
-    val nowPlaying = LocalNowPlaying.current
-    val isCurrent = nowPlaying.id == track.id
-    var menuOpen by remember { mutableStateOf(false) }
-    ListRow(
-        title = track.title,
-        subtitle = track.artists.ifEmpty { null },
-        onClick = onClick,
-        selected = isCurrent,
-        modifier = modifier.then(
-            if (isCurrent) Modifier.semantics { stateDescription = if (nowPlaying.isPlaying) "Now playing" else "Paused" } else Modifier,
-        ),
-        leading = { Artwork(track.imageUrl, size = ListArtworkSize, shape = MaterialTheme.shapes.small) },
-        trailing = {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options for ${track.title}")
-            }
-        },
-    )
-    if (menuOpen) TrackOptionsSheet(track, actions, onDismiss = { menuOpen = false }, onRemoveFromPlaylist = onRemove)
 }

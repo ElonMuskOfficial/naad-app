@@ -65,4 +65,11 @@ class LikedSongsStoreTest {
         val error = (checkPlaylistName("liked songs").exceptionOrNull() as PlaylistNameException).error
         assertEquals(PlaylistNameError.LikedSongs, error)
     }
+
+    @Test
+    fun `a name another playlist has is refused, in any case`() {
+        val error = (checkPlaylistName(" road trip ", listOf("Road Trip", "Gym")).exceptionOrNull() as PlaylistNameException).error
+        assertEquals(PlaylistNameError.Duplicate, error)
+        assertEquals("Party", checkPlaylistName("Party", listOf("Road Trip", "Gym")).getOrThrow())
+    }
 }

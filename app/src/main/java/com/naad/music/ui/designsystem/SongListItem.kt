@@ -19,12 +19,9 @@ import androidx.compose.ui.unit.dp
 import com.naad.music.model.Track
 
 /**
- * A song row (the design's list item): 56 dp artwork with small corners, the title in Body Large Emphasized and all
- * the main artists in Body Medium, and an optional trailing 48 dp button ([trailing]). At least 72 dp tall, taller when
- * the text is larger.
- *
- * [highlighted] marks the playing song: a Secondary Container background inset 4 dp from both edges, with the padding
- * inside reduced by the same 4 dp so the artwork, text and button stay on the same keylines as the other rows.
+ * A song as a [ListRow]: its artwork (or [leading]), its title, all its main artists (or [subtitle]) after the "E"
+ * badge, and an optional [trailing] button. [highlighted] marks the playing song. For a song with its ⋮ menu, see
+ * [TrackRow]; this one is for lists with their own trailing control (the queue's drag handle).
  */
 @Composable
 fun SongListItem(
@@ -36,38 +33,16 @@ fun SongListItem(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val margin = screenMargin()
-    val inset = if (highlighted) 4.dp else 0.dp
-    val titleColor = if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-    val subtitleColor = if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = inset)
-            .then(
-                if (highlighted) Modifier.background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.large) else Modifier,
-            )
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 72.dp)
-            .padding(
-                start = margin - inset,
-                // A trailing button is 48 dp around a 24 dp icon: its icon then sits on the margin.
-                end = (if (trailing != null) margin - 12.dp else margin) - inset,
-                top = 8.dp,
-                bottom = 8.dp,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (leading != null) leading() else Artwork(url = track.imageUrl, size = 56.dp, shape = MaterialTheme.shapes.small)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(track.title, style = MaterialTheme.typography.bodyLargeEmphasized, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle.isNotEmpty()) {
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = subtitleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        trailing?.invoke(this)
-    }
+    ListRow(
+        title = track.title,
+        onClick = onClick,
+        leading = leading ?: { Artwork(url = track.imageUrl, size = ListArtworkSize, shape = MaterialTheme.shapes.small) },
+        modifier = modifier,
+        subtitle = subtitle.ifEmpty { null },
+        explicit = track.explicit,
+        selected = highlighted,
+        trailing = trailing,
+    )
 }
 
 /** A small heading inside a list ("Now Playing", "Up Next"): Title Small Emphasized on the margin, muted. */

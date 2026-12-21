@@ -30,7 +30,7 @@ import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.rememberTrackActions
 import com.naad.music.ui.designsystem.PlaylistMosaic
 import com.naad.music.ui.designsystem.PlaylistNameDialog
-import com.naad.music.ui.designsystem.SongListRow
+import com.naad.music.ui.designsystem.TrackRow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -85,7 +85,7 @@ fun UserPlaylistScreen(playlistId: Long, container: AppContainer, destinations: 
         actions = { PlaylistMenu(onRename = { renaming = true }, onDelete = { deleting = true }) },
     ) {
         itemsIndexed(list, key = { _, track -> track.id }) { index, track ->
-            SongListRow(
+            TrackRow(
                 track,
                 onClick = { player.play(list, index, source = playlist.name) },
                 actions = actions,

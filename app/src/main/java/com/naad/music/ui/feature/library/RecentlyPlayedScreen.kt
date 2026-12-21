@@ -14,7 +14,7 @@ import com.naad.music.model.Track
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.rememberTrackActions
 import com.naad.music.ui.designsystem.IconTile
-import com.naad.music.ui.designsystem.SongListRow
+import com.naad.music.ui.designsystem.TrackRow
 import kotlin.random.Random
 
 /** JioSaavn's name; also what Now Playing shows as "Playing from". */
@@ -55,7 +55,7 @@ fun RecentlyPlayedScreen(container: AppContainer, destinations: Destinations) {
         empty = "Songs you play will show up here.",
     ) {
         itemsIndexed(list, key = { _, track -> track.id }) { index, track ->
-            SongListRow(track, onClick = { player.play(list, index, source = RecentlyPlayed) }, actions = actions)
+            TrackRow(track, onClick = { player.play(list, index, source = RecentlyPlayed) }, actions = actions)
         }
     }
 }

@@ -79,7 +79,7 @@ import com.naad.music.ui.designsystem.LocalNowPlaying
 import com.naad.music.ui.designsystem.SectionGap
 import com.naad.music.ui.designsystem.SectionHeader
 import com.naad.music.ui.designsystem.SectionSpacing
-import com.naad.music.ui.designsystem.SongListRow
+import com.naad.music.ui.designsystem.TrackRow
 import com.naad.music.ui.designsystem.isPerson
 import com.naad.music.ui.designsystem.screenMargin
 import com.naad.music.ui.designsystem.subtitleText
@@ -541,7 +541,7 @@ private fun ResultsList(
             // No keys: JioSaavn can list an item twice.
             itemsIndexed(page.items) { _, entity ->
                 if (entity is Track) {
-                    SongListRow(entity, onClick = { onOpen(entity) }, actions = actions)
+                    TrackRow(entity, onClick = { onOpen(entity) }, actions = actions)
                 } else {
                     EntityRow(entity, onClick = { onOpen(entity) })
                 }

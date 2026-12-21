@@ -14,7 +14,7 @@ import com.naad.music.model.Track
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.rememberTrackActions
 import com.naad.music.ui.designsystem.IconTile
-import com.naad.music.ui.designsystem.SongListRow
+import com.naad.music.ui.designsystem.TrackRow
 import com.naad.music.ui.feature.library.HeroIconSize
 import com.naad.music.ui.feature.library.HeroSize
 import com.naad.music.ui.feature.library.SongListPage
@@ -60,7 +60,7 @@ fun LikedScreen(container: AppContainer, destinations: Destinations) {
         empty = "Songs you like will show up here.\nLike a song from its \u22ee menu or the player.",
     ) {
         itemsIndexed(list, key = { _, track -> track.id }) { index, track ->
-            SongListRow(track, onClick = { player.play(list, index, source = LikedSongs) }, actions = actions)
+            TrackRow(track, onClick = { player.play(list, index, source = LikedSongs) }, actions = actions)
         }
     }
 }

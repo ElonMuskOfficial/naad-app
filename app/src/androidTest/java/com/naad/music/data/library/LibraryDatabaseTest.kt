@@ -148,6 +148,18 @@ class LibraryDatabaseTest {
     }
 
     @Test
+    fun aPlaylistNameIsUsedOnce() = runBlocking {
+        val lib = library()
+        val trip = lib.createPlaylist("Road Trip").getOrThrow()
+        val gym = lib.createPlaylist("Gym").getOrThrow()
+        assertTrue(lib.createPlaylist("road trip").isFailure)
+        assertTrue(lib.renamePlaylist(gym, "Road Trip").isFailure)
+        // Keeping its own name (or changing only the letter case) is fine.
+        assertTrue(lib.renamePlaylist(trip, "ROAD TRIP").isSuccess)
+        assertEquals(setOf("ROAD TRIP", "Gym"), lib.playlists.first().map { it.name }.toSet())
+    }
+
+    @Test
     fun savingTogglesAndListsNewestFirst() = runBlocking {
         val lib = library()
         val album = SavedItem("saavn:al", SavedKind.Album, "Saiyaara", "Album", null)

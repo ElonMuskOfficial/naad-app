@@ -194,6 +194,9 @@ internal interface UserPlaylistDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSongs(songs: List<UserPlaylistSongEntity>)
 
+    @Query("SELECT name FROM user_playlist WHERE id != :exceptId")
+    suspend fun namesExcept(exceptId: Long): List<String>
+
     @Query("UPDATE user_playlist SET name = :name, updatedAt = :at WHERE id = :id")
     suspend fun rename(id: Long, name: String, at: Long)
 
