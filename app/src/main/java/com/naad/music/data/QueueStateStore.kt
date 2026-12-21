@@ -25,12 +25,16 @@ import java.io.OutputStream
 /**
  * Where playback stopped: the queue, the current song in it, and how far into that song. [autoplay] holds the indices
  * of songs autoplay added, so they are still marked as such (and don't seed the next station) after a restart.
+ * [title] is what the queue is playing from ("Playing from"), and [stations] the Home radio station each song came
+ * from (by index), so a station keeps going after a restart.
  */
 data class QueueSnapshot(
     val tracks: List<Track>,
     val index: Int,
     val positionMs: Long,
     val autoplay: Set<Int> = emptySet(),
+    val title: String? = null,
+    val stations: Map<Int, String> = emptyMap(),
 ) {
     /** The same snapshot with the index, position and autoplay indices forced into range; null when there is nothing to resume. */
     fun forResume(): QueueSnapshot? {
@@ -39,6 +43,7 @@ data class QueueSnapshot(
             index = index.coerceIn(0, tracks.lastIndex),
             positionMs = positionMs.coerceAtLeast(0),
             autoplay = autoplay.filterTo(HashSet()) { it in tracks.indices },
+            stations = stations.filterKeys { it in tracks.indices },
         )
     }
 
@@ -55,12 +60,21 @@ internal data class SavedQueue(
     val positionMs: Long = 0,
     /** Added with autoplay: files written before it load with none. */
     val autoplay: List<Int> = emptyList(),
+    /** Added in v2.0, like [stations]: older files load without them. */
+    val title: String? = null,
+    val stations: Map<Int, String> = emptyMap(),
 ) {
-    fun toSnapshot() = QueueSnapshot(tracks.map(StoredTrack::toTrack), index, positionMs, autoplay.toSet())
+    fun toSnapshot() = QueueSnapshot(tracks.map(StoredTrack::toTrack), index, positionMs, autoplay.toSet(), title, stations)
 
     companion object {
-        fun from(snapshot: QueueSnapshot) =
-            SavedQueue(snapshot.tracks.map(StoredTrack::from), snapshot.index, snapshot.positionMs, snapshot.autoplay.sorted())
+        fun from(snapshot: QueueSnapshot) = SavedQueue(
+            snapshot.tracks.map(StoredTrack::from),
+            snapshot.index,
+            snapshot.positionMs,
+            snapshot.autoplay.sorted(),
+            snapshot.title,
+            snapshot.stations,
+        )
     }
 }
 

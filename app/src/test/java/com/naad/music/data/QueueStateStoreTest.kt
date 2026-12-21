@@ -125,6 +125,39 @@ class QueueStateStoreTest {
     }
 
     @Test
+    fun `the source and the songs' stations come back after a restart`() = runBlocking {
+        val file = folder.newFile()
+        val first = Instance(file)
+        first.store.write(
+            QueueSnapshot(listOf(track(1), track(2)), index = 0, positionMs = 0, title = "Romance", stations = mapOf(1 to "st_1")),
+        )
+        first.close()
+
+        val second = Instance(file)
+        try {
+            val loaded = second.store.load()
+            assertEquals("Romance", loaded.title)
+            assertEquals(mapOf(1 to "st_1"), loaded.stations)
+        } finally {
+            second.close()
+        }
+    }
+
+    @Test
+    fun `a file saved before v2 loads without a source or stations`() {
+        val old = """{"tracks":[],"index":0,"positionMs":0,"autoplay":[]}"""
+        val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(SavedQueue.serializer(), old)
+        assertEquals(null, saved.title)
+        assertEquals(emptyMap<Int, String>(), saved.stations)
+    }
+
+    @Test
+    fun `station indices outside the queue are dropped on resume`() {
+        val snapshot = QueueSnapshot(listOf(track(1)), index = 0, positionMs = 0, stations = mapOf(0 to "a", 3 to "b"))
+        assertEquals(mapOf(0 to "a"), snapshot.forResume()?.stations)
+    }
+
+    @Test
     fun `autoplay indices outside the queue are dropped on resume`() {
         val snapshot = QueueSnapshot(listOf(track(1), track(2)), index = 0, positionMs = 0, autoplay = setOf(1, 5, -1))
         assertEquals(setOf(1), snapshot.forResume()?.autoplay)

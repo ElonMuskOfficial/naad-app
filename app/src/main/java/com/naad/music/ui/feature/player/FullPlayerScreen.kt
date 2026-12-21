@@ -3,6 +3,18 @@ package com.naad.music.ui.feature.player
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import com.naad.music.ui.designsystem.isExpandedWidth
+import androidx.media3.ui.compose.state.PreviousButtonState
+import androidx.media3.ui.compose.state.NextButtonState
+import androidx.media3.ui.compose.state.PlayPauseButtonState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ButtonGroupScope
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Surface
@@ -170,6 +182,9 @@ fun FullPlayerScreen(
     if (optionsOpen) NowPlayingOptionsSheet(track, container, actions, onDismiss = { optionsOpen = false })
 }
 
+/** Below this the cover isn't worth its space, and the player shows without it. */
+private val MinCoverSize = 96.dp
+
 /** The widest the player column gets (the foldable frame): the cover is as wide as the controls. */
 private val PlayerColumnMaxWidth = 420.dp
 
@@ -191,17 +206,19 @@ internal fun PageContent(
 
 /**
  * The player itself, for a column whose width the caller sets: spare height above the cover and below the controls,
- * and the cover as wide as the column, shrinking on a short window so the controls always fit.
+ * and the cover as wide as the column, shrinking on a short window so the controls always fit. On a window too short
+ * for a useful cover (a phone in landscape) the cover gives way entirely; the title and controls never do.
  */
 @Composable
 internal fun ColumnScope.PlayerBody(track: Track, liked: Boolean, onLike: () -> Unit, player: Player?) {
     Spacer(Modifier.weight(1f))
-    Artwork(
-        url = track.imageUrl,
-        size = Dp.Unspecified,
-        shape = MaterialTheme.shapes.extraLargeIncreased,
-        modifier = Modifier.weight(10f, fill = false).aspectRatio(1f, matchHeightConstraintsFirst = true),
-    )
+    // The cover is the largest square the space left over allows: the space decides its size, never the other way.
+    BoxWithConstraints(Modifier.weight(10f, fill = false), contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth, maxHeight)
+        if (side >= MinCoverSize) {
+            Artwork(url = track.imageUrl, size = side, shape = MaterialTheme.shapes.extraLargeIncreased)
+        }
+    }
     Spacer(Modifier.height(24.dp))
     TitleRow(track, liked = liked, onLike = onLike)
     Spacer(Modifier.height(16.dp))
@@ -351,76 +368,176 @@ private fun Controls(player: Player?) {
         checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        IconToggleButton(
-            checked = shuffle.shuffleOn,
-            onCheckedChange = { shuffle.onClick() },
-            enabled = shuffle.isEnabled,
-            shapes = IconButtonDefaults.toggleableShapes(),
-            colors = toggleColors,
-        ) { Icon(painterResource(R.drawable.ic_shuffle), contentDescription = "Shuffle") }
-        FilledTonalIconButton(
-            onClick = previous::onClick,
-            enabled = previous.isEnabled,
-            modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
-        ) { Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Previous") }
-        FilledIconToggleButton(
-            checked = !playPause.showPlay,
-            onCheckedChange = { playPause.onClick() },
-            enabled = playPause.isEnabled,
-            shapes = IconButtonDefaults.toggleableShapes(),
-            // Primary in both states (the design): only the shape tells playing (rounded square) from paused (round).
-            colors = IconButtonDefaults.filledIconToggleButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                checkedContainerColor = MaterialTheme.colorScheme.primary,
-                checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-            modifier = Modifier.size(IconButtonDefaults.largeContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)),
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Shuffle and Repeat are bare icons: their 48 dp touch targets reach 12 dp past the column, so the icons
+        // themselves sit on its edges (the keyline rule for icon buttons). requiredWidth centres the wider row.
+        Row(
+            Modifier.requiredWidth(maxWidth + 24.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painterResource(if (playPause.showPlay) R.drawable.ic_play_arrow else R.drawable.ic_pause),
-                contentDescription = if (playPause.showPlay) "Play" else "Pause",
-                modifier = Modifier.size(IconButtonDefaults.largeIconSize),
+            IconToggleButton(
+                checked = shuffle.shuffleOn,
+                onCheckedChange = { shuffle.onClick() },
+                enabled = shuffle.isEnabled,
+                shapes = IconButtonDefaults.toggleableShapes(),
+                colors = toggleColors,
+            ) { Icon(painterResource(R.drawable.ic_shuffle), contentDescription = "Shuffle") }
+            TransportGroup(
+                previous = previous,
+                playPause = playPause,
+                next = next,
+                // Fluid: as wide as the space between Shuffle and Repeat allows, up to the design's width.
+                modifier = Modifier.weight(1f, fill = false).widthIn(max = TransportGroupMaxWidth),
             )
-        }
-        FilledTonalIconButton(
-            onClick = next::onClick,
-            enabled = next.isEnabled,
-            modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
-        ) { Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next") }
-        IconToggleButton(
-            checked = repeat.repeatModeState != Player.REPEAT_MODE_OFF,
-            onCheckedChange = { repeat.onClick() },
-            enabled = repeat.isEnabled,
-            shapes = IconButtonDefaults.toggleableShapes(),
-            colors = toggleColors,
-        ) {
-            val one = repeat.repeatModeState == Player.REPEAT_MODE_ONE
-            Icon(painterResource(if (one) R.drawable.ic_repeat_one else R.drawable.ic_repeat), contentDescription = if (one) "Repeat one" else "Repeat")
+            IconToggleButton(
+                checked = repeat.repeatModeState != Player.REPEAT_MODE_OFF,
+                onCheckedChange = { repeat.onClick() },
+                enabled = repeat.isEnabled,
+                shapes = IconButtonDefaults.toggleableShapes(),
+                colors = toggleColors,
+            ) {
+                val one = repeat.repeatModeState == Player.REPEAT_MODE_ONE
+                Icon(painterResource(if (one) R.drawable.ic_repeat_one else R.drawable.ic_repeat), contentDescription = if (one) "Repeat one" else "Repeat")
+            }
         }
     }
 }
 
-/** Lyrics (off when JioSaavn says the song has none), Queue and Recommended (JioSaavn's names), along the bottom. */
+/** The design's widest transport group: Previous and Next (56 dp), Play / Pause (Wide, 128 dp), 12 dp apart. */
+private val TransportGroupMaxWidth = 56.dp + 12.dp + 128.dp + 12.dp + 56.dp
+
+/**
+ * Previous, Play / Pause and Next as a Material [ButtonGroup] (12 dp apart): Previous and Next keep Material's medium
+ * size (56 dp) and Play / Pause, 96 dp tall, takes the rest of the group's width ([ButtonGroupScope.weight]), so it is
+ * as wide as the window allows: 128 dp on a 412 dp phone, narrower on smaller ones. A pressed button grows and its
+ * neighbours give way ([ButtonGroupScope.animateWidth]). On a window too narrow for them (split screen), the group's
+ * overflow menu holds the controls.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun TransportGroup(
+    previous: PreviousButtonState,
+    playPause: PlayPauseButtonState,
+    next: NextButtonState,
+    modifier: Modifier = Modifier,
+) {
+    val previousSource = remember { MutableInteractionSource() }
+    val playSource = remember { MutableInteractionSource() }
+    val nextSource = remember { MutableInteractionSource() }
+    val playLabel = if (playPause.showPlay) "Play" else "Pause"
+    ButtonGroup(
+        overflowIndicator = { menu ->
+            IconButton(onClick = { menu.show() }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More controls") }
+        },
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        customItem(
+            buttonGroupContent = {
+                FilledTonalIconButton(
+                    onClick = previous::onClick,
+                    enabled = previous.isEnabled,
+                    interactionSource = previousSource,
+                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()).animateWidth(previousSource),
+                ) { Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Previous") }
+            },
+            menuContent = { menu -> ControlMenuItem("Previous", previous.isEnabled) { menu.dismiss(); previous.onClick() } },
+        )
+        customItem(
+            buttonGroupContent = {
+                FilledIconToggleButton(
+                    checked = !playPause.showPlay,
+                    onCheckedChange = { playPause.onClick() },
+                    enabled = playPause.isEnabled,
+                    shapes = IconButtonDefaults.toggleableShapes(),
+                    // Primary in both states (the design): only the shape tells playing (rounded square) from paused (round).
+                    colors = IconButtonDefaults.filledIconToggleButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedContainerColor = MaterialTheme.colorScheme.primary,
+                        checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    interactionSource = playSource,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(IconButtonDefaults.largeContainerSize().height)
+                        .animateWidth(playSource),
+                ) {
+                    Icon(
+                        painterResource(if (playPause.showPlay) R.drawable.ic_play_arrow else R.drawable.ic_pause),
+                        contentDescription = playLabel,
+                        modifier = Modifier.size(IconButtonDefaults.largeIconSize),
+                    )
+                }
+            },
+            menuContent = { menu -> ControlMenuItem(playLabel, playPause.isEnabled) { menu.dismiss(); playPause.onClick() } },
+        )
+        customItem(
+            buttonGroupContent = {
+                FilledTonalIconButton(
+                    onClick = next::onClick,
+                    enabled = next.isEnabled,
+                    interactionSource = nextSource,
+                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()).animateWidth(nextSource),
+                ) { Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next") }
+            },
+            menuContent = { menu -> ControlMenuItem("Next", next.isEnabled) { menu.dismiss(); next.onClick() } },
+        )
+    }
+}
+
+/** A control in the transport group's overflow menu. */
+@Composable
+private fun ControlMenuItem(label: String, enabled: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, onClick = onClick, enabled = enabled)
+}
+
+/**
+ * Lyrics (off when JioSaavn says the song has none), Queue and Recommended (JioSaavn's names), along the bottom: each
+ * label beside its icon when all three fit that way in the current text size (the phone frame), otherwise under it (the
+ * tablet pane's frame, and narrow phones). A label never breaks inside a word; at extreme text sizes it ends in "…".
+ */
 @Composable
 internal fun BottomActions(track: Track, onOpen: (PlayerPage) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().padding(start = PlayerMargin - 16.dp, end = PlayerMargin - 16.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        ActionButton("Lyrics", R.drawable.ic_lyrics, if (track.hasLyrics == false) null else ({ onOpen(PlayerPage.Lyrics) }))
-        ActionButton("Queue", R.drawable.ic_queue_music) { onOpen(PlayerPage.Queue) }
-        ActionButton("Recommended", R.drawable.ic_recommend) { onOpen(PlayerPage.Recommended) }
+    val actions = listOf(
+        PlayerAction("Lyrics", R.drawable.ic_lyrics, if (track.hasLyrics == false) null else ({ onOpen(PlayerPage.Lyrics) })),
+        PlayerAction("Queue", R.drawable.ic_queue_music) { onOpen(PlayerPage.Queue) },
+        PlayerAction("Recommended", R.drawable.ic_recommend) { onOpen(PlayerPage.Recommended) },
+    )
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
+        // Beside: each text button is its padding (12 + 16 dp), the 20 dp icon, an 8 dp gap and the label.
+        val labelsWidth = with(density) { actions.sumOf { measurer.measure(it.label, style).size.width }.toDp() }
+        val beside = labelsWidth + (12.dp + 20.dp + 8.dp + 16.dp) * actions.size <= maxWidth
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            actions.forEach { action -> ActionButton(action, beside) }
+        }
     }
 }
 
+private class PlayerAction(val label: String, val icon: Int, val onClick: (() -> Unit)?)
+
 @Composable
-private fun ActionButton(label: String, icon: Int, onClick: (() -> Unit)?) {
-    TextButton(onClick = { onClick?.invoke() }, enabled = onClick != null) {
-        Icon(painterResource(icon), contentDescription = null, Modifier.size(20.dp))
-        Spacer(Modifier.size(8.dp))
-        Text(label)
+private fun ActionButton(action: PlayerAction, beside: Boolean) {
+    TextButton(
+        onClick = { action.onClick?.invoke() },
+        enabled = action.onClick != null,
+        contentPadding = if (beside) ButtonDefaults.TextButtonWithIconContentPadding else ButtonDefaults.TextButtonContentPadding,
+    ) {
+        val label = @Composable { Text(action.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (beside) {
+            Icon(painterResource(action.icon), contentDescription = null, Modifier.size(20.dp))
+            Spacer(Modifier.size(8.dp))
+            label()
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(painterResource(action.icon), contentDescription = null, Modifier.size(20.dp))
+                label()
+            }
+        }
     }
 }
 

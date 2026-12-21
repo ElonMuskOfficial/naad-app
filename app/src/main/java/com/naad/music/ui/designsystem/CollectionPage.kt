@@ -310,9 +310,12 @@ fun HeroLeadLine(text: String) {
     )
 }
 
-/** A plain hero line (what it is, a description): Body Medium; [maxLines] for a description. */
+/**
+ * A plain hero line (what it is, a description): Body Medium. Up to two lines, so facts like "· 47 min" wrap rather than
+ * being cut off at large text sizes; [maxLines] for a description.
+ */
 @Composable
-fun HeroLine(text: String, maxLines: Int = 1) {
+fun HeroLine(text: String, maxLines: Int = 2) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
@@ -508,7 +511,11 @@ fun collectionInfoText(kind: String, year: String?, songCount: Int, totalSec: In
         year?.takeIf { it.isNotBlank() },
         songCount.takeIf { it > 0 }?.let(::songCountText),
         totalLengthText(totalSec),
-    ).joinToString(" · ")
+    )
+        // Each part keeps its words together ("47 min" never splits); the line wraps only at the dots.
+        .joinToString(" · ") { it.replace(' ', NO_BREAK_SPACE) }
+
+private const val NO_BREAK_SPACE = '\u00A0'
 
 /** Joins the parts of a hero line that are known with " · " ("JioSaavn · 266.9K Followers"); null if none are. */
 fun heroLine(vararg parts: String?): String? = parts.filterNot { it.isNullOrBlank() }.joinToString(" · ").ifEmpty { null }

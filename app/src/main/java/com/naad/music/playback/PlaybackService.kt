@@ -7,6 +7,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -152,13 +153,16 @@ class PlaybackService : MediaSessionService() {
             val saved = store.load().forResume() ?: return@launch
             // A controller may have queued something while the file was being read: that wins.
             if (player.mediaItemCount > 0) return@launch
-            val items = saved.tracks.mapIndexed { i, track -> QueueBuilder.mediaItem(track, autoplay = i in saved.autoplay) }
+            val items = saved.tracks.mapIndexed { i, track ->
+                QueueBuilder.mediaItem(track, autoplay = i in saved.autoplay, stationId = saved.stations[i])
+            }
             // Explicit songs saved before "Explicit content" was turned on stay out; the position only applies when
             // the saved song itself is still there.
             val keep = items.indices.filterNot { container().settings.skipExplicit.value && saved.tracks[it].explicit }
             if (keep.isEmpty()) return@launch
             val index = keep.indexOfFirst { it >= saved.index }.takeIf { it >= 0 } ?: keep.lastIndex
             val positionMs = if (keep[index] == saved.index) saved.positionMs else 0L
+            player.playlistMetadata = MediaMetadata.Builder().setTitle(saved.title).build()
             player.setMediaItems(keep.map(items::get), index, positionMs)
             player.playWhenReady = false
             player.prepare()
@@ -226,6 +230,7 @@ class PlaybackService : MediaSessionService() {
     private class QueueSaver(private val player: ExoPlayer, private val store: QueueStateStore) : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) = save()
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = save()
+        override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) = save()
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) save()
         }
@@ -350,6 +355,8 @@ internal fun queueSnapshot(player: Player): QueueSnapshot {
         index = player.currentMediaItemIndex,
         positionMs = if (ended) 0L else player.currentPosition,
         autoplay = items.indices.filterTo(HashSet()) { QueueBuilder.isAutoplay(items[it]) },
+        title = player.playlistMetadata.title?.toString()?.takeIf { it.isNotBlank() },
+        stations = items.indices.mapNotNull { i -> QueueBuilder.stationId(items[i])?.let { i to it } }.toMap(),
     )
 }
 

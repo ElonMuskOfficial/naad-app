@@ -34,9 +34,10 @@ class CollectionPageTextTest {
 
     @Test
     fun `info line leaves out what is unknown`() {
-        assertEquals("Album · 2025 · 7 songs · 33 min", collectionInfoText("Album", "2025", 7, 1955))
-        assertEquals("Playlist · 50 songs · 4 hr 10 min", collectionInfoText("Playlist", null, 50, 15_000))
-        assertEquals("Album · 1 song", collectionInfoText("Album", "", 1, 0))
+        // Parts keep their words together with no-break spaces; the line breaks only at " · ".
+        assertEquals("Album · 2025 · 7\u00A0songs · 33\u00A0min", collectionInfoText("Album", "2025", 7, 1955))
+        assertEquals("Playlist · 50\u00A0songs · 4\u00A0hr\u00A010\u00A0min", collectionInfoText("Playlist", null, 50, 15_000))
+        assertEquals("Album · 1\u00A0song", collectionInfoText("Album", "", 1, 0))
         assertEquals("1 song", songCountText(1))
     }
 

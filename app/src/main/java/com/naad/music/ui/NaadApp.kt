@@ -1,9 +1,12 @@
 package com.naad.music.ui
 
 import androidx.annotation.DrawableRes
-import com.naad.music.ui.designsystem.isExpandedWidth
+import com.naad.music.ui.designsystem.hasNowPlayingPane
 import com.naad.music.ui.feature.player.NowPlayingPane
 import com.naad.music.ui.feature.player.PlayerPage
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
@@ -211,10 +214,10 @@ private fun AppShell(container: AppContainer) {
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     // The page or tab the full player opens on (from the tablet pane's Lyrics / Queue / Recommended); null = the player.
     var playerPage by rememberSaveable { mutableStateOf<PlayerPage?>(null) }
-    // Starting something opens the full player, except where the Now Playing pane already shows it (expanded width).
-    val expandedWidth by rememberUpdatedState(isExpandedWidth())
+    // Starting something opens the full player, except where the Now Playing pane already shows it.
+    val paneAvailable by rememberUpdatedState(hasNowPlayingPane())
     fun showPlayback() {
-        if (!expandedWidth) {
+        if (!paneAvailable) {
             playerPage = null
             playerExpanded = true
         }
@@ -294,8 +297,8 @@ private fun AppShell(container: AppContainer) {
             NavigationSuiteType.ShortNavigationBarCompact
         }
     val onRail = navigationSuiteType == NavigationSuiteType.WideNavigationRailCollapsed
-    // From the expanded width up, Now Playing is a pane beside the content instead of the mini player.
-    val nowPlayingPane = hasTrack && expandedWidth
+    // On wide, tall-enough windows Now Playing is a pane beside the content instead of the mini player.
+    val nowPlayingPane = hasTrack && paneAvailable
 
     // "Go to artist" / "Go to album" from the song menu or the full player: shrink the player to the mini player and
     // close the queue, then open the page on top of the current screen, so Back returns to where the user was.
@@ -336,7 +339,17 @@ private fun AppShell(container: AppContainer) {
                         icon = {
                             Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
                         },
-                        label = { Text(tab.label) },
+                        // One line; at very large text sizes the label shrinks just enough to fit instead of breaking
+                        // inside a word ("Podcast / s"). Never larger than the bar's own label style.
+                        label = {
+                            Text(
+                                tab.label,
+                                maxLines = 1,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = LocalTextStyle.current.fontSize),
+                                // A little room on both sides, so neighbouring labels never run into each other.
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        },
                     )
                 }
             },
