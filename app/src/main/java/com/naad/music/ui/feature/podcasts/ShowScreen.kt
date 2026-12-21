@@ -56,6 +56,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -170,10 +172,7 @@ class ShowViewModel(private val client: JioSaavnClient, private val showId: Stri
     companion object {
         private const val PAGE = JioSaavnClient.PodcastPaging.SHOW_EPISODES_PAGE
 
-        fun factory(client: JioSaavnClient, showId: String): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <V : ViewModel> create(modelClass: Class<V>): V = ShowViewModel(client, showId) as V
-        }
+        fun factory(client: JioSaavnClient, showId: String): ViewModelProvider.Factory = viewModelFactory { initializer { ShowViewModel(client, showId) } }
     }
 }
 

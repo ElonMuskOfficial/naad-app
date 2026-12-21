@@ -1,5 +1,7 @@
 package com.naad.music.ui.common
 
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -71,9 +73,6 @@ class ResourceViewModel<T>(private val load: suspend () -> SourceResult<T>) : Vi
 
     companion object {
         fun <T> factory(load: suspend () -> SourceResult<T>): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <V : ViewModel> create(modelClass: Class<V>): V = ResourceViewModel(load) as V
-            }
+            viewModelFactory { initializer { ResourceViewModel(load) } }
     }
 }

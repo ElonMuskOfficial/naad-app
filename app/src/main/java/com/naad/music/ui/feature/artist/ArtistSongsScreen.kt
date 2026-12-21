@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -111,10 +113,7 @@ class ArtistSongsViewModel(private val client: JioSaavnClient, private val artis
 
     companion object {
         fun factory(client: JioSaavnClient, artistId: String): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <V : ViewModel> create(modelClass: Class<V>): V = ArtistSongsViewModel(client, artistId) as V
-            }
+            viewModelFactory { initializer { ArtistSongsViewModel(client, artistId) } }
     }
 }
 

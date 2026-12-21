@@ -20,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -106,10 +108,7 @@ class SeeAllViewModel(private val client: JioSaavnClient, private val link: More
     }
 
     companion object {
-        fun factory(client: JioSaavnClient, link: MoreLink): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <V : ViewModel> create(modelClass: Class<V>): V = SeeAllViewModel(client, link) as V
-        }
+        fun factory(client: JioSaavnClient, link: MoreLink): ViewModelProvider.Factory = viewModelFactory { initializer { SeeAllViewModel(client, link) } }
     }
 }
 

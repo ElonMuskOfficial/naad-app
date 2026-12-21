@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -106,10 +108,7 @@ class PodcastSeeAllViewModel(private val client: JioSaavnClient, private val row
     }
 
     companion object {
-        fun factory(client: JioSaavnClient, row: Section): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <V : ViewModel> create(modelClass: Class<V>): V = PodcastSeeAllViewModel(client, row) as V
-        }
+        fun factory(client: JioSaavnClient, row: Section): ViewModelProvider.Factory = viewModelFactory { initializer { PodcastSeeAllViewModel(client, row) } }
     }
 }
 

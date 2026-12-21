@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -245,9 +247,6 @@ class SearchViewModel(private val client: JioSaavnClient, private val history: S
         const val MIN_SUGGESTION_LENGTH = 2
         private const val CACHE_SIZE = 30
 
-        fun factory(client: JioSaavnClient, history: SearchHistory): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <V : ViewModel> create(modelClass: Class<V>): V = SearchViewModel(client, history) as V
-        }
+        fun factory(client: JioSaavnClient, history: SearchHistory): ViewModelProvider.Factory = viewModelFactory { initializer { SearchViewModel(client, history) } }
     }
 }
