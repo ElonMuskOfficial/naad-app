@@ -12,8 +12,8 @@
     <group
         android:pivotX="50"
         android:pivotY="50"
-        android:scaleX="0.7833"
-        android:scaleY="0.7833"
+        android:scaleX="0.85"
+        android:scaleY="0.85"
         android:translateX="4"
         android:translateY="4">
         <clip-path android:pathData="M50,50m-30,0a30,30 0 1,1 60,0a30,30 0 1,1 -60,0" />
