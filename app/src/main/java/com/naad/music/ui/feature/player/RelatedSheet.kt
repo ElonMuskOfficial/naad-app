@@ -65,7 +65,8 @@ fun RecommendedPage(track: Track, container: AppContainer) {
         }
     }
     Box(Modifier.fillMaxSize()) {
-        LoadStateContent(sections, onRetry = { attempt++ }) { rows ->
+        LoadStateContent(sections, onRetry = { attempt++ }) { loaded ->
+            val rows = withoutSong(loaded, track.id)
             if (rows.isEmpty()) {
                 EmptyMessage("Nothing recommended for “${track.title}” right now.")
                 return@LoadStateContent
@@ -98,3 +99,9 @@ fun RecommendedPage(track: Track, container: AppContainer) {
     }
     options?.let { song -> TrackOptionsSheet(song, actions, onDismiss = { options = null }) }
 }
+
+/** [sections] without the song [songId] (JioSaavn lists the playing song among its own recommendations); empty rows go. */
+internal fun withoutSong(sections: List<Section>, songId: String): List<Section> =
+    sections
+        .map { section -> section.copy(items = section.items.filterNot { it is Track && it.id == songId }) }
+        .filter { it.items.isNotEmpty() }

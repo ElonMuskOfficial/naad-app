@@ -15,6 +15,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -27,6 +28,7 @@ import com.naad.music.NaadApplication
 import com.naad.music.data.QueueSnapshot
 import com.naad.music.data.QueueStateStore
 import com.naad.music.data.jiosaavn.ID_PREFIX
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,6 +72,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.addListener(SkipOnError(player, ::publishError))
         player.addListener(QueueSaver(player, container.queueState))
+        player.addListener(ShuffleFromCurrent(player))
         player.addListener(PlayHistory(player) { track -> serviceScope.launch { container.library.recordPlayed(track) } })
         val radio = AutoplayRadio(
             player,
@@ -219,6 +222,30 @@ class PlaybackService : MediaSessionService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) streak.reset()
+        }
+    }
+
+    /**
+     * Shuffle starts from the song playing: when Shuffle is turned on, or a new list starts while it is on, the shuffle
+     * order begins with the current song and the rest follow in random order. Media3's own order puts the current song
+     * anywhere in it, and treats the songs before it as played, so part of the list would never play. Songs added later
+     * (Play Next, Autoplay) keep Media3's usual insertion, so what has played isn't reshuffled.
+     */
+    private class ShuffleFromCurrent(private val player: ExoPlayer) : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (!this.player.shuffleModeEnabled || this.player.mediaItemCount < 2) return
+            val turnedOn = events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)
+            val newList = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) && lastTransitionReason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+            if (turnedOn || newList) {
+                val order = shuffleOrderFrom(this.player.currentMediaItemIndex, this.player.mediaItemCount, Random)
+                this.player.setShuffleOrder(DefaultShuffleOrder(order, Random.nextLong()))
+            }
+        }
+
+        private var lastTransitionReason = -1
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            lastTransitionReason = reason
         }
     }
 

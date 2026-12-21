@@ -57,4 +57,33 @@ class QueueModelTest {
         assertEquals(null, playNextTarget(currentIndex = -1, index = 4, count = 10))
         assertEquals(null, playNextTarget(currentIndex = 2, index = 10, count = 10))
     }
+
+    @Test
+    fun `upcoming songs follow the play order after the current one`() {
+        // List order.
+        assertEquals(listOf(3, 4), upcomingIndices(order = listOf(0, 1, 2, 3, 4), current = 2, count = 5))
+        // Shuffled: songs before the current one in the list can still be to come, and later ones may have played.
+        assertEquals(listOf(0, 3), upcomingIndices(order = listOf(4, 1, 2, 0, 3), current = 2, count = 5))
+        // The last song in play order has nothing after it.
+        assertEquals(emptyList<Int>(), upcomingIndices(order = listOf(4, 1, 2, 0, 3), current = 3, count = 5))
+    }
+
+    @Test
+    fun `upcoming falls back to list order when the current song isn't in the order`() {
+        assertEquals(listOf(2, 3), upcomingIndices(order = emptyList(), current = 1, count = 4))
+    }
+
+    @Test
+    fun `a shuffle order starts with the current song and holds every song once`() {
+        repeat(20) { seed ->
+            val order = shuffleOrderFrom(current = 4, count = 10, random = kotlin.random.Random(seed))
+            assertEquals(4, order.first())
+            assertEquals((0 until 10).toList(), order.sorted())
+        }
+    }
+
+    @Test
+    fun `a shuffle order without a valid current song still holds every song`() {
+        assertEquals((0 until 5).toList(), shuffleOrderFrom(-1, 5, kotlin.random.Random(1)).sorted())
+    }
 }

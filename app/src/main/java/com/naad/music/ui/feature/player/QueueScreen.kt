@@ -53,7 +53,8 @@ import com.naad.music.ui.designsystem.screenMargin
  * - **Up Next**: the user's own songs after it;
  * - **Autoplay**: the switch with JioSaavn's description, then the songs the radio added. While Shuffle or Repeat is
  *   on the radio doesn't add songs, and the page says so.
- * Tap a song to jump to it. Each song's ⋮ opens its options with Play Next (moves it up) and Remove from Queue; swiping it left or right is a
+ * Songs are listed in the order they will play (shuffled when Shuffle is on). Tap a song to jump to it. Each song's ⋮
+ * opens its options with Play Next (moves it up; not while shuffled, as Media3 picks the place) and Remove from Queue; swiping it left or right is a
  * shortcut for the same (a message offers Undo, and removing a radio song tells its station). Songs already played
  * aren't listed.
  */
@@ -70,9 +71,12 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerC
         EmptyMessage("Nothing is queued.", modifier)
         return
     }
-    val after = (current + 1 until queue.size)
-    val upNext = after.filter { !queue[it].autoplay }
-    val radio = after.filter { queue[it].autoplay }
+    // The songs still to play, in the order they will play (Media3's play order, shuffled when Shuffle is on): the
+    // user's own songs first, then from the first Autoplay song on, the radio's.
+    val upcoming = state.upcoming.filter { it in queue.indices }
+    val firstRadio = upcoming.indexOfFirst { queue[it].autoplay }.takeIf { it >= 0 } ?: upcoming.size
+    val upNext = upcoming.take(firstRadio)
+    val radio = upcoming.drop(firstRadio)
     val remove: (Int, QueueItem) -> Unit = { index, item ->
         if (item.autoplay) player.radioFeedback(item.track.id, like = false)
         player.removeQueueItem(index)
@@ -103,7 +107,7 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerC
                     item = item,
                     onClick = { player.skipTo(index) },
                     onRemove = { remove(index, item) },
-                    onPlayNext = if (index == current + 1) null else ({ player.playQueueItemNext(index) }),
+                    onPlayNext = if (state.shuffle || index == upcoming.firstOrNull()) null else ({ player.playQueueItemNext(index) }),
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -123,7 +127,7 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerC
                 item = item,
                 onClick = { player.skipTo(index) },
                 onRemove = { remove(index, item) },
-                onPlayNext = if (index == current + 1) null else ({ player.playQueueItemNext(index) }),
+                onPlayNext = if (state.shuffle || index == upcoming.firstOrNull()) null else ({ player.playQueueItemNext(index) }),
                 modifier = Modifier.animateItem(),
             )
         }

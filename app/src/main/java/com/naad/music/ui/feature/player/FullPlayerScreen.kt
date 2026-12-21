@@ -359,7 +359,8 @@ private fun Seek(player: Player?) {
 @Composable
 private fun Controls(player: Player?) {
     val shuffle = rememberShuffleButtonState(player)
-    val repeat = rememberRepeatButtonState(player)
+    // Off → all → one, as the design and most music apps cycle (Media3's default is off → one → all).
+    val repeat = rememberRepeatButtonState(player, listOf(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL, Player.REPEAT_MODE_ONE))
     val previous = rememberPreviousButtonState(player)
     val next = rememberNextButtonState(player)
     val playPause = rememberPlayPauseButtonState(player)

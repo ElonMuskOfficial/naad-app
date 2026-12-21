@@ -94,7 +94,10 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, subtitle: String
     }
 }
 
-/** A card: artwork, then the title (up to two lines) and the [subtitleText] line. People are round and centred. */
+/**
+ * A card: artwork, then the title and the [subtitleText] line, one line each (ending in "…"), so every card in a row is
+ * the same height and the row doesn't change height as it scrolls. People are round and centred.
+ */
 @Composable
 fun MediaTile(entity: MediaEntity, width: Dp, shape: Shape, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val person = entity.isPerson()
@@ -109,7 +112,7 @@ fun MediaTile(entity: MediaEntity, width: Dp, shape: Shape, onClick: () -> Unit,
             Text(
                 entity.titleText(),
                 style = MaterialTheme.typography.titleSmallEmphasized,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = align,
                 modifier = Modifier.fillMaxWidth(),

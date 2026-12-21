@@ -58,3 +58,18 @@ fun playOrder(timeline: Timeline, shuffle: Boolean): List<Int> {
     }
     return order
 }
+
+/**
+ * The queue indices still to play after [current], in [order] (the play order from [playOrder]: list order, or
+ * Media3's shuffled order). Falls back to list order after [current] if [current] isn't in [order].
+ */
+fun upcomingIndices(order: List<Int>, current: Int, count: Int): List<Int> {
+    val at = order.indexOf(current)
+    return if (at >= 0) order.subList(at + 1, order.size).toList() else (current + 1 until count).toList()
+}
+
+/** A shuffle order for [count] songs that starts with [current], the rest in random order (see `ShuffleFromCurrent`). */
+fun shuffleOrderFrom(current: Int, count: Int, random: kotlin.random.Random): IntArray {
+    if (current !in 0 until count) return (0 until count).shuffled(random).toIntArray()
+    return (intArrayOf(current) + (0 until count).filter { it != current }.shuffled(random))
+}

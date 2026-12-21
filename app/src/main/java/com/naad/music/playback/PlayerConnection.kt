@@ -35,6 +35,8 @@ data class PlayerState(
     val queue: List<QueueItem> = emptyList(),
     /** Index of the current song in [queue], or -1. */
     val currentIndex: Int = -1,
+    /** [queue] indices still to play after the current song, in the order they will play (Media3's play order). */
+    val upcoming: List<Int> = emptyList(),
     /**
      * Where the music comes from, for Now Playing's "Playing from": the row, album, playlist or station it was
      * started from, or "Autoplay" once the radio plays on after the user's own songs. Null when unknown (a queue
@@ -87,7 +89,6 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
     /** Rebuilt only when the timeline changes, not on every play/pause or position event. */
     private var cachedQueue: List<QueueItem> = emptyList()
 
-    /** Rebuilt when the timeline or the shuffle mode changes. */
 
     /** The newest playback-error sequence number already handled (or already present when we connected). */
     private var lastErrorSeq = 0
@@ -294,6 +295,8 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
      * moved this way becomes one of the user's own songs: they chose it.
      */
     fun playQueueItemNext(index: Int) = withController { c ->
+        // With Shuffle on, Media3 gives a moved song a random place in the shuffle order: there is no "next" to move it to.
+        if (c.shuffleModeEnabled) return@withController
         val target = playNextTarget(c.currentMediaItemIndex, index, c.mediaItemCount) ?: return@withController
         val item = c.getMediaItemAt(index)
         if (QueueBuilder.isAutoplay(item)) {
@@ -351,6 +354,11 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
             repeatMode = player.repeatMode,
             queue = cachedQueue,
             currentIndex = if (item == null) -1 else player.currentMediaItemIndex,
+            upcoming = if (item == null) {
+                emptyList()
+            } else {
+                upcomingIndices(playOrder(player.currentTimeline, player.shuffleModeEnabled), player.currentMediaItemIndex, player.mediaItemCount)
+            },
             source = playingFrom(
                 queueTitle = player.playlistMetadata.title?.toString()?.takeIf { it.isNotBlank() },
                 currentIsAutoplay = item != null && QueueBuilder.isAutoplay(item),
