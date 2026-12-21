@@ -30,8 +30,6 @@ fun formatDuration(totalSec: Int): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
 
-/** `215189082` -> `215M plays`, `12345` -> `12.3K plays`, `1` -> `1 play`. */
-fun formatPlayCount(count: Long): String = if (count == 1L) "1 play" else "${formatCount(count)} plays"
 
 /** `96769024` -> `96.7M`, `266950` -> `266.9K`, `12000` -> `12K`, `999` -> `999`: one decimal, cut (never rounded up). */
 fun formatCount(count: Long): String {
@@ -49,8 +47,6 @@ fun formatCount(count: Long): String {
 
 private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-/** `2022-10-06` -> `Released 6 Oct 2022`; a bare year -> `Released 2022`; anything else is shown as it came. */
-fun formatReleaseDate(date: String): String = "Released ${formatDate(date)}"
 
 /** `2022-10-06` -> `6 Oct 2022`; a bare year, or anything else, is shown as it came. */
 fun formatDate(date: String): String {

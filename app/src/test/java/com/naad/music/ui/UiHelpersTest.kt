@@ -10,7 +10,6 @@ import com.naad.music.ui.common.LoadState
 import com.naad.music.ui.common.formatDuration
 import com.naad.music.ui.common.toLoadState
 import com.naad.music.ui.common.userMessage
-import com.naad.music.ui.designsystem.detailsText
 import com.naad.music.ui.designsystem.subtitleText
 import com.naad.music.ui.designsystem.titleText
 import org.junit.Assert.assertEquals
@@ -83,30 +82,6 @@ class UiHelpersTest {
         val repeat = com.naad.music.ui.common.appendPage(listOf("a", "b"), listOf("a", "b"), total = 5_000) { it }
         assertEquals(listOf("a", "b"), repeat.items)
         assertEquals(true, repeat.complete)
-    }
-
-    @Test
-    fun `play counts are short`() {
-        assertEquals("215.1M plays", com.naad.music.ui.common.formatPlayCount(215_189_082))
-        assertEquals("12.3K plays", com.naad.music.ui.common.formatPlayCount(12_345))
-        assertEquals("1.2M plays", com.naad.music.ui.common.formatPlayCount(1_234_567))
-        assertEquals("2B plays", com.naad.music.ui.common.formatPlayCount(2_000_000_000))
-        assertEquals("999 plays", com.naad.music.ui.common.formatPlayCount(999))
-        assertEquals("1 play", com.naad.music.ui.common.formatPlayCount(1))
-    }
-
-    @Test
-    fun `release dates read as a day, month and year`() {
-        assertEquals("Released 6 Oct 2022", com.naad.music.ui.common.formatReleaseDate("2022-10-06"))
-        assertEquals("Released 2022", com.naad.music.ui.common.formatReleaseDate("2022"))
-        assertEquals("Released soon", com.naad.music.ui.common.formatReleaseDate("soon"))
-    }
-
-    @Test
-    fun `song details skip a composer who is the artist and anything missing`() {
-        val track = Track("saavn:a", "T", "Pritam", null, null, 0, null, playCount = 215_189_082, label = "Sony Music", releaseDate = "2022-10-06", composer = "Pritam")
-        assertEquals("Sony Music · Released 6 Oct 2022 · 215.1M plays", track.detailsText())
-        assertNull(Track("saavn:b", "T", "", null, null, 0, null).detailsText())
     }
 
     @Test

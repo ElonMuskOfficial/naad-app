@@ -58,6 +58,11 @@ import com.naad.music.ui.common.formatDuration
 import com.naad.music.ui.common.toLoadState
 import com.naad.music.ui.common.userMessage
 import com.naad.music.ui.designsystem.AddToPlaylistSheet
+import com.naad.music.ui.designsystem.artistsSummary
+import com.naad.music.ui.designsystem.SongHeader
+import com.naad.music.ui.designsystem.SheetTitle
+import com.naad.music.ui.designsystem.OptionRow
+import com.naad.music.ui.designsystem.ArtistsSheet
 import com.naad.music.ui.designsystem.Artwork
 import com.naad.music.ui.designsystem.ListArtworkSize
 import com.naad.music.ui.designsystem.RadioRow
@@ -153,63 +158,8 @@ fun NowPlayingOptionsSheet(track: Track, container: AppContainer, actions: Track
     }
 }
 
-/** The song at the top of the menu: 56 dp artwork, the title and all its main artists. */
-@Composable
-private fun SongHeader(track: Track) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Artwork(track.imageUrl, size = ListArtworkSize, shape = MaterialTheme.shapes.small)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(track.title, style = MaterialTheme.typography.bodyLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (track.artists.isNotEmpty()) {
-                Text(
-                    track.artists,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
 
-@Composable
-private fun OptionRow(title: String, @DrawableRes icon: Int, subtitle: String? = null, onClick: () -> Unit) {
-    ListItem(
-        onClick = onClick,
-        leadingContent = { Icon(painterResource(icon), contentDescription = null) },
-        supportingContent = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        content = { Text(title) },
-    )
-}
 
-/** A song with several artists: pick the one to open. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ArtistsSheet(track: Track, onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    // Only opened when there is somewhere to go (see the menu).
-    val navigation = LocalTrackNavigation.current ?: return
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, scrimColor = sheetScrim) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            SheetTitle("Artists")
-            track.artistRefs.forEach { artist ->
-                OptionRow(artist.name, R.drawable.ic_person) {
-                    scope.launch { sheetState.hide() }.invokeOnCompletion {
-                        onDismiss()
-                        navigation.openArtist(artist.id)
-                    }
-                }
-            }
-        }
-    }
-}
 
 /**
  * The Sleep Timer (Figma "Sleep Timer · Sheet"): JioSaavn's heading and line, then Off and the times as radio choices.
@@ -317,18 +267,7 @@ private fun DetailRow(label: String, value: String) {
     }
 }
 
-@Composable
-private fun SheetTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.headlineSmall,
-        modifier = Modifier.fillMaxWidth().padding(start = SheetMargin, end = SheetMargin, top = 8.dp, bottom = 8.dp),
-    )
-}
 
-/** "Tanishk Bagchi, Faheem Abdullah +2": the first two names and how many more. */
-internal fun artistsSummary(names: List<String>): String =
-    if (names.size <= 2) names.joinToString(", ") else names.take(2).joinToString(", ") + " +${names.size - 2}"
 
 /**
  * The Song Details rows that have a value, in the design's order, with JioSaavn's labels where it has them (Album,

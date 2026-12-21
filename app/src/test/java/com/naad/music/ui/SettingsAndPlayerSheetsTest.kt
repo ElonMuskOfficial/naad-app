@@ -5,7 +5,7 @@ import com.naad.music.model.Track
 import com.naad.music.ui.common.formatCount
 import com.naad.music.ui.common.formatDate
 import com.naad.music.ui.feature.languages.toggleLanguage
-import com.naad.music.ui.feature.player.artistsSummary
+import com.naad.music.ui.designsystem.artistsSummary
 import com.naad.music.ui.feature.player.songDetailRows
 import com.naad.music.ui.feature.settings.qualityDetail
 import com.naad.music.ui.feature.settings.qualityName
