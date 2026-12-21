@@ -1,5 +1,9 @@
 package com.naad.music.ui.common
 
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -26,10 +30,12 @@ fun <T> ResourceContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Material's pull to refresh with its Material 3 Expressive indicator (the shape-morphing loading indicator). */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PullToRefresh(vm: ResourceViewModel<*>, content: @Composable () -> Unit) {
     val refreshing by vm.isRefreshing.collectAsStateWithLifecycle()
+    val state = rememberPullToRefreshState()
     val snackbars = LocalSnackbars.current
     LaunchedEffect(vm, snackbars) {
         vm.refreshFailures.collect { snackbars?.show(it.userMessage()) }
@@ -38,6 +44,10 @@ private fun PullToRefresh(vm: ResourceViewModel<*>, content: @Composable () -> U
         isRefreshing = refreshing,
         onRefresh = vm::refresh,
         modifier = Modifier.fillMaxSize(),
+        state = state,
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter))
+        },
     ) {
         content()
     }

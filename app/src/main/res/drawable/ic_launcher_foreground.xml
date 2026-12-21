@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Launcher icon foreground: the Naad mark (a white disc that is solid on the left and breaks into lines on the
+    Launcher icon foreground: the Naad mark (a light-pink disc, the theme's On Primary Container, that is solid on the left and breaks into lines on the
     right) on a transparent layer; the red background layer supplies the red.
 
     Sizing: the system masks the 108 dp layer to a circle only 72 dp across (a 36 dp radius); 66 dp is the area
-    guaranteed never to be clipped. The white disc has a radius of 23.5 dp, 65% of the visible circle.
+    guaranteed never to be clipped. The disc has a radius of 23.5 dp, 65% of the visible circle.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -21,7 +21,7 @@
         android:translateY="4">
         <clip-path android:pathData="M50,50m-30,0a30,30 0 1,1 60,0a30,30 0 1,1 -60,0" />
         <path
-            android:fillColor="#FFFFFFFF"
+            android:fillColor="#FFFFDAD8"
             android:pathData="M20,20h30v60h-30zM50,20h30v11.7h-30zM50,34.3h30v5.4h-30zM50,43.3h30v4.4h-30zM50,52.3h30v4.4h-30zM50,60.3h30v5.4h-30zM50,68.3h30v11.7h-30z" />
     </group>
 </vector>
