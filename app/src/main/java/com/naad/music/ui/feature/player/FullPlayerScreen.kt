@@ -7,9 +7,6 @@ import androidx.media3.ui.compose.state.PreviousButtonState
 import androidx.media3.ui.compose.state.NextButtonState
 import androidx.media3.ui.compose.state.PlayPauseButtonState
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ButtonGroupScope
@@ -497,49 +494,26 @@ private fun ControlMenuItem(label: String, enabled: Boolean, onClick: () -> Unit
 }
 
 /**
- * Lyrics (off when JioSaavn says the song has none), Queue and Recommended (JioSaavn's names), along the bottom: each
- * label beside its icon when all three fit that way in the current text size (the phone frame), otherwise under it (the
- * tablet pane's frame, and narrow phones). A label never breaks inside a word; at extreme text sizes it ends in "…".
+ * Lyrics (off when JioSaavn says the song has none), Queue and Recommended (JioSaavn's names), along the bottom: each a
+ * text button with its icon above its label, so the three fit any width and text size; a label that can't fit ends
+ * in "…".
  */
 @Composable
 internal fun BottomActions(track: Track, onOpen: (PlayerPage) -> Unit, modifier: Modifier = Modifier) {
-    val actions = listOf(
-        PlayerAction("Lyrics", R.drawable.ic_lyrics, if (track.hasLyrics == false) null else ({ onOpen(PlayerPage.Lyrics) })),
-        PlayerAction("Queue", R.drawable.ic_queue_music) { onOpen(PlayerPage.Queue) },
-        PlayerAction("Recommended", R.drawable.ic_recommend) { onOpen(PlayerPage.Recommended) },
-    )
-    val style = MaterialTheme.typography.labelLarge
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
-        // Beside: each text button is its padding (12 + 16 dp), the 20 dp icon, an 8 dp gap and the label.
-        val labelsWidth = with(density) { actions.sumOf { measurer.measure(it.label, style).size.width }.toDp() }
-        val beside = labelsWidth + (12.dp + 20.dp + 8.dp + 16.dp) * actions.size <= maxWidth
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            actions.forEach { action -> ActionButton(action, beside) }
-        }
+    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
+        val lyrics = if (track.hasLyrics == false) null else ({ onOpen(PlayerPage.Lyrics) })
+        ActionButton("Lyrics", R.drawable.ic_lyrics, lyrics, Modifier.weight(1f))
+        ActionButton("Queue", R.drawable.ic_queue_music, { onOpen(PlayerPage.Queue) }, Modifier.weight(1f))
+        ActionButton("Recommended", R.drawable.ic_recommend, { onOpen(PlayerPage.Recommended) }, Modifier.weight(1f))
     }
 }
 
-private class PlayerAction(val label: String, val icon: Int, val onClick: (() -> Unit)?)
-
 @Composable
-private fun ActionButton(action: PlayerAction, beside: Boolean) {
-    TextButton(
-        onClick = { action.onClick?.invoke() },
-        enabled = action.onClick != null,
-        contentPadding = if (beside) ButtonDefaults.TextButtonWithIconContentPadding else ButtonDefaults.TextButtonContentPadding,
-    ) {
-        val label = @Composable { Text(action.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        if (beside) {
-            Icon(painterResource(action.icon), contentDescription = null, Modifier.size(20.dp))
-            Spacer(Modifier.size(8.dp))
-            label()
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(painterResource(action.icon), contentDescription = null, Modifier.size(20.dp))
-                label()
-            }
+private fun ActionButton(label: String, icon: Int, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    TextButton(onClick = { onClick?.invoke() }, enabled = onClick != null, modifier = modifier) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(painterResource(icon), contentDescription = null, Modifier.size(20.dp))
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

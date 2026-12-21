@@ -2,7 +2,6 @@ package com.naad.music.ui.designsystem
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
@@ -161,48 +159,23 @@ fun DoubleRow(items: List<MediaEntity>, onClick: (MediaEntity) -> Unit, modifier
     }
 }
 
-/** The hero's large item on a phone (Figma "Home · Phone"), and the space between its items. */
-private val HeroPhoneItemWidth = 236.dp
-private val HeroItemSpacing = 8.dp
-
-/**
- * The large-item width to ask Material's multi-browse carousel for, so that a carousel [width] wide (its full width,
- * content padding included: that is the space the carousel fits its keylines to) shows one large, one medium and one
- * small item, as the Home and Podcasts frames draw it on a phone, a foldable and a tablet.
- *
- * Material balances that arrangement with the small item at its minimum and the medium item halfway between the
- * other two, so the three add up to the width exactly: `large + (large + small) / 2 + small + 2 × spacing = width`.
- * This returns that large size, but never less than the phone's approved 236 dp, so a phone (where the balanced size
- * is smaller, 224 dp on a 412 dp screen) lays out exactly as before. With a fixed 236 dp a wide carousel would
- * instead fit two large items and drop the small one.
- *
- * A row with fewer than three items still fits exactly: Material removes the keylines it has no items for and
- * re-fits the rest to the width.
- */
-fun heroPreferredItemWidth(
-    width: Dp,
-    itemSpacing: Dp = HeroItemSpacing,
-    minSmallItemWidth: Dp = CarouselDefaults.MinSmallItemSize,
-): Dp {
-    val balanced = (width - itemSpacing * 2 - minSmallItemWidth * 1.5f) / 1.5f
-    return maxOf(HeroPhoneItemWidth, balanced)
-}
+/** The hero's large item (Figma "Home · Phone"); Material's carousel arranges the rest to the width. */
+private val HeroItemWidth = 236.dp
 
 /**
  * The hero: Material's multi-browse carousel (large, medium and small items, 220 dp tall, extra-large corners), and
  * under it the title and subtitle of the item in focus ([androidx.compose.material3.carousel.CarouselState.currentItem]).
- * The large item grows with the width the page gives it ([heroPreferredItemWidth]).
+ * On wider screens Material fits more large items in, by its own rules.
  */
 @Composable
 fun HeroCarousel(items: List<MediaEntity>, onClick: (MediaEntity) -> Unit, modifier: Modifier = Modifier) {
     val state = rememberCarouselState { items.size }
     val margin = screenMargin()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            HorizontalMultiBrowseCarousel(
+        HorizontalMultiBrowseCarousel(
                 state = state,
-                preferredItemWidth = heroPreferredItemWidth(maxWidth),
-                itemSpacing = HeroItemSpacing,
+                preferredItemWidth = HeroItemWidth,
+                itemSpacing = 8.dp,
                 contentPadding = PaddingValues(horizontal = margin),
                 modifier = Modifier.fillMaxWidth().height(220.dp),
             ) { index ->
@@ -217,7 +190,6 @@ fun HeroCarousel(items: List<MediaEntity>, onClick: (MediaEntity) -> Unit, modif
                         .clickable { onClick(entity) },
                 )
             }
-        }
         val focused = items.getOrNull(state.currentItem)
         if (focused != null) {
             Column(Modifier.padding(horizontal = margin), verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -4,7 +4,6 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import com.naad.music.model.Track
-import kotlin.math.roundToInt
 
 /**
  * One row of the Up next list. [key] is unique even if the same song is queued twice. [autoplay] marks a song the radio
@@ -36,18 +35,8 @@ fun queueKeys(ids: List<String>): List<String> {
 }
 
 /**
- * Where a row being dragged should sit, given where it started and how far it has been dragged.
- * Rows have a fixed height, so the row's top edge divided by the height, rounded, is its slot.
- */
-fun dragTargetIndex(startIndex: Int, totalDragPx: Float, rowHeightPx: Float, itemCount: Int): Int {
-    if (itemCount <= 0 || rowHeightPx <= 0f) return 0
-    val slot = ((startIndex * rowHeightPx + totalDragPx) / rowHeightPx).roundToInt()
-    return slot.coerceIn(0, itemCount - 1)
-}
-
-/**
  * The queue's indices in playback order, from Media3's [Timeline]: list order, or the shuffled order when [shuffle]
- * is on. Stops at the end rather than wrapping round, so swiping the mini player stops at the last song.
+ * is on. Stops at the end rather than wrapping round.
  */
 fun playOrder(timeline: Timeline, shuffle: Boolean): List<Int> {
     if (timeline.isEmpty) return emptyList()

@@ -36,11 +36,6 @@ data class PlayerState(
     /** Index of the current song in [queue], or -1. */
     val currentIndex: Int = -1,
     /**
-     * [queue] indices in the order they play (list order, or the shuffled order with shuffle on), from Media3's
-     * timeline. The mini player swipes through songs in this order.
-     */
-    val playOrder: List<Int> = emptyList(),
-    /**
      * Where the music comes from, for Now Playing's "Playing from": the row, album, playlist or station it was
      * started from, or "Autoplay" once the radio plays on after the user's own songs. Null when unknown (a queue
      * restored after a restart).
@@ -86,18 +81,13 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) =
-            publish(
-                player,
-                rebuildQueue = events.contains(Player.EVENT_TIMELINE_CHANGED),
-                rebuildPlayOrder = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED),
-            )
+            publish(player, rebuildQueue = events.contains(Player.EVENT_TIMELINE_CHANGED))
     }
 
     /** Rebuilt only when the timeline changes, not on every play/pause or position event. */
     private var cachedQueue: List<QueueItem> = emptyList()
 
     /** Rebuilt when the timeline or the shuffle mode changes. */
-    private var cachedPlayOrder: List<Int> = emptyList()
 
     /** The newest playback-error sequence number already handled (or already present when we connected). */
     private var lastErrorSeq = 0
@@ -137,7 +127,7 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
             lastErrorSeq = connected.sessionExtras.getInt(PlaybackErrors.EXTRA_SEQ, 0)
             _sleepTimer.value = SleepTimerCommand.read(connected.sessionExtras)
             connected.addListener(listener)
-            publish(connected, rebuildQueue = true, rebuildPlayOrder = true)
+            publish(connected, rebuildQueue = true)
         }, mainExecutor)
     }
 
@@ -149,7 +139,6 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
         _sleepTimer.value = null
         future = null
         cachedQueue = emptyList()
-        cachedPlayOrder = emptyList()
     }
 
     /**
@@ -282,11 +271,6 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
         _messages.tryEmit(EXPLICIT_SKIPPED_MESSAGE)
     }
 
-    fun moveQueueItem(from: Int, to: Int) = withController { c ->
-        val last = c.mediaItemCount - 1
-        if (from in 0..last && to in 0..last && from != to) c.moveMediaItem(from, to)
-    }
-
     fun removeQueueItem(index: Int) = withController { c ->
         if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
     }
@@ -339,11 +323,10 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
         return items.mapIndexed { i, item -> QueueItem(keys[i], QueueBuilder.track(item), QueueBuilder.isAutoplay(item), QueueBuilder.stationId(item)) }
     }
 
-    private fun publish(player: Player, rebuildQueue: Boolean = false, rebuildPlayOrder: Boolean = false) {
+    private fun publish(player: Player, rebuildQueue: Boolean = false) {
         val item: MediaItem? = player.currentMediaItem
         val buffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         if (rebuildQueue) cachedQueue = buildQueue(player)
-        if (rebuildPlayOrder) cachedPlayOrder = playOrder(player.currentTimeline, player.shuffleModeEnabled)
         _state.value = PlayerState(
             track = item?.let(QueueBuilder::track),
             isPlaying = player.isPlaying || buffering,
@@ -353,7 +336,6 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
             repeatMode = player.repeatMode,
             queue = cachedQueue,
             currentIndex = if (item == null) -1 else player.currentMediaItemIndex,
-            playOrder = cachedPlayOrder,
             source = playingFrom(
                 queueTitle = player.playlistMetadata.title?.toString()?.takeIf { it.isNotBlank() },
                 currentIsAutoplay = item != null && QueueBuilder.isAutoplay(item),
