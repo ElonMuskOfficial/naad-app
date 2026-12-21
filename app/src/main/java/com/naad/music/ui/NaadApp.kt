@@ -4,6 +4,15 @@ import androidx.annotation.DrawableRes
 import com.naad.music.ui.designsystem.hasNowPlayingPane
 import com.naad.music.ui.feature.player.NowPlayingPane
 import com.naad.music.ui.feature.player.PlayerPage
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.text.TextAutoSize
@@ -382,23 +391,41 @@ private fun AppShell(container: AppContainer) {
                 }
             },
         ) { innerPadding ->
+            // Material's motion patterns, timed by the theme's Expressive motion scheme: opening a page and going back
+            // move along the horizontal axis (a short slide with a fade, "shared axis"); switching tabs fades through.
+            val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+            val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            val shift = with(LocalDensity.current) { 30.dp.roundToPx() }
+            val forward: AnimatedContentTransitionScope<*>.() -> ContentTransform = {
+                (slideInHorizontally(spatial) { shift } + fadeIn(effects)) togetherWith
+                    (slideOutHorizontally(spatial) { -shift } + fadeOut(effects))
+            }
+            val back: AnimatedContentTransitionScope<*>.() -> ContentTransform = {
+                (slideInHorizontally(spatial) { -shift } + fadeIn(effects)) togetherWith
+                    (slideOutHorizontally(spatial) { shift } + fadeOut(effects))
+            }
+            val tabMetadata = NavDisplay.transitionSpec { fadeIn(effects) togetherWith fadeOut(effects) } +
+                NavDisplay.popTransitionSpec { fadeIn(effects) togetherWith fadeOut(effects) }
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.padding(innerPadding),
+                transitionSpec = forward,
+                popTransitionSpec = back,
+                predictivePopTransitionSpec = { back() },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator(),
                 ),
                 entryProvider = entryProvider {
-                    entry<HomeKey> { HomeScreen(container, destinations) }
-                    entry<SearchKey> { SearchScreen(container, destinations) }
-                    entry<PodcastsKey> { PodcastsScreen(container, destinations) }
+                    entry<HomeKey>(metadata = tabMetadata) { HomeScreen(container, destinations) }
+                    entry<SearchKey>(metadata = tabMetadata) { SearchScreen(container, destinations) }
+                    entry<PodcastsKey>(metadata = tabMetadata) { PodcastsScreen(container, destinations) }
                     entry<ShowKey> { ShowScreen(it.id, container, destinations) }
                     entry<PodcastSeeAllKey> {
                         val row = Section(it.title, emptyList(), key = it.source, more = MoreLink(it.call, it.pageParam, it.sizeParam))
                         PodcastSeeAllScreen(row, container, destinations)
                     }
-                    entry<LibraryKey> { LibraryScreen(container, destinations) }
+                    entry<LibraryKey>(metadata = tabMetadata) { LibraryScreen(container, destinations) }
                     entry<LikedSongsKey> { LikedScreen(container, destinations) }
                     entry<RecentlyPlayedKey> { RecentlyPlayedScreen(container, destinations) }
                     entry<UserPlaylistKey> { UserPlaylistScreen(it.id, container, destinations) }
