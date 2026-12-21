@@ -1,6 +1,5 @@
 package com.naad.music.ui.designsystem
 
-import com.naad.music.ui.common.formatCount
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
@@ -11,17 +10,26 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
@@ -37,12 +45,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,14 +61,106 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.window.core.layout.WindowSizeClass
 import com.naad.music.R
+import com.naad.music.ui.common.formatCount
 
 /*
  * The parts of an album, playlist or artist page (Figma "Album · Phone", "Playlist · Phone", "Artist · Phone"): the top
  * bar, the hero (cover, title, lines about it), the action row, and the line texts. The artist's song list and
  * "See all" pages use the same top bar.
+ *
+ * At expanded width (Figma "Album · Tablet") an album or playlist page has two columns: the hero and actions in a
+ * 320 dp column on the left, start-aligned, and the song list beside it ([CollectionScaffold], [CollectionList]).
  */
+
+/** The header column beside the song list on a two-column page (Figma "Album · Tablet"). */
+private val SideHeaderWidth = 320.dp
+
+/** The narrowest the song list may get beside the header column: a phone's list. */
+private val MinSideListWidth = 360.dp
+
+/**
+ * Whether a collection page has two columns: only from the expanded window width (840 dp), and only when the page
+ * itself is wide enough for the header column and a phone-wide list. At the lower end of expanded the app shell's
+ * rail and Now Playing pane leave the page too narrow for both, so it keeps one column there.
+ */
+fun collectionHasTwoColumns(windowIsExpanded: Boolean, pageWidth: Dp): Boolean =
+    windowIsExpanded && pageWidth >= SideHeaderWidth + MinSideListWidth
+
+/** Set inside [CollectionScaffold]: the page has two columns. */
+private val LocalTwoColumns = staticCompositionLocalOf { false }
+
+/** Set inside the header column of a two-column page: the hero and actions are start-aligned. */
+private val LocalSideHeader = staticCompositionLocalOf { false }
+
+/**
+ * An album or playlist page: the [topBar] above the page's content. The top bar is told when the hero has scrolled
+ * away ([rememberHeaderScrolledAway]); on a two-column page the hero stays in its own column, so never.
+ *
+ * Two columns or one is decided by the window's width class and the width the page actually gets
+ * ([collectionHasTwoColumns]), which depends on the app shell's rail and pane, hence the [BoxWithConstraints].
+ */
+@Composable
+fun CollectionScaffold(
+    listState: LazyListState,
+    topBar: @Composable (heroScrolledAway: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val expanded = currentWindowAdaptiveInfoV2().windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val twoColumns = collectionHasTwoColumns(expanded, maxWidth)
+        val heroAway = rememberHeaderScrolledAway(listState)
+        Column(Modifier.fillMaxSize()) {
+            topBar(heroAway && !twoColumns)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                CompositionLocalProvider(LocalTwoColumns provides twoColumns, content = content)
+            }
+        }
+    }
+}
+
+/**
+ * The page's content inside a [CollectionScaffold]. One column: [hero], [actions] and then [content], all in one list
+ * ([listState]). Two columns: [hero] and [actions] in the 320 dp header column (scrolling on its own if large text
+ * needs it), [content] in the list beside it.
+ */
+@Composable
+fun CollectionList(
+    listState: LazyListState,
+    hero: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
+    val listPadding = PaddingValues(bottom = SectionSpacing)
+    if (LocalTwoColumns.current) {
+        Row(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .width(SideHeaderWidth)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = SectionSpacing),
+            ) {
+                CompositionLocalProvider(LocalSideHeader provides true) {
+                    hero()
+                    actions()
+                }
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = listState, contentPadding = listPadding, content = content)
+        }
+    } else {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = listPadding) {
+            item(key = "hero") { hero() }
+            item(key = "actions") { actions() }
+            content()
+        }
+    }
+}
 
 /** True once the list's first item (the page's hero) has scrolled out of sight: the top bar then shows the title. */
 @Composable
@@ -133,7 +236,9 @@ fun CollectionMenuItem(label: String, @DrawableRes icon: Int, onClick: () -> Uni
 
 /**
  * The hero: the cover centred (240 dp with extra-large corners, or a 200 dp circle for an artist), the title
- * ([titleStyle], with the verified mark for a verified artist) and the [lines] under it.
+ * ([titleStyle], with the verified mark for a verified artist) and the [lines] under it. In a two-column page's header
+ * column the cover fills the column between its margins, its top level with the list's first row, and everything is
+ * start-aligned (Figma "Album · Tablet").
  */
 @Composable
 fun CollectionHero(
@@ -145,13 +250,20 @@ fun CollectionHero(
     titleStyle: TextStyle = MaterialTheme.typography.headlineMediumEmphasized,
     lines: @Composable ColumnScope.() -> Unit = {},
 ) {
+    val side = LocalSideHeader.current
+    val margin = screenMargin()
+    val align = if (side) Alignment.Start else Alignment.CenterHorizontally
     Column(
-        modifier.fillMaxWidth().padding(horizontal = screenMargin()).padding(top = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier.fillMaxWidth().padding(horizontal = margin).padding(top = if (side) 0.dp else 8.dp),
+        horizontalAlignment = align,
     ) {
         Artwork(
             url = imageUrl,
-            size = if (circular) 200.dp else 240.dp,
+            size = when {
+                side -> SideHeaderWidth - margin * 2
+                circular -> 200.dp
+                else -> 240.dp
+            },
             shape = if (circular) CircleShape else MaterialTheme.shapes.extraLarge,
         )
         Spacer(Modifier.size(16.dp))
@@ -159,7 +271,7 @@ fun CollectionHero(
             Text(
                 title,
                 style = titleStyle,
-                textAlign = TextAlign.Center,
+                textAlign = heroTextAlign(),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -174,12 +286,16 @@ fun CollectionHero(
         }
         Column(
             Modifier.padding(top = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = align,
             verticalArrangement = Arrangement.spacedBy(4.dp),
             content = lines,
         )
     }
 }
+
+/** Hero text is centred under the cover, or start-aligned in a two-column page's header column. */
+@Composable
+private fun heroTextAlign(): TextAlign = if (LocalSideHeader.current) TextAlign.Start else TextAlign.Center
 
 /** The hero's first line (who made it, followers): Title Medium Emphasized. */
 @Composable
@@ -188,7 +304,7 @@ fun HeroLeadLine(text: String) {
         text,
         style = MaterialTheme.typography.titleMediumEmphasized,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+        textAlign = heroTextAlign(),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
@@ -201,7 +317,7 @@ fun HeroLine(text: String, maxLines: Int = 1) {
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+        textAlign = heroTextAlign(),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
@@ -210,6 +326,8 @@ fun HeroLine(text: String, maxLines: Int = 1) {
 /**
  * The action row, a Material button group (the pressed button grows, its neighbours give way): [leading] (Save to
  * Library or Follow, if any), the filled 56 dp Play button with its label, and [trailing] (Shuffle or Artist Radio).
+ * In a two-column page's header column the row is start-aligned and Play comes first: Play, [trailing], [leading]
+ * (Figma "Album · Tablet").
  */
 @Composable
 fun CollectionActions(
@@ -222,13 +340,17 @@ fun CollectionActions(
     val leadingSource = remember { MutableInteractionSource() }
     val playSource = remember { MutableInteractionSource() }
     val trailingSource = remember { MutableInteractionSource() }
-    Box(modifier.fillMaxWidth().padding(horizontal = screenMargin()), contentAlignment = Alignment.Center) {
+    val side = LocalSideHeader.current
+    Box(
+        modifier.fillMaxWidth().padding(horizontal = screenMargin()),
+        contentAlignment = if (side) Alignment.CenterStart else Alignment.Center,
+    ) {
         ButtonGroup(
             overflowIndicator = {},
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (leading != null) {
+            if (leading != null && !side) {
                 customItem(
                     buttonGroupContent = { leading.Button(Modifier.animateWidth(leadingSource), leadingSource) },
                     menuContent = { leading.MenuItem() },
@@ -260,6 +382,12 @@ fun CollectionActions(
                 buttonGroupContent = { trailing.Button(Modifier.animateWidth(trailingSource), trailingSource) },
                 menuContent = { trailing.MenuItem() },
             )
+            if (leading != null && side) {
+                customItem(
+                    buttonGroupContent = { leading.Button(Modifier.animateWidth(leadingSource), leadingSource) },
+                    menuContent = { leading.MenuItem() },
+                )
+            }
         }
     }
 }

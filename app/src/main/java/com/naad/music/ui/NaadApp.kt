@@ -1,6 +1,14 @@
 package com.naad.music.ui
 
 import androidx.annotation.DrawableRes
+import com.naad.music.ui.designsystem.isExpandedWidth
+import com.naad.music.ui.feature.player.NowPlayingPane
+import com.naad.music.ui.feature.player.PlayerPage
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -28,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -200,6 +209,16 @@ private fun AppShell(container: AppContainer) {
     val connectedPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
     val currentTopLevel = backStack.firstOrNull() ?: HomeKey
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    // The page or tab the full player opens on (from the tablet pane's Lyrics / Queue / Recommended); null = the player.
+    var playerPage by rememberSaveable { mutableStateOf<PlayerPage?>(null) }
+    // Starting something opens the full player, except where the Now Playing pane already shows it (expanded width).
+    val expandedWidth by rememberUpdatedState(isExpandedWidth())
+    fun showPlayback() {
+        if (!expandedWidth) {
+            playerPage = null
+            playerExpanded = true
+        }
+    }
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val snackbars = remember(snackbarHost, scope) { Snackbars(snackbarHost, scope) }
@@ -214,7 +233,7 @@ private fun AppShell(container: AppContainer) {
             openStreamingQuality = { backStack.add(StreamingQualityKey) },
             openSeeAll = { title, more -> backStack.add(SeeAllKey(title, more.call, more.pageParam, more.sizeParam)) },
             back = { backStack.removeLastOrNull() },
-            openPlayer = { playerExpanded = true },
+            openPlayer = ::showPlayback,
             goHome = {
                 backStack.clear()
                 backStack.add(HomeKey)
@@ -234,7 +253,7 @@ private fun AppShell(container: AppContainer) {
                         snackbars.show("Couldn't start “${station.title}”. Try again.")
                     } else {
                         container.playerConnection.playStation(start.stationId, start.tracks, station.title)
-                        playerExpanded = true
+                        showPlayback()
                     }
                 }
             },
@@ -275,6 +294,8 @@ private fun AppShell(container: AppContainer) {
             NavigationSuiteType.ShortNavigationBarCompact
         }
     val onRail = navigationSuiteType == NavigationSuiteType.WideNavigationRailCollapsed
+    // From the expanded width up, Now Playing is a pane beside the content instead of the mini player.
+    val nowPlayingPane = hasTrack && expandedWidth
 
     // "Go to artist" / "Go to album" from the song menu or the full player: shrink the player to the mini player and
     // close the queue, then open the page on top of the current screen, so Back returns to where the user was.
@@ -320,8 +341,9 @@ private fun AppShell(container: AppContainer) {
                 }
             },
         ) {
+        Row(Modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             // A modal sheet is a window of its own, above this one, so while one is open its own host shows the
             // messages (below) and this one stays empty.
             snackbarHost = { if (!sheetOpen) SnackbarHost(snackbarHost) },
@@ -329,11 +351,14 @@ private fun AppShell(container: AppContainer) {
             // the rail on wider windows.
             bottomBar = {
                 val mediaPlayer = connectedPlayer
-                if (mediaPlayer != null && hasTrack) {
+                if (mediaPlayer != null && hasTrack && !nowPlayingPane) {
                     MiniPlayer(
                         player = mediaPlayer,
                         state = playerState,
-                        onOpen = { playerExpanded = true },
+                        onOpen = {
+                            playerPage = null
+                            playerExpanded = true
+                        },
                         onSkipTo = container.playerConnection::skipTo,
                         // On top of the bottom bar the strip matches the bar's Surface Container, so they read as one;
                         // beside a rail it sits on the screen's Surface.
@@ -380,6 +405,20 @@ private fun AppShell(container: AppContainer) {
                 },
             )
         }
+            if (nowPlayingPane) {
+                NowPlayingPane(
+                    container = container,
+                    onOpenFull = { page ->
+                        playerPage = page
+                        playerExpanded = true
+                    },
+                    // Clear of the system bars (8 dp from them), 16 dp from the content and from the window's edge (the tablet frames).
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+                        .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 16.dp),
+                )
+            }
+        }
         }
 
         if (hasTrack && playerExpanded) {
@@ -400,6 +439,7 @@ private fun AppShell(container: AppContainer) {
                         container = container,
                         onCollapse = { playerExpanded = false },
                         modifier = Modifier.navigationBarsPadding(),
+                        initialPage = playerPage,
                     )
                     SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
                 }

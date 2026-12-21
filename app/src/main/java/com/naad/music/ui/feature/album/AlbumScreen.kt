@@ -1,12 +1,6 @@
 package com.naad.music.ui.feature.album
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
@@ -32,14 +26,15 @@ import com.naad.music.ui.common.sectionRows
 import com.naad.music.ui.designsystem.CollectionAction
 import com.naad.music.ui.designsystem.CollectionActions
 import com.naad.music.ui.designsystem.CollectionHero
+import com.naad.music.ui.designsystem.CollectionList
 import com.naad.music.ui.designsystem.CollectionMenuItem
+import com.naad.music.ui.designsystem.CollectionScaffold
 import com.naad.music.ui.designsystem.CollectionTopBar
 import com.naad.music.ui.designsystem.HeroLeadLine
 import com.naad.music.ui.designsystem.HeroLine
 import com.naad.music.ui.designsystem.SectionSpacing
 import com.naad.music.ui.designsystem.TrackRow
 import com.naad.music.ui.designsystem.collectionInfoText
-import com.naad.music.ui.designsystem.rememberHeaderScrolledAway
 import com.naad.music.ui.designsystem.screenMargin
 import com.naad.music.ui.designsystem.shareLink
 import kotlinx.coroutines.launch
@@ -48,7 +43,8 @@ import kotlin.random.Random
 /**
  * An album (Figma "Album · Phone"): the top bar; the cover, title, artists and "Album · 2025 · 7 songs · 33 min";
  * Save to Library, Play and Shuffle; the tracklist, numbered, with the playing song highlighted; the copyright line;
- * then JioSaavn's rows for the album in its order (You Might Like, Top Albums from Same Year, Artists, …).
+ * then JioSaavn's rows for the album in its order (You Might Like, Top Albums from Same Year, Artists, …). At
+ * expanded width the cover, lines and actions move to a column beside the list (Figma "Album · Tablet").
  */
 @Composable
 fun AlbumScreen(albumId: String, container: AppContainer, destinations: Destinations) {
@@ -74,64 +70,68 @@ fun AlbumScreen(albumId: String, container: AppContainer, destinations: Destinat
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        CollectionTopBar(
-            title = loaded?.album?.title.orEmpty(),
-            scrolled = rememberHeaderScrolledAway(listState),
-            onBack = destinations.back,
-            menu = loaded?.let { details ->
-                { close ->
-                    CollectionMenuItem(if (saved) "Remove from Library" else "Save to Library", R.drawable.ic_library_add) {
-                        close()
-                        toggleSave()
-                    }
-                    details.shareUrl?.let { url ->
-                        CollectionMenuItem("Share", R.drawable.ic_share) {
+    CollectionScaffold(
+        listState = listState,
+        topBar = { heroAway ->
+            CollectionTopBar(
+                title = loaded?.album?.title.orEmpty(),
+                scrolled = heroAway,
+                onBack = destinations.back,
+                menu = loaded?.let { details ->
+                    { close ->
+                        CollectionMenuItem(if (saved) "Remove from Library" else "Save to Library", R.drawable.ic_library_add) {
                             close()
-                            shareLink(context, details.album.title, url)
+                            toggleSave()
+                        }
+                        details.shareUrl?.let { url ->
+                            CollectionMenuItem("Share", R.drawable.ic_share) {
+                                close()
+                                shareLink(context, details.album.title, url)
+                            }
                         }
                     }
+                },
+            )
+        },
+    ) {
+        ResourceContent(vm) { details ->
+            val album = details.album
+            val tracks = details.tracks
+            val play = { index: Int, shuffle: Boolean -> player.play(tracks, index, shuffle = shuffle, source = album.title) }
+            CollectionList(
+                listState = listState,
+                hero = {
+                    CollectionHero(imageUrl = album.imageUrl, title = album.title) {
+                        if (album.artists.isNotEmpty()) HeroLeadLine(album.artists)
+                        HeroLine(collectionInfoText("Album", album.year, tracks.size, tracks.sumOf { it.durationSec }))
+                    }
+                },
+                actions = {
+                    CollectionActions(
+                        onPlay = { play(0, false) },
+                        leading = CollectionAction.Save(saved, toggleSave),
+                        trailing = CollectionAction.Tonal(R.drawable.ic_shuffle, "Shuffle", enabled = tracks.isNotEmpty()) {
+                            play(Random.nextInt(tracks.size), true)
+                        },
+                        playEnabled = tracks.isNotEmpty(),
+                        modifier = Modifier.padding(top = SectionSpacing, bottom = SectionSpacing),
+                    )
+                },
+            ) {
+                itemsIndexed(tracks, key = { index, track -> "track-$index-${track.id}" }) { index, track ->
+                    TrackRow(track, number = index + 1, actions = actions, onClick = { play(index, false) })
                 }
-            },
-        )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            ResourceContent(vm) { details ->
-                val album = details.album
-                val tracks = details.tracks
-                val play = { index: Int, shuffle: Boolean -> player.play(tracks, index, shuffle = shuffle, source = album.title) }
-                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = SectionSpacing)) {
-                    item(key = "hero") {
-                        CollectionHero(imageUrl = album.imageUrl, title = album.title) {
-                            if (album.artists.isNotEmpty()) HeroLeadLine(album.artists)
-                            HeroLine(collectionInfoText("Album", album.year, tracks.size, tracks.sumOf { it.durationSec }))
-                        }
-                    }
-                    item(key = "actions") {
-                        CollectionActions(
-                            onPlay = { play(0, false) },
-                            leading = CollectionAction.Save(saved, toggleSave),
-                            trailing = CollectionAction.Tonal(R.drawable.ic_shuffle, "Shuffle", enabled = tracks.isNotEmpty()) {
-                                play(Random.nextInt(tracks.size), true)
-                            },
-                            playEnabled = tracks.isNotEmpty(),
-                            modifier = Modifier.padding(top = SectionSpacing, bottom = SectionSpacing),
+                details.copyright?.let { copyright ->
+                    item(key = "copyright") {
+                        Text(
+                            copyright,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = screenMargin(), end = screenMargin(), top = SectionSpacing),
                         )
                     }
-                    itemsIndexed(tracks, key = { index, track -> "track-$index-${track.id}" }) { index, track ->
-                        TrackRow(track, number = index + 1, actions = actions, onClick = { play(index, false) })
-                    }
-                    details.copyright?.let { copyright ->
-                        item(key = "copyright") {
-                            Text(
-                                copyright,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = screenMargin(), end = screenMargin(), top = SectionSpacing),
-                            )
-                        }
-                    }
-                    sectionRows(details.sections, player, destinations)
                 }
+                sectionRows(details.sections, player, destinations)
             }
         }
     }

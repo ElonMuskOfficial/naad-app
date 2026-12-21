@@ -1,6 +1,7 @@
 package com.naad.music.ui.designsystem
 
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -22,3 +23,11 @@ fun screenMarginFor(adaptiveInfo: WindowAdaptiveInfo): Dp =
 @Composable
 @ReadOnlyComposable
 fun screenMargin(): Dp = LocalScreenMargin.current
+
+/**
+ * Whether the window is at least Material's expanded width (840 dp: tablets, an unfolded foldable in landscape). The
+ * app then keeps Now Playing in a pane beside the content and gives the full player two columns.
+ */
+@Composable
+fun isExpandedWidth(): Boolean =
+    currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)

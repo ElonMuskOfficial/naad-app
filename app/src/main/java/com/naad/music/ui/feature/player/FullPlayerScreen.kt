@@ -2,6 +2,17 @@ package com.naad.music.ui.feature.player
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import com.naad.music.ui.designsystem.isExpandedWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,14 +82,18 @@ import com.naad.music.ui.designsystem.Artwork
 private val PlayerMargin = 24.dp
 
 /**
- * Now Playing (Figma "Now Playing · Phone" and its states), Material 3 Expressive:
+ * Now Playing (Figma "Now Playing · Phone / Foldable / Tablet" and its states), Material 3 Expressive:
  * - top bar: collapse, "Playing from" with the queue's source, and More options (⋮, [NowPlayingOptionsSheet]);
  * - the cover (extra-large-increased corners), the title (scrolls when long), the artists (each a link) and Like;
  * - Media3's [ProgressSlider] (Material's slider) and the times;
  * - Shuffle and Repeat as toggle buttons, Previous and Next as 56 dp tonal buttons, and Play / Pause as the large wide
  *   filled toggle button: round when paused, a rounded square while playing (its checked shape);
  * - Lyrics (disabled when JioSaavn says the song has none), Queue and Recommended.
- * Spare height is shared above the cover and below the controls, so the screen stays balanced on any phone. The
+ *
+ * Below the expanded width the player is one column, at most [PlayerColumnMaxWidth] wide (the foldable frame: cover as
+ * wide as the controls), and Lyrics / Queue / Recommended open in its place. From the expanded width up it has two
+ * columns: the player, and those three as tabs beside it. [initialPage] is the page or tab to show first.
+ * Spare height is shared above the cover and below the controls, so the screen stays balanced on any window. The
  * controls' logic is Media3's own button states.
  */
 @OptIn(UnstableApi::class)
@@ -87,15 +102,18 @@ fun FullPlayerScreen(
     container: AppContainer,
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
+    initialPage: PlayerPage? = null,
 ) {
     val state by container.playerConnection.state.collectAsStateWithLifecycle()
     val player by container.playerConnection.player.collectAsStateWithLifecycle()
     val likedIds by container.likedSongs.likedIds.collectAsStateWithLifecycle()
     val actions = rememberTrackActions(container)
+    val expanded = isExpandedWidth()
     var optionsOpen by remember { mutableStateOf(false) }
-    // Lyrics, Queue or Recommended, shown in place of the player; Back (or the arrow, or the mini player) returns.
-    var page by rememberSaveable { mutableStateOf<PlayerPage?>(null) }
-    BackHandler(enabled = page != null) { page = null }
+    // Lyrics, Queue or Recommended: in place of the player on narrower windows (Back, the arrow or the mini player
+    // returns), or the selected tab on expanded ones.
+    var page by rememberSaveable { mutableStateOf(initialPage) }
+    BackHandler(enabled = !expanded && page != null) { page = null }
 
     val track = state.track
     if (track == null) {
@@ -103,65 +121,166 @@ fun FullPlayerScreen(
         LaunchedEffect(Unit) { onCollapse() }
         return
     }
+    val liked = track.id in likedIds
+    val onLike = { actions.toggleLike(track) }
 
-    page?.let { open ->
-        PlayerSubPage(open, container, onBack = { page = null }) {
-            when (open) {
-                PlayerPage.Lyrics -> LyricsPage(track, container.jioSaavn, player)
-                PlayerPage.Queue -> QueuePage(container)
-                PlayerPage.Recommended -> RecommendedPage(track, container)
-            }
-        }
-        return
-    }
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .then(modifier)
-            // In landscape a camera cutout can sit on either side.
-            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        PlayerTopBar(source = state.source, onCollapse = onCollapse, onMore = { optionsOpen = true })
+    if (expanded) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = PlayerMargin),
+            Modifier.fillMaxSize().then(modifier).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+        ) {
+            PlayerTopBar(source = state.source, onCollapse = onCollapse, onMore = { optionsOpen = true })
+            ExpandedPlayer(
+                track = track,
+                liked = liked,
+                onLike = onLike,
+                player = player,
+                tab = page ?: PlayerPage.Queue,
+                onTab = { page = it },
+                container = container,
+            )
+        }
+    } else {
+        page?.let { open ->
+            PlayerSubPage(open, container, onBack = { page = null }) { PageContent(open, track, container, player) }
+            return
+        }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .then(modifier)
+                // In landscape a camera cutout can sit on either side.
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.weight(1f))
-            // As wide as the margins allow, but it shrinks on a short window so the controls always fit.
-            Artwork(
-                url = track.imageUrl,
-                size = Dp.Unspecified,
-                shape = MaterialTheme.shapes.extraLargeIncreased,
-                modifier = Modifier.weight(10f, fill = false).aspectRatio(1f, matchHeightConstraintsFirst = true),
+            PlayerTopBar(source = state.source, onCollapse = onCollapse, onMore = { optionsOpen = true })
+            Column(
+                Modifier.weight(1f).padding(horizontal = PlayerMargin).widthIn(max = PlayerColumnMaxWidth).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PlayerBody(track, liked, onLike, player)
+            }
+            BottomActions(
+                track = track,
+                onOpen = { page = it },
+                modifier = Modifier.widthIn(max = PlayerColumnMaxWidth + PlayerMargin * 2),
             )
-            Spacer(Modifier.height(24.dp))
-            TitleRow(track, liked = track.id in likedIds, onLike = { actions.toggleLike(track) })
-            Spacer(Modifier.height(16.dp))
-            Seek(player)
-            Spacer(Modifier.height(8.dp))
-            Controls(player)
-            Spacer(Modifier.weight(1f))
         }
-        BottomActions(
-            onLyrics = if (track.hasLyrics == false) null else ({ page = PlayerPage.Lyrics }),
-            onQueue = { page = PlayerPage.Queue },
-            onRecommended = { page = PlayerPage.Recommended },
-        )
     }
 
     if (optionsOpen) NowPlayingOptionsSheet(track, container, actions, onDismiss = { optionsOpen = false })
 }
 
-/** Collapse, "Playing from <source>" in the middle, and ⋮; below the status bar (the sheet runs under it). */
+/** The widest the player column gets (the foldable frame): the cover is as wide as the controls. */
+private val PlayerColumnMaxWidth = 420.dp
+
+/** Lyrics, Queue or Recommended: the page itself, without a frame (a sub-page, a tab). */
 @Composable
-private fun PlayerTopBar(source: String?, onCollapse: () -> Unit, onMore: () -> Unit) {
+internal fun PageContent(
+    page: PlayerPage,
+    track: Track,
+    container: AppContainer,
+    player: Player?,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+) {
+    when (page) {
+        PlayerPage.Lyrics -> LyricsPage(track, container.jioSaavn, player)
+        PlayerPage.Queue -> QueuePage(container, containerColor = containerColor)
+        PlayerPage.Recommended -> RecommendedPage(track, container)
+    }
+}
+
+/**
+ * The player itself, for a column whose width the caller sets: spare height above the cover and below the controls,
+ * and the cover as wide as the column, shrinking on a short window so the controls always fit.
+ */
+@Composable
+internal fun ColumnScope.PlayerBody(track: Track, liked: Boolean, onLike: () -> Unit, player: Player?) {
+    Spacer(Modifier.weight(1f))
+    Artwork(
+        url = track.imageUrl,
+        size = Dp.Unspecified,
+        shape = MaterialTheme.shapes.extraLargeIncreased,
+        modifier = Modifier.weight(10f, fill = false).aspectRatio(1f, matchHeightConstraintsFirst = true),
+    )
+    Spacer(Modifier.height(24.dp))
+    TitleRow(track, liked = liked, onLike = onLike)
+    Spacer(Modifier.height(16.dp))
+    Seek(player)
+    Spacer(Modifier.height(8.dp))
+    Controls(player)
+    Spacer(Modifier.weight(1f))
+}
+
+/**
+ * The expanded full player (Figma "Now Playing · Tablet"): the player column on the left (at most 424 dp, from the
+ * 48 dp margin) and, 48 dp beside it, Queue / Lyrics / Recommended as tabs in a Surface Container Low pane with
+ * extra-large corners.
+ */
+@Composable
+private fun ExpandedPlayer(
+    track: Track,
+    liked: Boolean,
+    onLike: () -> Unit,
+    player: Player?,
+    tab: PlayerPage,
+    onTab: (PlayerPage) -> Unit,
+    container: AppContainer,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 48.dp, end = 24.dp, bottom = 16.dp)) {
+        // The player keeps 424 dp while the tabs keep at least the rest; on a narrower expanded window both shrink.
+        val playerWidth = minOf(424.dp, (maxWidth - 48.dp) * 0.45f)
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+            Column(Modifier.width(playerWidth).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                PlayerBody(track, liked, onLike, player)
+            }
+            Surface(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column {
+                    PrimaryTabRow(selectedTabIndex = ExpandedTabs.indexOf(tab), containerColor = Color.Transparent) {
+                        ExpandedTabs.forEach { page ->
+                            Tab(
+                                selected = page == tab,
+                                onClick = { onTab(page) },
+                                enabled = page != PlayerPage.Lyrics || track.hasLyrics != false,
+                                text = { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            )
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        // A song without lyrics can't stay on the Lyrics tab.
+                        val shown = if (tab == PlayerPage.Lyrics && track.hasLyrics == false) PlayerPage.Queue else tab
+                        PageContent(shown, track, container, player, MaterialTheme.colorScheme.surfaceContainerLow)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The tabs' order in the expanded player (the tablet frame): the queue first, as it is what the pane opens on. */
+private val ExpandedTabs = listOf(PlayerPage.Queue, PlayerPage.Lyrics, PlayerPage.Recommended)
+
+/**
+ * The top bar: [leadingIcon] (collapse in the full player, open-in-full in the side pane), "Playing from <source>" in
+ * the middle, and ⋮. The full player runs under the status bar, so it pads itself below it; the pane doesn't.
+ */
+@Composable
+internal fun PlayerTopBar(
+    source: String?,
+    onCollapse: () -> Unit,
+    onMore: () -> Unit,
+    leadingIcon: Int = R.drawable.ic_keyboard_arrow_down,
+    leadingDescription: String = "Collapse",
+    belowStatusBar: Boolean = true,
+) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().then(if (belowStatusBar) Modifier.statusBarsPadding() else Modifier).height(64.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onCollapse) { Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = "Collapse") }
+        IconButton(onClick = onCollapse) { Icon(painterResource(leadingIcon), contentDescription = leadingDescription) }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             if (source != null) {
                 Text("Playing from", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -283,16 +402,16 @@ private fun Controls(player: Player?) {
     }
 }
 
-/** Lyrics, Queue and Recommended (JioSaavn's names), as text buttons with icons along the bottom. */
+/** Lyrics (off when JioSaavn says the song has none), Queue and Recommended (JioSaavn's names), along the bottom. */
 @Composable
-private fun BottomActions(onLyrics: (() -> Unit)?, onQueue: () -> Unit, onRecommended: () -> Unit) {
+internal fun BottomActions(track: Track, onOpen: (PlayerPage) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().padding(start = PlayerMargin - 16.dp, end = PlayerMargin - 16.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().padding(start = PlayerMargin - 16.dp, end = PlayerMargin - 16.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        ActionButton("Lyrics", R.drawable.ic_lyrics, onLyrics)
-        ActionButton("Queue", R.drawable.ic_queue_music, onQueue)
-        ActionButton("Recommended", R.drawable.ic_recommend, onRecommended)
+        ActionButton("Lyrics", R.drawable.ic_lyrics, if (track.hasLyrics == false) null else ({ onOpen(PlayerPage.Lyrics) }))
+        ActionButton("Queue", R.drawable.ic_queue_music) { onOpen(PlayerPage.Queue) }
+        ActionButton("Recommended", R.drawable.ic_recommend) { onOpen(PlayerPage.Recommended) }
     }
 }
 

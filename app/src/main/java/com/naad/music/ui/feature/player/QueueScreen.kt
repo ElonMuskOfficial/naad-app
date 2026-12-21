@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -61,7 +62,7 @@ import com.naad.music.ui.designsystem.screenMargin
  * tells its station). Songs already played aren't listed.
  */
 @Composable
-fun QueuePage(container: AppContainer, modifier: Modifier = Modifier) {
+fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerColor: Color = MaterialTheme.colorScheme.surface) {
     val player = container.playerConnection
     val state by player.state.collectAsStateWithLifecycle()
     val autoplayOn by container.settings.autoplay.collectAsStateWithLifecycle()
@@ -103,6 +104,7 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier) {
             itemsIndexed(upNext, key = { _, index -> queue[index].key }) { position, index ->
                 val item = queue[index]
                 QueueRow(
+                    containerColor = containerColor,
                     item = item,
                     position = position,
                     count = upNext.size,
@@ -127,6 +129,7 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier) {
         itemsIndexed(radio, key = { _, index -> queue[index].key }) { _, index ->
             val item = queue[index]
             QueueRow(
+                containerColor = containerColor,
                 item = item,
                 position = 0,
                 count = 0,
@@ -184,6 +187,8 @@ private class DragState {
  */
 @Composable
 private fun QueueRow(
+    // What the page sits on: rows are opaque (a swiped row uncovers the remove strip), in the same colour.
+    containerColor: Color,
     item: QueueItem,
     position: Int,
     count: Int,
@@ -220,7 +225,7 @@ private fun QueueRow(
             item.track,
             onClick = onClick,
             modifier = Modifier.background(
-                if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surface,
+                if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest else containerColor,
             ),
             trailing = if (drag == null) null else ({
                 Box(
