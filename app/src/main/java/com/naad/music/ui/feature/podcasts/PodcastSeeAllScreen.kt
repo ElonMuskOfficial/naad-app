@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +37,7 @@ import com.naad.music.ui.common.LoadState
 import com.naad.music.ui.common.LoadStateContent
 import com.naad.music.ui.common.LoadingMoreRow
 import com.naad.music.ui.common.appendPage
-import com.naad.music.ui.designsystem.BackBar
+import com.naad.music.ui.designsystem.CollectionTopBar
 import com.naad.music.ui.designsystem.MediaTile
 import com.naad.music.ui.designsystem.PageBottomPadding
 import com.naad.music.ui.designsystem.screenMargin
@@ -119,8 +120,10 @@ fun PodcastSeeAllScreen(row: Section, container: AppContainer, destinations: Des
         key = "podcastSeeAll-${row.key}",
         factory = PodcastSeeAllViewModel.factory(container.jioSaavn, row),
     )
+    val gridState = rememberLazyGridState()
     Column(Modifier.fillMaxSize()) {
-        BackBar(destinations.back)
+        // The same top bar as Browse: Back and the row's title.
+        CollectionTopBar(title = row.title, scrolled = gridState.canScrollBackward, showTitle = true, onBack = destinations.back)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LoadStateContent(vm.shows, onRetry = vm::retry) { shows ->
                 if (shows.isEmpty()) {
@@ -129,18 +132,12 @@ fun PodcastSeeAllScreen(row: Section, container: AppContainer, destinations: Des
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 140.dp),
+                    state = gridState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = screenMargin(), end = screenMargin(), bottom = PageBottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            row.title,
-                            style = MaterialTheme.typography.headlineSmallEmphasized,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        )
-                    }
                     items(shows, key = { it.id }) { show ->
                         // MediaTile takes its width; a grid cell's width depends on the window.
                         BoxWithConstraints {

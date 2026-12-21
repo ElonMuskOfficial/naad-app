@@ -6,6 +6,7 @@ import com.naad.music.ui.designsystem.isExpandedWidth
 import androidx.media3.ui.compose.state.PreviousButtonState
 import androidx.media3.ui.compose.state.NextButtonState
 import androidx.media3.ui.compose.state.PlayPauseButtonState
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.material3.ButtonDefaults
@@ -324,7 +325,9 @@ private fun TitleRow(track: Track, liked: Boolean, onLike: () -> Unit) {
             Text(track.title, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 1, modifier = Modifier.basicMarquee())
             ArtistLine(track.artists, track.artistRefs)
         }
-        IconToggleButton(checked = liked, onCheckedChange = { onLike() }) {
+        // Its 48 dp touch target reaches 12 dp past the column, so the icon itself sits on the margin, in line with
+        // the times and Repeat below (the keyline rule for icon buttons).
+        IconToggleButton(checked = liked, onCheckedChange = { onLike() }, modifier = Modifier.offset(x = 12.dp)) {
             Icon(
                 painterResource(if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
                 contentDescription = if (liked) "Unlike" else "Like",

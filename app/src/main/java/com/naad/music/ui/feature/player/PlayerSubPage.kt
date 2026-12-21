@@ -64,7 +64,6 @@ fun PlayerSubPage(page: PlayerPage, container: AppContainer, onBack: () -> Unit,
                 player = mediaPlayer,
                 state = state,
                 onOpen = onBack,
-                onSkipTo = container.playerConnection::skipTo,
                 stripColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp),
             )

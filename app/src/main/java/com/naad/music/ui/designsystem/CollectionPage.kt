@@ -57,6 +57,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -76,22 +77,23 @@ import com.naad.music.ui.common.formatCount
  * 320 dp column on the left, start-aligned, and the song list beside it ([CollectionScaffold], [CollectionList]).
  */
 
-/** The header column beside the song list on a two-column page (Figma "Album · Tablet"). */
-private val SideHeaderWidth = 320.dp
-
-/** The narrowest the song list may get beside the header column: a phone's list. */
-private val MinSideListWidth = 360.dp
-
 /**
- * Whether a collection page has two columns: only from the expanded window width (840 dp), and only when the page
- * itself is wide enough for the header column and a phone-wide list. At the lower end of expanded the app shell's
- * rail and Now Playing pane leave the page too narrow for both, so it keeps one column there.
+ * The header column's width on a page [pageWidth] wide, or null for one column. A page at least Material's medium
+ * width (600 dp; the breakpoint applied to the page itself, since the rail and the Now Playing pane take their share
+ * of the window) has two columns: a tablet beside its pane, a phone in landscape, an unfolded foldable. The song list
+ * keeps at least a phone's width (360 dp) and the header column gets the rest, between 240 dp and the design's 320 dp
+ * (Figma "Album · Tablet").
  */
-fun collectionHasTwoColumns(windowIsExpanded: Boolean, pageWidth: Dp): Boolean =
-    windowIsExpanded && pageWidth >= SideHeaderWidth + MinSideListWidth
+fun sideHeaderWidth(pageWidth: Dp): Dp? =
+    if (pageWidth >= TwoColumnMinWidth) (pageWidth - 360.dp).coerceIn(240.dp, 320.dp) else null
 
-/** Set inside [CollectionScaffold]: the page has two columns. */
-private val LocalTwoColumns = staticCompositionLocalOf { false }
+/** Whether a collection page has two columns; see [sideHeaderWidth]. */
+fun collectionHasTwoColumns(pageWidth: Dp): Boolean = sideHeaderWidth(pageWidth) != null
+
+private val TwoColumnMinWidth = 600.dp
+
+/** Set inside [CollectionScaffold]: the header column's width on a two-column page, null on a one-column page. */
+private val LocalSideHeaderWidth = staticCompositionLocalOf<Dp?> { null }
 
 /** Set inside the header column of a two-column page: the hero and actions are start-aligned. */
 private val LocalSideHeader = staticCompositionLocalOf { false }
@@ -110,15 +112,14 @@ fun CollectionScaffold(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val expanded = currentWindowAdaptiveInfoV2().windowSizeClass
-        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val twoColumns = collectionHasTwoColumns(expanded, maxWidth)
+        val headerWidth = sideHeaderWidth(maxWidth)
+        val twoColumns = headerWidth != null
         val heroAway = rememberHeaderScrolledAway(listState)
         Column(Modifier.fillMaxSize()) {
             topBar(heroAway && !twoColumns)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                CompositionLocalProvider(LocalTwoColumns provides twoColumns, content = content)
+                CompositionLocalProvider(LocalSideHeaderWidth provides headerWidth, content = content)
             }
         }
     }
@@ -137,11 +138,12 @@ fun CollectionList(
     content: LazyListScope.() -> Unit,
 ) {
     val listPadding = PaddingValues(bottom = SectionSpacing)
-    if (LocalTwoColumns.current) {
+    val headerWidth = LocalSideHeaderWidth.current
+    if (headerWidth != null) {
         Row(Modifier.fillMaxSize()) {
             Column(
                 Modifier
-                    .width(SideHeaderWidth)
+                    .width(headerWidth)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = SectionSpacing),
@@ -235,7 +237,8 @@ fun CollectionMenuItem(label: String, @DrawableRes icon: Int, onClick: () -> Uni
 }
 
 /**
- * The hero: the cover centred (240 dp with extra-large corners, or a 200 dp circle for an artist), the title
+ * The hero: the cover centred (240 dp with extra-large corners, or a 200 dp circle for an artist, smaller on short
+ * windows), the title
  * ([titleStyle], with the verified mark for a verified artist) and the [lines] under it. In a two-column page's header
  * column the cover fills the column between its margins, its top level with the list's first row, and everything is
  * start-aligned (Figma "Album · Tablet").
@@ -259,11 +262,16 @@ fun CollectionHero(
     ) {
         Artwork(
             url = imageUrl,
-            size = when {
-                side -> SideHeaderWidth - margin * 2
-                circular -> 200.dp
-                else -> 240.dp
-            },
+            // At most 45% of the window's height, so a short window (a phone in landscape) still shows the title and
+            // buttons near the top; a portrait phone and a tablet always get the design's size.
+            size = minOf(
+                when {
+                    side -> (LocalSideHeaderWidth.current ?: 320.dp) - margin * 2
+                    circular -> 200.dp
+                    else -> 240.dp
+                },
+                LocalWindowInfo.current.containerDpSize.height * 0.45f,
+            ),
             shape = if (circular) CircleShape else MaterialTheme.shapes.extraLarge,
         )
         Spacer(Modifier.size(16.dp))

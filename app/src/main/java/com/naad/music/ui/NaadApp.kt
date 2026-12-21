@@ -372,7 +372,6 @@ private fun AppShell(container: AppContainer) {
                             playerPage = null
                             playerExpanded = true
                         },
-                        onSkipTo = container.playerConnection::skipTo,
                         // On top of the bottom bar the strip matches the bar's Surface Container, so they read as one;
                         // beside a rail it sits on the screen's Surface.
                         stripColor = if (onRail) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,

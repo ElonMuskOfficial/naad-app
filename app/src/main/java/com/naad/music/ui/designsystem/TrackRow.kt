@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +24,7 @@ import com.naad.music.ui.common.TrackActions
 /**
  * One song with its ⋮ options sheet, as a [ListRow]: 56 dp artwork, or the track number for an album's tracklist
  * ([number]); the title and all the main artists. The song in the player ([LocalNowPlaying]) is the selected row; in a
- * tracklist its number gives way to the equaliser bars, which move while it plays. [onRemove] adds "Remove from
+ * tracklist its number gives way to the playing mark (Material's "graphic_eq" symbol). [onRemove] adds "Remove from
  * Playlist" to the sheet (the user's own playlists). Without [actions] the row has no ⋮.
  */
 @Composable
@@ -53,7 +52,8 @@ fun TrackRow(
                 // The number's column: the number centred 28 dp from the screen edge, the title at 56 dp.
                 Box(Modifier.width(NumberWidth), contentAlignment = Alignment.Center) {
                     if (isCurrent) {
-                        EqualizerBars(playing = nowPlaying.isPlaying, color = LocalContentColor.current, size = 24.dp)
+                        // The playing song's mark: Material's "graphic_eq" symbol, static, as in the queue.
+                        Icon(painterResource(R.drawable.ic_graphic_eq), contentDescription = null)
                     } else {
                         Text(number.toString(), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
