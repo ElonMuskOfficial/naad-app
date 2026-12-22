@@ -140,7 +140,7 @@ private fun PlayButtons(enabled: Boolean, onPlay: () -> Unit, onShuffle: () -> U
         ) {
             Icon(painterResource(R.drawable.ic_play_arrow), contentDescription = null, Modifier.size(ButtonDefaults.iconSizeFor(height)))
             Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
-            Text("Play", style = ButtonDefaults.textStyleFor(height))
+            Text("Play", style = ButtonDefaults.textStyleFor(height), maxLines = 1, softWrap = false)
         }
         FilledTonalIconButton(
             onClick = onShuffle,

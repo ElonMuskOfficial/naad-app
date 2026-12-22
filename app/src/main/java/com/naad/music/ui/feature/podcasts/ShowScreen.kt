@@ -361,7 +361,7 @@ private fun ShowActions(following: Boolean, canPlay: Boolean, onFollow: () -> Un
                 modifier = Modifier.size(ButtonDefaults.iconSizeFor(playHeight)),
             )
             Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(playHeight)))
-            Text("Play", style = ButtonDefaults.textStyleFor(playHeight))
+            Text("Play", style = ButtonDefaults.textStyleFor(playHeight), maxLines = 1, softWrap = false)
         }
     }
 }

@@ -384,7 +384,8 @@ fun CollectionActions(
                             modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)),
                         )
                         Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
-                        Text("Play", style = ButtonDefaults.textStyleFor(height))
+                        // One line, like the labels of Material's own group items: the press animation briefly narrows it.
+                        Text("Play", style = ButtonDefaults.textStyleFor(height), maxLines = 1, softWrap = false)
                     }
                 },
                 menuContent = { CollectionMenuItem("Play", R.drawable.ic_play_arrow, onPlay) },

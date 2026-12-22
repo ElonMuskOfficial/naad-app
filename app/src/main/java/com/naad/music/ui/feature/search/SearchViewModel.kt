@@ -210,9 +210,9 @@ class SearchViewModel(private val client: JioSaavnClient, private val history: S
             _results.value = LoadState.Loading
             job = viewModelScope.launch {
                 val result = client.search(q, type).toLoadState()
-                _results.value = result
                 val page = (result as? LoadState.Loaded)?.value
                 hasMore = page != null && page.items.isNotEmpty() && page.items.size < page.total
+                _results.value = result
             }
         }
     }

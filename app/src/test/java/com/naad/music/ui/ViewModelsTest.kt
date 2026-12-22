@@ -340,7 +340,9 @@ class ViewModelsTest {
             assertEquals(20, loaded.value.items.size)
             assertTrue(loaded.value.items.all { it is Track })
         }
-        assertEquals("kesariya", server.requests.last().url.queryParameter("q"))
+        // Not simply the last request: the "All" call that the chip cancelled can still arrive after this one.
+        val songSearch = server.requests.single { it.url.queryParameter("__call") == "search.getResults" }
+        assertEquals("kesariya", songSearch.url.queryParameter("q"))
         assertEquals("kesariya", vm.submittedQuery)
     }
 
