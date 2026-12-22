@@ -37,8 +37,9 @@ fun isExpandedWidth(): Boolean =
  * medium height (480 dp). A phone in landscape is wide but short, so it keeps the mini player instead.
  */
 @Composable
-fun hasNowPlayingPane(): Boolean {
-    val sizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
-    return sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) &&
-        sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
-}
+fun hasNowPlayingPane(): Boolean = isExpandedWidth() && !isShortWindow()
+
+/** Whether the window is shorter than Material's medium height (480 dp): a phone in landscape, a split screen. */
+@Composable
+fun isShortWindow(): Boolean =
+    !currentWindowAdaptiveInfoV2().windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)

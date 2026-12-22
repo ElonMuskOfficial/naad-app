@@ -32,8 +32,10 @@ class StreamLoadErrorPolicy(
                 0L
             }
             CdnErrorAction.StepDown -> {
-                val uri = loadErrorInfo.loadEventInfo.dataSpec.uri
-                if (resolver.stepDown(uri)) {
+                val dataSpec = loadErrorInfo.loadEventInfo.dataSpec
+                val uri = dataSpec.uri
+                // Not partway through a song: a lower bitrate is another file (see [SaavnUriResolver]).
+                if (dataSpec.position == 0L && resolver.stepDown(uri)) {
                     0L
                 } else {
                     resolver.invalidate(uri)

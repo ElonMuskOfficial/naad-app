@@ -2,8 +2,10 @@ package com.naad.music.data.jiosaavn
 
 import com.naad.music.data.SourceError
 import com.naad.music.data.SourceResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -29,6 +31,7 @@ import kotlin.coroutines.resume
  * - Errors arrive as HTTP 200, so the body is inspected before anything decodes it.
  * - Network errors and 5xx are retried (1 s, then 2 s); API errors and 4xx never are;
  *   403/429 map to [SourceError.Unavailable].
+ * - Bodies are read and parsed on [Dispatchers.IO], so callers can be on the main thread.
  */
 class JioSaavnHttp(
     private val client: OkHttpClient,
@@ -78,18 +81,18 @@ class JioSaavnHttp(
      * A plain-text file from JioSaavn's CDN (the lyrics files a `lyrics.getLyrics` answer links to). Signed links expire
      * within minutes, so callers fetch them right after the call that returned them. Not retried.
      */
-    suspend fun fetchText(url: String): SourceResult<String> {
+    suspend fun fetchText(url: String): SourceResult<String> = withContext(Dispatchers.IO) {
         val request = try {
             Request.Builder().url(url).header("User-Agent", userAgent).get().build()
         } catch (_: IllegalArgumentException) {
-            return SourceResult.Failure(SourceError.BadPayload)
+            return@withContext SourceResult.Failure(SourceError.BadPayload)
         }
         val response = try {
             client.newCall(request).await()
         } catch (_: IOException) {
-            return SourceResult.Failure(SourceError.Network)
+            return@withContext SourceResult.Failure(SourceError.Network)
         }
-        return response.use {
+        response.use {
             if (!it.isSuccessful) return@use SourceResult.Failure(SourceError.Http(it.code))
             try {
                 SourceResult.Success(it.body.string())
@@ -113,13 +116,13 @@ class JioSaavnHttp(
         }.get().build()
     }
 
-    private suspend fun execute(request: Request): SourceResult<JsonElement> {
+    private suspend fun execute(request: Request): SourceResult<JsonElement> = withContext(Dispatchers.IO) {
         val response = try {
             client.newCall(request).await()
         } catch (_: IOException) {
-            return SourceResult.Failure(SourceError.Network)
+            return@withContext SourceResult.Failure(SourceError.Network)
         }
-        return response.use { parse(it) }
+        response.use { parse(it) }
     }
 
     private fun parse(response: Response): SourceResult<JsonElement> {

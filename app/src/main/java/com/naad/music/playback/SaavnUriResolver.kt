@@ -1,6 +1,7 @@
 package com.naad.music.playback
 
 import android.net.Uri
+import android.util.LruCache
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
@@ -24,32 +25,33 @@ class SaavnUriResolver(
     private val cache: ExpiringCache<String, Uri> = ExpiringCache(ttlMs = 5 * 60_000L),
     private val quality: StreamQuality = StreamQuality(),
 ) : ResolvingDataSource.Resolver {
+    /** The bitrate each song is open at: the one playing, and the next one being buffered. */
+    private val openKbps = LruCache<String, Int>(8)
 
     override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
         if (dataSpec.uri.scheme != SCHEME) return dataSpec
         val trackId = dataSpec.uri.toString()
-        val resolved = cache.get(trackId) ?: resolve(trackId, quality.kbpsFor(trackId)).also { cache.put(trackId, it) }
-        return dataSpec.withUri(resolved)
+        // A song opened partway (a seek, a retry) must go on in the file it started in: another bitrate is another file,
+        // where the same byte is a different moment. So a new quality applies from the next song.
+        val kbps = (if (dataSpec.position > 0) openKbps[trackId] else null) ?: quality.kbpsFor(trackId)
+        openKbps.put(trackId, kbps)
+        val link = linkKey(trackId, kbps)
+        return dataSpec.withUri(cache.get(link) ?: resolve(trackId, kbps).also { cache.put(link, it) })
     }
-
-    /** Forgets every resolved CDN URL, so each song asks the API again (at the new quality). */
-    fun clearLinks() = cache.clear()
 
     /** Forgets the CDN URL resolved for [uri] (a `saavn:` URI), so the next open asks the API again. */
     fun invalidate(uri: Uri) {
-        if (uri.scheme == SCHEME) cache.remove(uri.toString())
+        val trackId = uri.toString()
+        openKbps[trackId]?.let { cache.remove(linkKey(trackId, it)) }
     }
 
     /**
-     * The CDN has no file at the current bitrate for [uri]: drop its URL and use the next lower bitrate on the next
-     * open. False when there is no lower bitrate left (or [uri] isn't a `saavn:` URI).
+     * The CDN has no file at the current bitrate for [uri]: use the next lower bitrate on the next open. False when there
+     * is no lower bitrate left (or [uri] isn't a `saavn:` URI).
      */
-    fun stepDown(uri: Uri): Boolean {
-        if (uri.scheme != SCHEME) return false
-        val trackId = uri.toString()
-        cache.remove(trackId)
-        return quality.stepDown(trackId)
-    }
+    fun stepDown(uri: Uri): Boolean = uri.scheme == SCHEME && quality.stepDown(uri.toString())
+
+    private fun linkKey(trackId: String, kbps: Int) = "$trackId@$kbps"
 
     private fun resolve(trackId: String, kbps: Int): Uri {
         val result = try {

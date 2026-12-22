@@ -2,6 +2,7 @@ package com.naad.music.data
 
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.media3.common.Player
 import com.naad.music.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -149,6 +150,24 @@ class QueueStateStoreTest {
         val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(SavedQueue.serializer(), old)
         assertEquals(null, saved.title)
         assertEquals(emptyMap<Int, String>(), saved.stations)
+        assertEquals(false, saved.shuffle)
+        assertEquals(Player.REPEAT_MODE_OFF, saved.repeatMode)
+    }
+
+    @Test
+    fun `shuffle and repeat come back after a restart`() = runBlocking {
+        val file = folder.newFile()
+        val snapshot = QueueSnapshot(listOf(track(1)), 0, 0, shuffle = true, repeatMode = Player.REPEAT_MODE_ALL)
+        val first = Instance(file)
+        first.store.write(snapshot)
+        first.close()
+
+        val second = Instance(file)
+        try {
+            assertEquals(snapshot, second.store.load())
+        } finally {
+            second.close()
+        }
     }
 
     @Test

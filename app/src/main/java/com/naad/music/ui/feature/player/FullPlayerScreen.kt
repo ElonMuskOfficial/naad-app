@@ -3,6 +3,9 @@ package com.naad.music.ui.feature.player
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import com.naad.music.ui.designsystem.isExpandedWidth
+import com.naad.music.ui.designsystem.isShortWindow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.media3.ui.compose.state.PreviousButtonState
 import androidx.media3.ui.compose.state.NextButtonState
 import androidx.media3.ui.compose.state.PlayPauseButtonState
@@ -87,6 +90,7 @@ import com.naad.music.model.Track
 import com.naad.music.ui.common.LocalTrackNavigation
 import com.naad.music.ui.common.rememberTrackActions
 import com.naad.music.ui.designsystem.Artwork
+import com.naad.music.ui.designsystem.PlayPauseIcon
 
 /** Now Playing's side margin (the approved design): wider than lists' 16 dp, for a calmer full-screen layout. */
 private val PlayerMargin = 24.dp
@@ -100,6 +104,7 @@ private val PlayerMargin = 24.dp
  *   filled toggle button: round when paused, a rounded square while playing (its checked shape);
  * - Lyrics (disabled when JioSaavn says the song has none), Queue and Recommended.
  *
+ * On a short window (a phone in landscape) the cover and the controls sit side by side ([ShortPlayer]).
  * Below the expanded width the player is one column, at most [PlayerColumnMaxWidth] wide (the foldable frame: cover as
  * wide as the controls), and Lyrics / Queue / Recommended open in its place. From the expanded width up it has two
  * columns: the player, and those three as tabs beside it. [initialPage] is the page or tab to show first.
@@ -118,8 +123,10 @@ fun FullPlayerScreen(
     val player by container.playerConnection.player.collectAsStateWithLifecycle()
     val likedIds by container.likedSongs.likedIds.collectAsStateWithLifecycle()
     val actions = rememberTrackActions(container)
-    val expanded = isExpandedWidth()
-    var optionsOpen by remember { mutableStateOf(false) }
+    val short = isShortWindow()
+    val expanded = isExpandedWidth() && !short
+    // The song ⋮ was opened for: the menu stays about it when the next song starts.
+    var optionsFor by remember { mutableStateOf<Track?>(null) }
     // Lyrics, Queue or Recommended: in place of the player on narrower windows (Back, the arrow or the mini player
     // returns), or the selected tab on expanded ones.
     var page by rememberSaveable { mutableStateOf(initialPage) }
@@ -138,7 +145,7 @@ fun FullPlayerScreen(
         Column(
             Modifier.fillMaxSize().then(modifier).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
         ) {
-            PlayerTopBar(source = state.source, onCollapse = onCollapse, onMore = { optionsOpen = true })
+            PlayerTopBar(source = state.source, onCollapse = onCollapse, onMore = { optionsFor = track })
             ExpandedPlayer(
                 track = track,
                 liked = liked,
@@ -162,22 +169,53 @@ fun FullPlayerScreen(
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PlayerTopBar(source = state.source, onCollapse = onCollapse, onMore = { optionsOpen = true })
-            Column(
-                Modifier.weight(1f).padding(horizontal = PlayerMargin).widthIn(max = PlayerColumnMaxWidth).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                PlayerBody(track, liked, onLike, player)
+            PlayerTopBar(source = state.source, onCollapse = onCollapse, onMore = { optionsFor = track })
+            if (short) {
+                ShortPlayer(track, liked, onLike, player, onOpen = { page = it }, Modifier.weight(1f))
+            } else {
+                Column(
+                    Modifier.weight(1f).padding(horizontal = PlayerMargin).widthIn(max = PlayerColumnMaxWidth).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    PlayerBody(track, liked, onLike, player)
+                }
+                BottomActions(
+                    track = track,
+                    onOpen = { page = it },
+                    modifier = Modifier.widthIn(max = PlayerColumnMaxWidth + PlayerMargin * 2),
+                )
             }
-            BottomActions(
-                track = track,
-                onOpen = { page = it },
-                modifier = Modifier.widthIn(max = PlayerColumnMaxWidth + PlayerMargin * 2),
-            )
         }
     }
 
-    if (optionsOpen) NowPlayingOptionsSheet(track, container, actions, onDismiss = { optionsOpen = false })
+    optionsFor?.let { NowPlayingOptionsSheet(it, container, actions, onDismiss = { optionsFor = null }) }
+}
+
+/**
+ * The player on a short window (a phone in landscape): the cover with Lyrics / Queue / Recommended under it on the left,
+ * the title and controls on the right, so nothing is squeezed. At very large text sizes the right side scrolls.
+ */
+@Composable
+private fun ShortPlayer(
+    track: Track,
+    liked: Boolean,
+    onLike: () -> Unit,
+    player: Player?,
+    onOpen: (PlayerPage) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier.fillMaxWidth().padding(horizontal = PlayerMargin), horizontalArrangement = Arrangement.spacedBy(PlayerMargin)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Cover(track, Modifier.weight(1f))
+            BottomActions(track, onOpen, Modifier.widthIn(max = PlayerColumnMaxWidth))
+        }
+        Column(
+            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            PlayerControls(track, liked, onLike, player)
+        }
+    }
 }
 
 /** Below this the cover isn't worth its space, and the player shows without it. */
@@ -204,26 +242,37 @@ internal fun PageContent(
 
 /**
  * The player itself, for a column whose width the caller sets: spare height above the cover and below the controls,
- * and the cover as wide as the column, shrinking on a short window so the controls always fit. On a window too short
- * for a useful cover (a phone in landscape) the cover gives way entirely; the title and controls never do.
+ * and the cover as wide as the column, shrinking so the controls always fit. Without room for a useful cover it gives way
+ * entirely; the title and controls never do.
  */
 @Composable
 internal fun ColumnScope.PlayerBody(track: Track, liked: Boolean, onLike: () -> Unit, player: Player?) {
     Spacer(Modifier.weight(1f))
-    // The cover is the largest square the space left over allows: the space decides its size, never the other way.
-    BoxWithConstraints(Modifier.weight(10f, fill = false), contentAlignment = Alignment.Center) {
+    Cover(track, Modifier.weight(10f, fill = false))
+    Spacer(Modifier.height(24.dp))
+    PlayerControls(track, liked, onLike, player)
+    Spacer(Modifier.weight(1f))
+}
+
+/** The cover, as the largest square the space allows: the space decides its size, never the other way. */
+@Composable
+private fun Cover(track: Track, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight)
         if (side >= MinCoverSize) {
             Artwork(url = track.imageUrl, size = side, shape = MaterialTheme.shapes.extraLargeIncreased)
         }
     }
-    Spacer(Modifier.height(24.dp))
+}
+
+/** The title and Like, the seek bar and the buttons. */
+@Composable
+private fun ColumnScope.PlayerControls(track: Track, liked: Boolean, onLike: () -> Unit, player: Player?) {
     TitleRow(track, liked = liked, onLike = onLike)
     Spacer(Modifier.height(16.dp))
     Seek(player)
     Spacer(Modifier.height(8.dp))
     Controls(player)
-    Spacer(Modifier.weight(1f))
 }
 
 /**
@@ -385,6 +434,7 @@ private fun Controls(player: Player?) {
                 colors = toggleColors,
             ) { Icon(painterResource(R.drawable.ic_shuffle), contentDescription = "Shuffle") }
             TransportGroup(
+                player = player,
                 previous = previous,
                 playPause = playPause,
                 next = next,
@@ -418,6 +468,7 @@ private val TransportGroupMaxWidth = 56.dp + 12.dp + 128.dp + 12.dp + 56.dp
 @OptIn(UnstableApi::class)
 @Composable
 private fun TransportGroup(
+    player: Player?,
     previous: PreviousButtonState,
     playPause: PlayPauseButtonState,
     next: NextButtonState,
@@ -465,11 +516,7 @@ private fun TransportGroup(
                         .height(IconButtonDefaults.largeContainerSize().height)
                         .animateWidth(playSource),
                 ) {
-                    Icon(
-                        painterResource(if (playPause.showPlay) R.drawable.ic_play_arrow else R.drawable.ic_pause),
-                        contentDescription = playLabel,
-                        modifier = Modifier.size(IconButtonDefaults.largeIconSize),
-                    )
+                    PlayPauseIcon(player, playPause.showPlay, iconSize = IconButtonDefaults.largeIconSize, loadingSize = 48.dp)
                 }
             },
             menuContent = { menu -> ControlMenuItem(playLabel, playPause.isEnabled) { menu.dismiss(); playPause.onClick() } },
@@ -496,22 +543,24 @@ private fun ControlMenuItem(label: String, enabled: Boolean, onClick: () -> Unit
 
 /**
  * Lyrics (off when JioSaavn says the song has none), Queue and Recommended (JioSaavn's names), along the bottom: each a
- * text button with its icon above its label, so the three fit any width and text size; a label that can't fit ends
- * in "…".
+ * text button with its icon above its label, as wide as its label needs. At very large text sizes the last one ends in
+ * "…".
  */
 @Composable
 internal fun BottomActions(track: Track, onOpen: (PlayerPage) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
-        val lyrics = if (track.hasLyrics == false) null else ({ onOpen(PlayerPage.Lyrics) })
-        ActionButton("Lyrics", R.drawable.ic_lyrics, lyrics, Modifier.weight(1f))
-        ActionButton("Queue", R.drawable.ic_queue_music, { onOpen(PlayerPage.Queue) }, Modifier.weight(1f))
-        ActionButton("Recommended", R.drawable.ic_recommend, { onOpen(PlayerPage.Recommended) }, Modifier.weight(1f))
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ActionButton("Lyrics", R.drawable.ic_lyrics, if (track.hasLyrics == false) null else ({ onOpen(PlayerPage.Lyrics) }))
+        ActionButton("Queue", R.drawable.ic_queue_music, { onOpen(PlayerPage.Queue) })
+        ActionButton("Recommended", R.drawable.ic_recommend, { onOpen(PlayerPage.Recommended) })
     }
 }
 
 @Composable
-private fun ActionButton(label: String, icon: Int, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
-    TextButton(onClick = { onClick?.invoke() }, enabled = onClick != null, modifier = modifier) {
+private fun ActionButton(label: String, icon: Int, onClick: (() -> Unit)?) {
+    TextButton(onClick = { onClick?.invoke() }, enabled = onClick != null) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(painterResource(icon), contentDescription = null, Modifier.size(20.dp))
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)

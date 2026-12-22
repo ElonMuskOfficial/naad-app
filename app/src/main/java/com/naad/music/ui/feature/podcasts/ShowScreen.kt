@@ -63,11 +63,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.dropUnlessResumed
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.data.SourceResult
 import com.naad.music.data.jiosaavn.JioSaavnClient
 import com.naad.music.data.library.SavedItem
+import com.naad.music.data.library.SavedKey
 import com.naad.music.data.library.SavedKind
 import com.naad.music.model.PodcastEpisode
 import com.naad.music.model.PodcastShow
@@ -79,6 +81,7 @@ import com.naad.music.ui.common.LoadState
 import com.naad.music.ui.common.LoadStateContent
 import com.naad.music.ui.common.LoadingMoreRow
 import com.naad.music.ui.common.appendPage
+import com.naad.music.ui.common.followersText
 import com.naad.music.ui.designsystem.Artwork
 import com.naad.music.ui.designsystem.LocalNowPlaying
 import com.naad.music.ui.designsystem.PageBottomPadding
@@ -206,7 +209,7 @@ fun ShowScreen(showId: String, container: AppContainer, destinations: Destinatio
                 }
             },
             navigationIcon = {
-                IconButton(onClick = destinations.back) {
+                IconButton(onClick = dropUnlessResumed(block = destinations.back)) {
                     Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
                 }
             },
@@ -237,7 +240,7 @@ private fun ShowContent(
 ) {
     val player = container.playerConnection
     val connectedPlayer by player.player.collectAsStateWithLifecycle()
-    val savedIds by container.library.savedIds.collectAsStateWithLifecycle()
+    val savedKeys by container.library.savedKeys.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val episodes = (vm.episodes as? LoadState.Loaded)?.value.orEmpty()
     val tracks = remember(episodes) { episodes.map { it.toTrack() } }
@@ -248,7 +251,7 @@ private fun ShowContent(
         item(key = "header") { ShowHeader(show) }
         item(key = "actions") {
             ShowActions(
-                following = show.id in savedIds,
+                following = SavedKey(show.id, SavedKind.Show) in savedKeys,
                 canPlay = tracks.isNotEmpty(),
                 onFollow = {
                     scope.launch {
@@ -257,7 +260,7 @@ private fun ShowContent(
                         )
                     }
                 },
-                onPlay = { player.play(tracks, 0, source = show.title) },
+                onPlay = { player.play(tracks, shuffle = false, source = show.title) },
             )
         }
         if (show.seasons.size > 1) {
@@ -391,8 +394,7 @@ private fun SeasonChips(show: PodcastShow, selected: Int?, onSelect: (Int) -> Un
 }
 
 /**
- * One episode: title (up to two lines), date and length, and a tonal play button whose 48 dp target ends 4 dp from the
- * edge. No cover: every episode shares the show's. The episode in the player is highlighted (Secondary Container,
+ * One episode: title (up to two lines), date and length, and a tonal play button whose icon sits on the margin. No cover: every episode shares the show's. The episode in the player is highlighted (Secondary Container,
  * inset 4 dp, content kept on the same keylines) and its button pauses and resumes it.
  */
 @Composable
@@ -419,7 +421,7 @@ private fun EpisodeRow(episode: PodcastEpisode, onPlay: () -> Unit, onTogglePaus
                 )
                 .heightIn(min = 72.dp)
                 .clickable(onClick = if (isCurrent) onTogglePause else onPlay)
-                .padding(start = screenMargin() - inset, end = 4.dp - inset, top = 8.dp, bottom = 8.dp),
+                .padding(start = screenMargin() - inset, end = screenMargin() - 12.dp - inset, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             // The button's 48 dp target has 4 dp around its 40 dp circle: 12 dp here leaves 16 dp to the circle.
             horizontalArrangement = Arrangement.spacedBy(12.dp),

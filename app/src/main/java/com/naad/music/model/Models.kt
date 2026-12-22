@@ -189,6 +189,8 @@ data class PlaylistDetails(
     val owner: String? = null,
     val followerCount: Long? = null,
     val shareUrl: String? = null,
+    /** Some songs are missing: a page after the first couldn't be loaded. */
+    val incomplete: Boolean = false,
 )
 
 /**
@@ -276,13 +278,6 @@ data class PodcastEpisode(
  */
 data class ShowDetails(val show: PodcastShow, val season: Int?, val episodes: List<PodcastEpisode>)
 
-/**
- * A row of the Podcasts tab or of a Browse channel: a [Section] plus what those pages add. [scrollType] is JioSaavn's
- * layout hint as sent (`SS_CONDENSED`, `SS_Basic`, `SS_Basic_Double`, `SS_Widescreen`, …); the UI decides what to make
- * of it.
- */
-data class BrowseRow(val section: Section, val subtitle: String?, val scrollType: String?)
-
 /** A Browse tile: one of JioSaavn's channels (moods, genres, decades). [badge] is e.g. "NEW"; [kind] is `mood`/`genre`/…. */
 data class Channel(
     val id: String,
@@ -300,5 +295,5 @@ data class ChannelPage(
     val description: String?,
     val editorsNote: String?,
     val followerCount: Long?,
-    val rows: List<BrowseRow>,
+    val rows: List<Section>,
 )

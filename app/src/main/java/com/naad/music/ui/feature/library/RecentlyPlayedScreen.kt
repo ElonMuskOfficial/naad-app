@@ -40,7 +40,7 @@ fun RecentlyPlayedScreen(container: AppContainer, destinations: Destinations) {
         subtitle = pageSubtitle(kind = null, list),
         tracks = list,
         onBack = destinations.back,
-        onPlay = { player.play(list, source = RecentlyPlayed) },
+        onPlay = { player.play(list, shuffle = false, source = RecentlyPlayed) },
         onShuffle = { player.play(list, Random.nextInt(list.size), shuffle = true, source = RecentlyPlayed) },
         hero = {
             IconTile(

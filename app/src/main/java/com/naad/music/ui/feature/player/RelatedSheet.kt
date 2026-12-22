@@ -100,8 +100,11 @@ fun RecommendedPage(track: Track, container: AppContainer) {
     options?.let { song -> TrackOptionsSheet(song, actions, onDismiss = { options = null }) }
 }
 
-/** [sections] without the song [songId] (JioSaavn lists the playing song among its own recommendations); empty rows go. */
+/**
+ * [sections] without the song [songId] (JioSaavn lists the playing song among its own recommendations), and with each
+ * item once (it can repeat one); empty rows go.
+ */
 internal fun withoutSong(sections: List<Section>, songId: String): List<Section> =
     sections
-        .map { section -> section.copy(items = section.items.filterNot { it is Track && it.id == songId }) }
+        .map { section -> section.copy(items = section.items.filterNot { it is Track && it.id == songId }.distinctBy { it.id }) }
         .filter { it.items.isNotEmpty() }

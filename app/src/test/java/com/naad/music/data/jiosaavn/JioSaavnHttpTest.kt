@@ -4,7 +4,13 @@ import com.naad.music.data.SourceError
 import com.naad.music.data.SourceResult
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import okhttp3.MediaType
+import okhttp3.ResponseBody
+import okio.Buffer
+import okio.BufferedSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -111,6 +117,31 @@ class JioSaavnHttpTest {
         val server = FakeServer { textResponse(it, "﻿  {\"a\":\"b\"}") }
 
         assertTrue(server.http().get("x") is SourceResult.Success)
+    }
+
+    @Test
+    fun `bodies are read off the caller's thread`() = runTest {
+        var reader: Thread? = null
+        val server = FakeServer { request ->
+            val body = object : ResponseBody() {
+                override fun contentType(): MediaType? = null
+                override fun contentLength() = -1L
+                override fun source(): BufferedSource {
+                    reader = Thread.currentThread()
+                    return Buffer().writeUtf8("{}")
+                }
+            }
+            textResponse(request, "").newBuilder().body(body).build()
+        }
+
+        assertTrue(server.http().get("x") is SourceResult.Success)
+        assertNotNull(reader)
+        assertNotSame(Thread.currentThread(), reader)
+
+        reader = null
+        assertTrue(server.http().fetchText("https://cdn.test/a.lrc") is SourceResult.Success)
+        assertNotNull(reader)
+        assertNotSame(Thread.currentThread(), reader)
     }
 
     @Test

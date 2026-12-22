@@ -14,8 +14,10 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -27,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.naad.music.R
 import com.naad.music.model.Track
 import com.naad.music.ui.common.LocalTrackNavigation
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /*
@@ -69,11 +72,27 @@ fun OptionRow(title: String, @DrawableRes icon: Int, subtitle: String? = null, o
     )
 }
 
+/** The state of a sheet that opens at its full height, without Material's half-open stop. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberFullSheetState(): SheetState =
+    rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+
+/**
+ * Slides the sheet away, then runs [then]. Once it is on its way out further taps do nothing, so a double tap on an
+ * option can't run it twice.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+fun SheetState.hideThen(scope: CoroutineScope, then: () -> Unit) {
+    if (targetValue == SheetValue.Hidden) return
+    scope.launch { hide() }.invokeOnCompletion { then() }
+}
+
 /** A song with several artists: pick the one to open. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArtistsSheet(track: Track, onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     // Only opened when there is somewhere to go (see the menu).
     val navigation = LocalTrackNavigation.current ?: return
@@ -82,7 +101,7 @@ fun ArtistsSheet(track: Track, onDismiss: () -> Unit) {
             SheetTitle("Artists")
             track.artistRefs.forEach { artist ->
                 OptionRow(artist.name, R.drawable.ic_person) {
-                    scope.launch { sheetState.hide() }.invokeOnCompletion {
+                    sheetState.hideThen(scope) {
                         onDismiss()
                         navigation.openArtist(artist.id)
                     }

@@ -39,14 +39,14 @@ class JioSaavnStreamResolverTest {
         for (kbps in listOf(12, 48, 96, 160, 320)) {
             assertEquals(
                 "https://aac.saavncdn.com/871/abc_320.mp4",
-                JioSaavnStreamResolver.to320("https://aac.saavncdn.com/871/abc_$kbps.mp4"),
+                JioSaavnStreamResolver.toBitrate("https://aac.saavncdn.com/871/abc_$kbps.mp4", 320),
             )
         }
     }
 
     @Test
     fun `appends 320 when there is no bitrate suffix`() {
-        assertEquals("https://x/y_320.mp4", JioSaavnStreamResolver.to320("https://x/y.mp4"))
+        assertEquals("https://x/y_320.mp4", JioSaavnStreamResolver.toBitrate("https://x/y.mp4", 320))
     }
 
     @Test

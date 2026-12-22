@@ -122,8 +122,7 @@ class LikedSongsStore internal constructor(
 
     /** Likes the track if it isn't liked yet, otherwise unlikes it. */
     suspend fun toggle(track: Track) {
-        if (dao.isLiked(track.id)) dao.delete(track.id)
-        else dao.insert(listOf(LikedSongEntity(track.id, StoredTrack.from(track), clock())))
+        dao.toggle(LikedSongEntity(track.id, StoredTrack.from(track), clock()))
     }
 
     internal suspend fun migrateLegacyFile() {

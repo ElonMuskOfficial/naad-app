@@ -113,10 +113,7 @@ private fun SongInfo(track: Track, modifier: Modifier = Modifier) {
 private fun PlayPause(player: Player) {
     val state = rememberPlayPauseButtonState(player)
     FilledIconButton(onClick = state::onClick, enabled = state.isEnabled) {
-        Icon(
-            painterResource(if (state.showPlay) R.drawable.ic_play_arrow else R.drawable.ic_pause),
-            contentDescription = if (state.showPlay) "Play" else "Pause",
-        )
+        PlayPauseIcon(player, state.showPlay, iconSize = 24.dp, loadingSize = 32.dp)
     }
 }
 

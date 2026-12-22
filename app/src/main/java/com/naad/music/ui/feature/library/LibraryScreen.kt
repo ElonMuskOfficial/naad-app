@@ -180,7 +180,7 @@ fun LibraryScreen(container: AppContainer, destinations: Destinations) {
 private val LibraryEntry.key: String
     get() = when (this) {
         is LibraryEntry.Own -> "own-${playlist.id}"
-        is LibraryEntry.Saved -> "saved-${item.id}"
+        is LibraryEntry.Saved -> "saved-${item.kind}-${item.id}"
     }
 
 /** Opens a saved item's page (album, playlist, artist, or a followed podcast's Show page). */

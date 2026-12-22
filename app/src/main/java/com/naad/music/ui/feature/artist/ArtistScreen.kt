@@ -20,6 +20,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.data.library.SavedItem
+import com.naad.music.data.library.SavedKey
 import com.naad.music.data.library.SavedKind
 import com.naad.music.model.ArtistDetails
 import com.naad.music.model.RadioStation
@@ -28,6 +29,7 @@ import com.naad.music.ui.common.EmptyMessage
 import com.naad.music.ui.common.LoadState
 import com.naad.music.ui.common.ResourceContent
 import com.naad.music.ui.common.ResourceViewModel
+import com.naad.music.ui.common.followersText
 import com.naad.music.ui.common.rememberTrackActions
 import com.naad.music.ui.common.sectionRows
 import com.naad.music.ui.designsystem.CollectionAction
@@ -39,7 +41,6 @@ import com.naad.music.ui.designsystem.HeroLine
 import com.naad.music.ui.designsystem.SectionHeader
 import com.naad.music.ui.designsystem.SectionSpacing
 import com.naad.music.ui.designsystem.TrackRow
-import com.naad.music.ui.designsystem.followersText
 import com.naad.music.ui.designsystem.heroLine
 import com.naad.music.ui.designsystem.rememberHeaderScrolledAway
 import com.naad.music.ui.designsystem.shareLink
@@ -57,7 +58,7 @@ fun ArtistScreen(artistId: String, container: AppContainer, destinations: Destin
         factory = ResourceViewModel.factory { container.jioSaavn.artist(artistId) },
     )
     val state by vm.state.collectAsStateWithLifecycle()
-    val savedIds by container.library.savedIds.collectAsStateWithLifecycle()
+    val savedKeys by container.library.savedKeys.collectAsStateWithLifecycle()
     val player = container.playerConnection
     val actions = rememberTrackActions(container)
     val listState = rememberLazyListState()
@@ -65,7 +66,7 @@ fun ArtistScreen(artistId: String, container: AppContainer, destinations: Destin
     val context = LocalContext.current
 
     val loaded = (state as? LoadState.Loaded)?.value
-    val following = loaded != null && loaded.artist.id in savedIds
+    val following = loaded != null && SavedKey(loaded.artist.id, SavedKind.Artist) in savedKeys
     val toggleFollow: () -> Unit = {
         if (loaded != null) {
             val artist = loaded.artist
@@ -125,7 +126,7 @@ fun ArtistScreen(artistId: String, container: AppContainer, destinations: Destin
                     }
                     item(key = "actions") {
                         CollectionActions(
-                            onPlay = { player.play(songs, source = artist.name) },
+                            onPlay = { player.play(songs, shuffle = false, source = artist.name) },
                             leading = CollectionAction.Follow(following, toggleFollow),
                             trailing = CollectionAction.Tonal(R.drawable.ic_radio, "Artist Radio", enabled = details.hasRadio) {
                                 destinations.playStation(station)

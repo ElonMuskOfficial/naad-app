@@ -39,17 +39,17 @@ class PodcastBrowseClientTest {
         assertEquals(23, rows.size)
         assertEquals(
             listOf("Trending Podcasts", "Best of Religion & Spirituality Podcasts", "Ishq Wale Podcasts", "Comedy Shots", "You Might Like"),
-            rows.take(5).map { it.section.title },
+            rows.take(5).map { it.title },
         )
-        assertEquals("Popular Health & Fitness Podcasts", rows.last().section.title)
+        assertEquals("Popular Health & Fitness Podcasts", rows.last().title)
         // Stray spaces in titles are trimmed.
-        assertTrue(rows.any { it.section.title == "Kahaniyon Ka Karwaan" })
+        assertTrue(rows.any { it.title == "Kahaniyon Ka Karwaan" })
     }
 
     @Test
     fun `podcast home cards use the square cover, and keep the banner apart`() = runTest {
         val rows = client.podcastHome().value()
-        val shows = rows.flatMap { it.section.items }
+        val shows = rows.flatMap { it.items }
 
         assertTrue(shows.all { it is PodcastShow && it.id.startsWith(ID_PREFIX) })
         assertTrue(shows.all { it.imageUrl!!.startsWith("https://") && it.imageUrl!!.endsWith("-500x500.jpg") })
@@ -68,12 +68,12 @@ class PodcastBrowseClientTest {
 
         assertEquals("Most Heard in India", trending.subtitle)
         assertEquals("SS_CONDENSED", trending.scrollType)
-        assertEquals("podcast_home_module_190", trending.section.key)
-        assertEquals(MoreLink("podcast.getMoreData", "p", "n"), trending.section.more)
-        val youMightLike = rows.single { it.section.title == "You Might Like" }
+        assertEquals("podcast_home_module_190", trending.key)
+        assertEquals(MoreLink("podcast.getMoreData", "p", "n"), trending.more)
+        val youMightLike = rows.single { it.title == "You Might Like" }
         assertNull(youMightLike.subtitle)
-        assertNull(youMightLike.section.more)
-        assertNull(rows.single { it.section.title == "JioSaavn Originals & Exclusives" }.subtitle)
+        assertNull(youMightLike.more)
+        assertNull(rows.single { it.title == "JioSaavn Originals & Exclusives" }.subtitle)
     }
 
     @Test
@@ -81,7 +81,7 @@ class PodcastBrowseClientTest {
         val body = """{"data":[{"id":"348531","title":"Krishna - The Supreme Soul","type":"show",""" +
             """"image":"https://c.sop.saavncdn.com/k-BG.jpg","more_info":{"square_image":"https://c.sop.saavncdn.com/k-500x500.jpg"}}],"last_page":false}"""
         val more = FakeServer { textResponse(it, body) }
-        val row = client.podcastHome().value()[1].section
+        val row = client.podcastHome().value()[1]
 
         val shows = more.jioSaavn().podcastMore(row, page = 2).value()
 
@@ -196,12 +196,12 @@ class PodcastBrowseClientTest {
         assertEquals("https://www.jiosaavn.com/s/channel/alternative/nmutII8VgGM_", page.channel.shareUrl)
         assertEquals("All About Alternative Music.", page.editorsNote)
         assertEquals(8261L, page.followerCount)
-        assertEquals(listOf("What's Hot", "Top Playlists", "Top Songs"), page.rows.map { it.section.title })
+        assertEquals(listOf("What's Hot", "Top Playlists", "Top Songs"), page.rows.map { it.title })
         assertEquals(listOf("SS_Basic", "SS_Basic_Double", "SS_Condensed"), page.rows.map { it.scrollType })
-        assertTrue(page.rows[0].section.items.all { it is Album })
-        assertTrue(page.rows[1].section.items.all { it is Playlist })
-        assertTrue(page.rows[2].section.items.all { it is Track })
-        assertTrue(page.rows.all { it.section.more == null })
+        assertTrue(page.rows[0].items.all { it is Album })
+        assertTrue(page.rows[1].items.all { it is Playlist })
+        assertTrue(page.rows[2].items.all { it is Track })
+        assertTrue(page.rows.all { it.more == null })
         val url = fake.requests.single().url
         assertEquals("www.jiosaavn.com", url.host)
         assertEquals("web6dot0", url.queryParameter("ctx"))
@@ -213,9 +213,9 @@ class PodcastBrowseClientTest {
         val page = FakeServer.fixtures(mapOf("channel.getDetails" to "channel_getDetails_shows.json"))
             .jioSaavn().channel("saavn:142").value()
 
-        assertEquals(listOf("Top Shows"), page.rows.map { it.section.title })
+        assertEquals(listOf("Top Shows"), page.rows.map { it.title })
         assertEquals("SS_Widescreen", page.rows.single().scrollType)
-        assertTrue(page.rows.single().section.items.all { it is PodcastShow })
+        assertTrue(page.rows.single().items.all { it is PodcastShow })
     }
 
     @Test

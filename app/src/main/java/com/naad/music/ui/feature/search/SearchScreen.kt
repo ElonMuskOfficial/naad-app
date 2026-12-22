@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,7 +105,7 @@ private const val BROWSE_ROWS = 3
  *   rows of Browse with "See all";
  * - typing: JioSaavn's top results for the text (Top Result, then its groups, each with "See all");
  * - after searching: the filter chips (All, Songs, Albums, Artists, Playlists) and the results for the chip.
- * The field's arrow and Back go back to nothing typed; Back from there goes Home, as before.
+ * The field's arrow and Back go back to nothing typed; Back from there goes Home.
  *
  * The field is Material's search bar input field in its rounded container, not the modal search view, which would hold
  * the suggestions and results in a window of its own.
@@ -113,7 +114,10 @@ private const val BROWSE_ROWS = 3
 @Composable
 fun SearchScreen(container: AppContainer, destinations: Destinations) {
     val history = remember(container) { container.library.asSearchHistory() }
-    val vm = viewModel<SearchViewModel>(factory = SearchViewModel.factory(container.jioSaavn, history))
+    // JioSaavn answers in the chosen languages, so a new choice starts Search afresh (as Home does).
+    val languages by container.languages.languages.collectAsStateWithLifecycle(initialValue = null)
+    val languageKey = languages?.joinToString(",") ?: return
+    val vm = viewModel<SearchViewModel>(key = "search-$languageKey", factory = SearchViewModel.factory(container.jioSaavn, history))
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     val topResults by vm.topResults.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
@@ -129,7 +133,7 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
         focusManager.clearFocus()
     }
     // The keyboard takes the first system Back itself, as everywhere; this handles the ones after it.
-    BackHandler { if (active) leave() else destinations.goHome() }
+    BackHandler(enabled = active) { leave() }
 
     /** A result opened or played: the search that found it goes into Recent Searches. */
     val openResult: (MediaEntity) -> Unit = { entity ->
@@ -189,6 +193,7 @@ fun SearchScreen(container: AppContainer, destinations: Destinations) {
                     vm = vm,
                     container = container,
                     destinations = destinations,
+                    languageKey = languageKey,
                     onSearchAgain = { query ->
                         vm.searchAgain(query)
                         focusManager.clearFocus()
@@ -268,11 +273,12 @@ private fun IdleContent(
     vm: SearchViewModel,
     container: AppContainer,
     destinations: Destinations,
+    languageKey: String,
     onSearchAgain: (String) -> Unit,
 ) {
     val recent by vm.recentSearches.collectAsStateWithLifecycle()
     val home = viewModel<ResourceViewModel<SearchHome>>(
-        key = "searchHome",
+        key = "searchHome-$languageKey",
         factory = ResourceViewModel.factory {
             coroutineScope {
                 val trending = async { container.jioSaavn.topSearches() }
@@ -535,7 +541,7 @@ private fun ResultsList(
             return@LoadStateContent
         }
         // A new search (another query or type) starts at the top of a fresh list.
-        val listState = remember(query, page.type) { LazyListState() }
+        val listState = rememberSaveable(query, page.type, saver = LazyListState.Saver) { LazyListState() }
         if (paging.hasMore && !paging.failed) LoadMoreEffect(listState, paging.loadMore)
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = SectionSpacing)) {
             // No keys: JioSaavn can list an item twice.

@@ -17,114 +17,37 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naad.music.AppContainer
-import com.naad.music.data.SourceResult
-import com.naad.music.data.jiosaavn.JioSaavnClient
+import com.naad.music.data.map
 import com.naad.music.model.PodcastShow
 import com.naad.music.model.Section
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.EmptyMessage
-import com.naad.music.ui.common.LoadState
 import com.naad.music.ui.common.LoadStateContent
 import com.naad.music.ui.common.LoadingMoreRow
-import com.naad.music.ui.common.appendPage
+import com.naad.music.ui.common.Page
+import com.naad.music.ui.common.PagedViewModel
 import com.naad.music.ui.designsystem.CollectionTopBar
 import com.naad.music.ui.designsystem.MediaTile
 import com.naad.music.ui.designsystem.PageBottomPadding
 import com.naad.music.ui.designsystem.screenMargin
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-
-/**
- * A Podcasts row's full list, a page at a time from `podcastMore`. There is no total, so the list ends when a page adds
- * no new show (`podcastMore` answers an empty page past the end).
- */
-class PodcastSeeAllViewModel(private val client: JioSaavnClient, private val row: Section) : ViewModel() {
-    var shows by mutableStateOf<LoadState<List<PodcastShow>>>(LoadState.Loading)
-        private set
-    var hasMore by mutableStateOf(false)
-        private set
-    var loadingMore by mutableStateOf(false)
-        private set
-    var loadMoreFailed by mutableStateOf(false)
-        private set
-
-    private var nextPage = 2
-    private var job: Job? = null
-
-    init {
-        load()
-    }
-
-    fun retry() = load()
-
-    private fun load() {
-        job?.cancel()
-        shows = LoadState.Loading
-        hasMore = false
-        loadingMore = false
-        loadMoreFailed = false
-        nextPage = 2
-        job = viewModelScope.launch {
-            when (val result = client.podcastMore(row, page = 1)) {
-                is SourceResult.Success -> {
-                    shows = LoadState.Loaded(appendPage(emptyList(), result.value, Int.MAX_VALUE) { it.id }.items)
-                    hasMore = result.value.isNotEmpty()
-                }
-                is SourceResult.Failure -> shows = LoadState.Failed(result.error)
-            }
-        }
-    }
-
-    fun loadMore() {
-        if (!hasMore || loadingMore) return
-        val loaded = (shows as? LoadState.Loaded)?.value ?: return
-        val page = nextPage
-        loadingMore = true
-        loadMoreFailed = false
-        job = viewModelScope.launch {
-            when (val result = client.podcastMore(row, page)) {
-                is SourceResult.Success -> {
-                    val appended = appendPage(loaded, result.value, Int.MAX_VALUE) { it.id }
-                    shows = LoadState.Loaded(appended.items)
-                    hasMore = !appended.complete
-                    nextPage = page + 1
-                }
-                is SourceResult.Failure -> loadMoreFailed = true
-            }
-            loadingMore = false
-        }
-    }
-
-    companion object {
-        fun factory(client: JioSaavnClient, row: Section): ViewModelProvider.Factory = viewModelFactory { initializer { PodcastSeeAllViewModel(client, row) } }
-    }
-}
 
 /** The shows of a Podcasts row in a grid of cards, like the row's own cards; a show opens its page. */
 @Composable
 fun PodcastSeeAllScreen(row: Section, container: AppContainer, destinations: Destinations) {
-    val vm = viewModel<PodcastSeeAllViewModel>(
+    val vm = viewModel<PagedViewModel<PodcastShow>>(
         key = "podcastSeeAll-${row.key}",
-        factory = PodcastSeeAllViewModel.factory(container.jioSaavn, row),
+        factory = PagedViewModel.factory { page -> container.jioSaavn.podcastMore(row, page).map { Page(it) } },
     )
     val gridState = rememberLazyGridState()
     Column(Modifier.fillMaxSize()) {
         // The same top bar as Browse: Back and the row's title.
         CollectionTopBar(title = row.title, scrolled = gridState.canScrollBackward, showTitle = true, onBack = destinations.back)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            LoadStateContent(vm.shows, onRetry = vm::retry) { shows ->
+            LoadStateContent(vm.items, onRetry = vm::reload) { shows ->
                 if (shows.isEmpty()) {
                     EmptyMessage("Nothing here right now.")
                     return@LoadStateContent

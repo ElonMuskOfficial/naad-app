@@ -6,42 +6,21 @@ import androidx.media3.common.Timeline
 import com.naad.music.model.Track
 
 /**
- * One row of the Up next list. [key] is unique even if the same song is queued twice. [autoplay] marks a song the radio
- * added after the user's own queue; [stationId] is the station that picked it (kept so Undo can put it back as it was).
+ * One row of the Up next list. [key] is this entry's own ([QueueBuilder.key]), even if the same song is queued twice.
+ * [autoplay] marks a song the radio added after the user's own queue; [stationId] is the station that picked it (kept so Undo can put it back as it was).
  */
 data class QueueItem(val key: String, val track: Track, val autoplay: Boolean = false, val stationId: String? = null)
 
 /**
- * Where "Play Next" in the queue moves the song at [index]: right after the current song. Null when there is nothing
- * to move: the song is the current one or already next, or an index is out of range.
+ * The queue index where "Add to Queue" puts a song: it plays after the user's own songs, before the radio songs still to
+ * come. A user wouldn't expect their song to wait behind a whole batch of autoplay songs. [autoplay] is per queue index;
+ * [order] is the play order ([playOrder]), so this holds with Shuffle on too: a song plays right after the one before it
+ * in the queue ([QueueShuffleOrder]).
  */
-fun playNextTarget(currentIndex: Int, index: Int, count: Int): Int? {
-    if (currentIndex !in 0 until count || index !in 0 until count) return null
-    val target = currentIndex + 1
-    return if (index > target) target else null
-}
-
-/**
- * Where "Add to Queue" puts a song: after the user's own songs, before the radio songs that follow the current one.
- * A user wouldn't expect their song to wait behind a whole batch of autoplay songs. [autoplay] is per queue index.
- */
-fun addToQueueIndex(autoplay: List<Boolean>, currentIndex: Int): Int {
-    val firstRadio = (currentIndex + 1 until autoplay.size).firstOrNull { autoplay[it] }
-    return firstRadio ?: autoplay.size
-}
-
-/**
- * Stable, unique list keys for a queue: the track id, plus an occurrence number from the second copy
- * on (`saavn:a`, `saavn:a#2`, ...). Keys follow the song when it is moved, which is what lets the
- * list animate a reorder instead of redrawing it.
- */
-fun queueKeys(ids: List<String>): List<String> {
-    val seen = HashMap<String, Int>()
-    return ids.map { id ->
-        val n = (seen[id] ?: 0) + 1
-        seen[id] = n
-        if (n == 1) id else "$id#$n"
-    }
+fun addToQueueIndex(autoplay: List<Boolean>, order: List<Int>, current: Int): Int {
+    val upcoming = order.indexOf(current) + 1 until order.size
+    val radioFrom = upcoming.firstOrNull { autoplay[order[it]] } ?: order.size
+    return order[radioFrom - 1] + 1
 }
 
 /**
@@ -66,10 +45,4 @@ fun playOrder(timeline: Timeline, shuffle: Boolean): List<Int> {
 fun upcomingIndices(order: List<Int>, current: Int, count: Int): List<Int> {
     val at = order.indexOf(current)
     return if (at >= 0) order.subList(at + 1, order.size).toList() else (current + 1 until count).toList()
-}
-
-/** A shuffle order for [count] songs that starts with [current], the rest in random order (see `ShuffleFromCurrent`). */
-fun shuffleOrderFrom(current: Int, count: Int, random: kotlin.random.Random): IntArray {
-    if (current !in 0 until count) return (0 until count).shuffled(random).toIntArray()
-    return (intArrayOf(current) + (0 until count).filter { it != current }.shuffled(random))
 }

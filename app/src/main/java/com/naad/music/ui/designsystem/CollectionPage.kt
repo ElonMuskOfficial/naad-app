@@ -65,8 +65,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
+import androidx.lifecycle.compose.dropUnlessResumed
 import com.naad.music.R
-import com.naad.music.ui.common.formatCount
+import com.naad.music.ui.common.songCountText
+import com.naad.music.ui.common.totalLengthText
 
 /*
  * The parts of an album, playlist or artist page (Figma "Album · Phone", "Playlist · Phone", "Artist · Phone"): the top
@@ -201,7 +203,7 @@ fun CollectionTopBar(
         },
         modifier = modifier,
         navigationIcon = {
-            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
+            IconButton(onClick = dropUnlessResumed(block = onBack)) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
         },
         actions = {
             if (menu != null) {
@@ -357,14 +359,19 @@ fun CollectionActions(
         contentAlignment = if (side) Alignment.CenterStart else Alignment.Center,
     ) {
         ButtonGroup(
-            overflowIndicator = {},
+            // On a window too narrow for them, the actions that don't fit go into the group's menu.
+            overflowIndicator = { menu ->
+                IconButton(onClick = { menu.show() }) {
+                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More actions")
+                }
+            },
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (leading != null && !side) {
                 customItem(
                     buttonGroupContent = { leading.Button(Modifier.animateWidth(leadingSource), leadingSource) },
-                    menuContent = { leading.MenuItem() },
+                    menuContent = { menu -> leading.MenuItem(menu::dismiss) },
                 )
             }
             customItem(
@@ -388,16 +395,16 @@ fun CollectionActions(
                         Text("Play", style = ButtonDefaults.textStyleFor(height), maxLines = 1, softWrap = false)
                     }
                 },
-                menuContent = { CollectionMenuItem("Play", R.drawable.ic_play_arrow, onPlay) },
+                menuContent = { menu -> CollectionMenuItem("Play", R.drawable.ic_play_arrow) { menu.dismiss(); onPlay() } },
             )
             customItem(
                 buttonGroupContent = { trailing.Button(Modifier.animateWidth(trailingSource), trailingSource) },
-                menuContent = { trailing.MenuItem() },
+                menuContent = { menu -> trailing.MenuItem(menu::dismiss) },
             )
             if (leading != null && side) {
                 customItem(
                     buttonGroupContent = { leading.Button(Modifier.animateWidth(leadingSource), leadingSource) },
-                    menuContent = { leading.MenuItem() },
+                    menuContent = { menu -> leading.MenuItem(menu::dismiss) },
                 )
             }
         }
@@ -408,7 +415,8 @@ fun CollectionActions(
 sealed interface CollectionAction {
     @Composable fun Button(modifier: Modifier, interactionSource: MutableInteractionSource)
 
-    @Composable fun MenuItem()
+    /** The same action in the group's overflow menu; [close] closes the menu. */
+    @Composable fun MenuItem(close: () -> Unit)
 
     /** Save to Library: an icon toggle, outlined `library_add`, filled in Primary once saved. */
     class Save(private val saved: Boolean, private val onToggle: () -> Unit) : CollectionAction {
@@ -435,7 +443,7 @@ sealed interface CollectionAction {
         }
 
         @Composable
-        override fun MenuItem() = CollectionMenuItem(label, R.drawable.ic_library_add, onToggle)
+        override fun MenuItem(close: () -> Unit) = CollectionMenuItem(label, R.drawable.ic_library_add) { close(); onToggle() }
     }
 
     /** Follow / Following: a 40 dp tonal button. */
@@ -449,11 +457,11 @@ sealed interface CollectionAction {
                 shapes = ButtonDefaults.shapes(),
                 interactionSource = interactionSource,
                 modifier = modifier.heightIn(min = ButtonDefaults.MinHeight),
-            ) { Text(label) }
+            ) { Text(label, maxLines = 1, softWrap = false) }
         }
 
         @Composable
-        override fun MenuItem() = CollectionMenuItem(label, R.drawable.ic_person, onToggle)
+        override fun MenuItem(close: () -> Unit) = CollectionMenuItem(label, R.drawable.ic_person) { close(); onToggle() }
     }
 
     /** A 56 dp tonal icon button (Shuffle, Artist Radio). */
@@ -475,7 +483,7 @@ sealed interface CollectionAction {
         }
 
         @Composable
-        override fun MenuItem() = CollectionMenuItem(label, icon, onClick)
+        override fun MenuItem(close: () -> Unit) = CollectionMenuItem(label, icon) { close(); onClick() }
     }
 }
 
@@ -490,28 +498,6 @@ fun shareLink(context: Context, title: String, url: String) {
 }
 
 // --- The hero's line texts (pure, unit-tested) ---
-
-/** "7 songs", "1 song". */
-fun songCountText(count: Int): String = if (count == 1) "1 song" else "$count songs"
-
-/**
- * A list's total length as the design writes it, to the nearest minute: "33 min", "4 hr 10 min", "2 hr". Null for
- * nothing (no lengths known).
- */
-fun totalLengthText(totalSec: Int): String? {
-    if (totalSec <= 0) return null
-    val minutes = ((totalSec + 30) / 60).coerceAtLeast(1)
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return when {
-        hours == 0 -> "$minutes min"
-        rest == 0 -> "$hours hr"
-        else -> "$hours hr $rest min"
-    }
-}
-
-/** "110.8M Followers", "1 Follower" (JioSaavn's word). */
-fun followersText(count: Long): String = if (count == 1L) "1 Follower" else "${formatCount(count)} Followers"
 
 /** The line saying what the page is: "Album · 2025 · 7 songs · 33 min", leaving out what isn't known. */
 fun collectionInfoText(kind: String, year: String?, songCount: Int, totalSec: Int): String =

@@ -6,17 +6,6 @@ import org.junit.Test
 
 class PodcastTextTest {
     @Test
-    fun `formats follower counts`() {
-        assertEquals("6.9K Followers", followersText(6854))
-        assertEquals("19K Followers", followersText(19420))
-        assertEquals("250 Followers", followersText(250))
-        assertEquals("1 Follower", followersText(1))
-        assertEquals("0 Followers", followersText(0))
-        assertEquals("2.5M Followers", followersText(2_500_000))
-        assertEquals("1K Followers", followersText(1_000))
-    }
-
-    @Test
     fun `show meta line names seasons only when there are several`() {
         assertEquals("Podcast · 2 seasons · 15 episodes", showMetaLine(2, 15))
         assertEquals("Podcast · 15 episodes", showMetaLine(1, 15))

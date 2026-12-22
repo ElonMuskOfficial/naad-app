@@ -32,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
+import androidx.lifecycle.compose.dropUnlessResumed
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.data.QUALITY_CHOICES
@@ -201,7 +202,7 @@ private fun SettingsTopBar(title: String, onBack: () -> Unit) {
     TopAppBar(
         title = { Text(title) },
         navigationIcon = {
-            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
+            IconButton(onClick = dropUnlessResumed(block = onBack)) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
         },
         windowInsets = WindowInsets(0),
     )

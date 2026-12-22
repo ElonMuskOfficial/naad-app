@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 /** Every v1 call, run through the real HTTP layer against recorded fixtures. */
 class JioSaavnClientTest {
@@ -109,6 +110,27 @@ class JioSaavnClientTest {
             listOf("Trending now", "New releases", "Top playlists", "Charts"),
             c.home().value().map { it.title },
         )
+    }
+
+    @Test
+    fun `home falls back to the app feed when the web feed has a server error`() = runTest {
+        val c = FakeServer { request ->
+            if (request.url.host == "www.jiosaavn.com") textResponse(request, "oops", code = 500)
+            else textResponse(request, fixture("app_getLaunchData.json"))
+        }.jioSaavn()
+
+        assertEquals("Trending now", c.home().value().first().title)
+    }
+
+    @Test
+    fun `without a connection, home and lyrics fail without trying their fallback call`() = runTest {
+        val home = FakeServer { throw IOException("offline") }
+        assertEquals(SourceError.Network, home.jioSaavn().home().error())
+        assertEquals(setOf("www.jiosaavn.com"), home.requests.map { it.url.host }.toSet())
+
+        val lyrics = FakeServer { throw IOException("offline") }
+        assertEquals(SourceError.Network, lyrics.jioSaavn().lyrics("saavn:abc").error())
+        assertEquals(setOf("www.saavn.com"), lyrics.requests.map { it.url.host }.toSet())
     }
 
     @Test
@@ -279,6 +301,7 @@ class JioSaavnClientTest {
 
         assertEquals(250, details.tracks.size)
         assertEquals((0 until 250).map { "saavn:s$it" }, details.tracks.map { it.id })
+        assertEquals(false, details.incomplete)
         assertEquals(listOf("1", "2", "3"), server.requests.map { it.url.queryParameter("p") })
     }
 
@@ -289,6 +312,7 @@ class JioSaavnClientTest {
         val details = server.jioSaavn().playlist("saavn:77").value()
 
         assertEquals(100, details.tracks.size)
+        assertEquals(false, details.incomplete)
         assertEquals(2, server.requests.size)
     }
 
@@ -302,11 +326,12 @@ class JioSaavnClientTest {
     }
 
     @Test
-    fun `a later playlist page that fails keeps what loaded`() = runTest {
+    fun `a later playlist page that fails keeps what loaded and says songs are missing`() = runTest {
         val server = pagedPlaylist(total = 250, pageFor = { p -> if (p == 1) 0 until 100 else null })
         val details = server.jioSaavn().playlist("saavn:77").value()
 
         assertEquals(100, details.tracks.size)
+        assertEquals(true, details.incomplete)
     }
 
     @Test

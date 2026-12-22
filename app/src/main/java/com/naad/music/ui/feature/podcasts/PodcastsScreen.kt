@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naad.music.AppContainer
-import com.naad.music.model.BrowseRow
+import com.naad.music.model.Section
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.ResourceContent
 import com.naad.music.ui.common.ResourceViewModel
@@ -34,7 +34,7 @@ import com.naad.music.ui.designsystem.screenMargin
  */
 @Composable
 fun PodcastsScreen(container: AppContainer, destinations: Destinations) {
-    val vm = viewModel<ResourceViewModel<List<BrowseRow>>>(
+    val vm = viewModel<ResourceViewModel<List<Section>>>(
         key = "podcasts",
         factory = ResourceViewModel.factory { container.jioSaavn.podcastHome() },
     )
@@ -45,9 +45,7 @@ fun PodcastsScreen(container: AppContainer, destinations: Destinations) {
             verticalArrangement = Arrangement.spacedBy(SectionSpacing),
         ) {
             item(key = "title") { PodcastsTitle() }
-            itemsIndexed(rows, key = { index, row -> "row-$index-${row.section.key ?: row.section.title}" }) { index, row ->
-                // BrowseRow keeps the subtitle and layout hint beside its section; SectionBlock reads them from the section.
-                val section = row.section.copy(subtitle = row.subtitle, scrollType = row.scrollType)
+            itemsIndexed(rows, key = { index, section -> "row-$index-${section.key ?: section.title}" }) { index, section ->
                 SectionBlock(
                     section = section,
                     index = index,

@@ -22,7 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** "Go to artist" / "Go to album" in the song menu, and the full player's per-artist links, as in YouTube Music. */
+/** Artists and Album in the song menu, and the full player's per-artist links. */
 @RunWith(AndroidJUnit4::class)
 class GoToArtistTest {
     @get:Rule
@@ -57,17 +57,27 @@ class GoToArtistTest {
     }
 
     @Test
-    fun menuGoToArtistOpensTheFirstArtist() {
+    fun menuArtistsLetsTheUserPickOne() {
         showSheet(song)
-        compose.onNodeWithText("Go to artist").performClick()
+        compose.onNodeWithText("Artists").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Arijit Singh").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("artist:saavn:arijit"), opened)
+    }
+
+    @Test
+    fun menuArtistsOpensTheOnlyArtist() {
+        showSheet(song.copy(artistRefs = song.artistRefs.take(1)))
+        compose.onNodeWithText("Artists").performClick()
         compose.waitForIdle()
         assertEquals(listOf("artist:saavn:pritam"), opened)
     }
 
     @Test
-    fun menuGoToAlbumOpensTheAlbum() {
+    fun menuAlbumOpensTheAlbum() {
         showSheet(song)
-        compose.onNodeWithText("Go to album").performClick()
+        compose.onNodeWithText("Album").performClick()
         compose.waitForIdle()
         assertEquals(listOf("album:saavn:album"), opened)
     }
@@ -76,8 +86,8 @@ class GoToArtistTest {
     fun menuHidesTheOptionsASongCannotUse() {
         // A song saved before artist ids were kept, with no album either.
         showSheet(song.copy(artistRefs = emptyList(), albumId = null))
-        compose.onAllNodesWithText("Go to artist").assertCountEquals(0)
-        compose.onAllNodesWithText("Go to album").assertCountEquals(0)
+        compose.onAllNodesWithText("Artists").assertCountEquals(0)
+        compose.onAllNodesWithText("Album").assertCountEquals(0)
     }
 
     @OptIn(ExperimentalTestApi::class)

@@ -9,10 +9,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -23,6 +23,7 @@ import com.naad.music.R
 import com.naad.music.data.library.Library
 import com.naad.music.model.Track
 import com.naad.music.ui.common.LocalSnackbars
+import com.naad.music.ui.common.songCountText
 import kotlinx.coroutines.launch
 
 /**
@@ -36,9 +37,11 @@ import kotlinx.coroutines.launch
 fun AddToPlaylistSheet(track: Track, library: Library, onDismiss: () -> Unit) {
     val playlists by library.playlists.collectAsStateWithLifecycle(initialValue = emptyList())
     val snackbars = LocalSnackbars.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     var naming by rememberSaveable { mutableStateOf(false) }
+    // A playlist has been chosen: further taps, while the sheet closes, do nothing.
+    var chosen by remember { mutableStateOf(false) }
 
     suspend fun addTo(playlistId: Long, name: String) {
         val added = library.addToPlaylist(playlistId, listOf(track))
@@ -67,7 +70,7 @@ fun AddToPlaylistSheet(track: Track, library: Library, onDismiss: () -> Unit) {
             item(key = "new") {
                 ListRow(
                     title = "New Playlist",
-                    onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { naming = true } },
+                    onClick = { sheetState.hideThen(scope) { naming = true } },
                     leading = {
                         IconTile(
                             R.drawable.ic_add,
@@ -81,7 +84,9 @@ fun AddToPlaylistSheet(track: Track, library: Library, onDismiss: () -> Unit) {
                 ListRow(
                     title = playlist.name,
                     subtitle = songCountText(playlist.songCount),
-                    onClick = {
+                    onClick = onClick@{
+                        if (chosen) return@onClick
+                        chosen = true
                         scope.launch {
                             addTo(playlist.id, playlist.name)
                             sheetState.hide()

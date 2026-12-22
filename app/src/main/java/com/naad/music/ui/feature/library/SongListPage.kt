@@ -33,8 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naad.music.R
 import com.naad.music.model.Track
+import com.naad.music.ui.common.songCountText
+import com.naad.music.ui.common.totalLengthText
 import com.naad.music.ui.designsystem.screenMargin
-import com.naad.music.ui.designsystem.songCountText
 
 /** The hero tile's size on the song pages (the approved design). */
 val HeroSize = 240.dp

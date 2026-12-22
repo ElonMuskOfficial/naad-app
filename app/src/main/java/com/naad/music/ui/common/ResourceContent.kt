@@ -36,7 +36,7 @@ fun <T> ResourceContent(
 /** Material's pull to refresh with its Material 3 Expressive indicator (the shape-morphing loading indicator). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PullToRefresh(vm: ResourceViewModel<*>, content: @Composable () -> Unit) {
+fun PullToRefresh(vm: ResourceViewModel<*>, content: @Composable () -> Unit) {
     val refreshing by vm.isRefreshing.collectAsStateWithLifecycle()
     val state = rememberPullToRefreshState()
     val snackbars = LocalSnackbars.current

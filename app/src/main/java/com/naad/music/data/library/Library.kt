@@ -133,13 +133,12 @@ class Library internal constructor(
     }
 
     /** For Save / Follow buttons. Empty until the database has been read. */
-    val savedIds: StateFlow<Set<String>> = db.savedItems().ids()
-        .map { it.toHashSet() as Set<String> }
+    val savedKeys: StateFlow<Set<SavedKey>> = db.savedItems().keys()
+        .map { it.toHashSet() as Set<SavedKey> }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     /** Saves (or follows) [item] if it isn't yet, otherwise removes it. */
     suspend fun toggleSaved(item: SavedItem) {
-        if (item.id in savedIds.value) db.savedItems().delete(item.id)
-        else db.savedItems().upsert(SavedItemEntity(item.id, item.kind, item.title, item.subtitle, item.imageUrl, clock()))
+        db.savedItems().toggle(SavedItemEntity(item.id, item.kind, item.title, item.subtitle, item.imageUrl, clock()))
     }
 }

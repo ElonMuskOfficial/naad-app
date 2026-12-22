@@ -51,10 +51,10 @@ import com.naad.music.ui.designsystem.screenMargin
  * The Queue page (Figma "Now Playing · Queue"), in JioSaavn's sections:
  * - **Now Playing**: the playing song, highlighted;
  * - **Up Next**: the user's own songs after it;
- * - **Autoplay**: the switch with JioSaavn's description, then the songs the radio added. While Shuffle or Repeat is
- *   on the radio doesn't add songs, and the page says so.
+ * - **Autoplay**: the switch with JioSaavn's description, then the songs the radio added. While Repeat is on
+ *   the radio doesn't add songs, and the page says so.
  * Songs are listed in the order they will play (shuffled when Shuffle is on). Tap a song to jump to it. Each song's ⋮
- * opens its options with Play Next (moves it up; not while shuffled, as Media3 picks the place) and Remove from Queue; swiping it left or right is a
+ * opens its options with Play Next (moves it up) and Remove from Queue; swiping it left or right is a
  * shortcut for the same (a message offers Undo, and removing a radio song tells its station). Songs already played
  * aren't listed.
  */
@@ -107,7 +107,7 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerC
                     item = item,
                     onClick = { player.skipTo(index) },
                     onRemove = { remove(index, item) },
-                    onPlayNext = if (state.shuffle || index == upcoming.firstOrNull()) null else ({ player.playQueueItemNext(index) }),
+                    onPlayNext = if (index == upcoming.firstOrNull()) null else ({ player.playQueueItemNext(index) }),
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -115,7 +115,7 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerC
         item(key = "autoplay-header") {
             AutoplayHeader(
                 on = autoplayOn,
-                paused = state.shuffle || state.repeatMode != Player.REPEAT_MODE_OFF,
+                paused = state.repeatMode != Player.REPEAT_MODE_OFF,
                 onToggle = container.settings::setAutoplay,
             )
         }
@@ -127,7 +127,7 @@ fun QueuePage(container: AppContainer, modifier: Modifier = Modifier, containerC
                 item = item,
                 onClick = { player.skipTo(index) },
                 onRemove = { remove(index, item) },
-                onPlayNext = if (state.shuffle || index == upcoming.firstOrNull()) null else ({ player.playQueueItemNext(index) }),
+                onPlayNext = if (index == upcoming.firstOrNull()) null else ({ player.playQueueItemNext(index) }),
                 modifier = Modifier.animateItem(),
             )
         }
@@ -150,7 +150,7 @@ private fun AutoplayHeader(on: Boolean, paused: Boolean, onToggle: (Boolean) -> 
             Text("Autoplay", style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 // JioSaavn's own description; the note when the radio can't run.
-                if (paused) "Autoplay is paused while Shuffle or Repeat is on."
+                if (paused) "Autoplay is paused while Repeat is on."
                 else "Non-stop tunes! Continue playing similar songs when your queue ends.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

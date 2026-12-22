@@ -14,13 +14,14 @@ import kotlinx.coroutines.launch
  * Nonstop playback, the way JioSaavn does it: when the queue is about to run out, a radio station adds its next 20
  * songs (`webradio.getSong`), and again each time those run low. JioSaavn picks the songs; this only decides when to
  * ask and from which station ([radioPlan]):
- * - a queue made only of a station's songs (a Home radio station) keeps playing from that same station;
+ * - a queue that started as a station (a Home radio station) keeps playing from that same station, whatever the user
+ *   adds to it;
  * - any other queue gets a station seeded with the songs the user chose ([JioSaavnClient.queueStation]), when the
  *   Autoplay switch is on.
  *
  * Lives in the playback service, so it works with the screen off. It asks only while the user is listening (play
- * requested), not with repeat on (the queue loops), and not with shuffle on (added songs land at random places in the
- * shuffle order, so the end of the queue never gets further away).
+ * requested) and not with repeat on (the queue loops). With shuffle on, the end of the queue is the last song in play
+ * order, and the radio's songs go after that one.
  *
  * Every added song carries the id of the station that picked it ([QueueBuilder.stationId]), so likes and removals
  * reach the right station.
@@ -93,17 +94,19 @@ internal class AutoplayRadio(
     /** The station to ask, or null when nothing should be added now. */
     private fun currentPlan(): RadioPlan? {
         if (player.mediaItemCount == 0 || !player.playWhenReady) return null
-        if (player.repeatMode != Player.REPEAT_MODE_OFF || player.shuffleModeEnabled) return null
+        if (player.repeatMode != Player.REPEAT_MODE_OFF) return null
         val items = queueItems()
         return radioPlan(items.map { QueueEntry(it.mediaId, QueueBuilder.isAutoplay(it), QueueBuilder.stationId(it)) }, enabled())
     }
 
     /** Songs still to play after the current one. */
     private fun songsLeft(): Int {
-        val order = playOrder(player.currentTimeline, player.shuffleModeEnabled)
+        val order = playOrder()
         val at = order.indexOf(player.currentMediaItemIndex)
         return if (at < 0) 0 else order.size - 1 - at
     }
+
+    private fun playOrder(): List<Int> = playOrder(player.currentTimeline, player.shuffleModeEnabled)
 
     private fun queueItems(): List<MediaItem> = List(player.mediaItemCount) { player.getMediaItemAt(it) }
 
@@ -146,13 +149,13 @@ internal class AutoplayRadio(
         }
         val stalled = player.playbackState == Player.STATE_ENDED ||
             (player.playbackState == Player.STATE_IDLE && player.playerError != null)
-        player.addMediaItems(fresh.map { QueueBuilder.mediaItem(it, autoplay = true, stationId = station) })
+        val end = playOrder().last() + 1
+        player.addMediaItems(end, fresh.map { QueueBuilder.mediaItem(it, autoplay = true, stationId = station) })
         // The queue ran out (or its last song couldn't play) before the songs arrived: carry on with the next one.
-        if (stalled) {
-            resumeIndex(player.currentMediaItemIndex, player.mediaItemCount)?.let {
-                player.seekToDefaultPosition(it)
-                if (player.playbackState == Player.STATE_IDLE) player.prepare()
-            }
+        // That is a song the user added after the queue ended, if any, else the first new radio song.
+        if (stalled && player.hasNextMediaItem()) {
+            player.seekToNextMediaItem()
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
         }
         trimPlayedRadioSongs()
         return true
@@ -174,10 +177,18 @@ internal class AutoplayRadio(
         return false
     }
 
+    /** The switch was turned off: the songs it added that haven't played yet go. A Home station's queue is its songs. */
+    fun removeUpcoming() {
+        val autoplay = queueItems().map(QueueBuilder::isAutoplay)
+        if (autoplay.firstOrNull() != false) return
+        val upcoming = upcomingIndices(playOrder(), player.currentMediaItemIndex, autoplay.size)
+        for (index in upcoming.filter { autoplay[it] }.sortedDescending()) player.removeMediaItem(index)
+    }
+
     /** Hours of radio would otherwise grow the queue (and the saved queue file) without end. */
     private fun trimPlayedRadioSongs() {
         val items = queueItems()
-        val drop = playedRadioSongsToDrop(items.map { QueueBuilder.isAutoplay(it) }, player.currentMediaItemIndex)
+        val drop = playedRadioSongsToDrop(items.map { QueueBuilder.isAutoplay(it) }, playOrder(), player.currentMediaItemIndex)
         for (index in drop.sortedDescending()) player.removeMediaItem(index)
     }
 
@@ -228,13 +239,13 @@ internal sealed interface RadioPlan {
 }
 
 /**
- * The station to ask for more songs. A queue with none of the user's own songs whose last radio song came from a
- * station plays on from it, whatever the switch says (that queue *is* a radio station). Otherwise, with the switch on,
+ * The station to ask for more songs. A queue that begins with a station's song *is* that station's: it plays on from it,
+ * whatever the switch says and whatever songs the user added since. Otherwise, with the switch on,
  * a station seeded with the user's songs ([radioSeedIds]).
  */
 internal fun radioPlan(entries: List<QueueEntry>, enabled: Boolean): RadioPlan? {
     if (entries.isEmpty()) return null
-    if (entries.none { !it.autoplay }) {
+    if (entries.first().autoplay) {
         entries.lastOrNull { it.stationId != null }?.stationId?.let { return RadioPlan.Station(it) }
     }
     if (!enabled) return null
@@ -243,13 +254,9 @@ internal fun radioPlan(entries: List<QueueEntry>, enabled: Boolean): RadioPlan? 
 }
 
 /**
- * The songs a station is made from: the ones the user queued (not the radio's own), the last [max] of them, each
- * once. If only radio songs are left (the user removed theirs), those seed it instead.
+ * The songs a station is made from, out of (id, added by the radio) pairs: the ones the user queued (not the radio's
+ * own), the last [max] of them, each once. If only radio songs are left (the user removed theirs), those seed it instead.
  */
-internal fun radioSeeds(items: List<MediaItem>, max: Int = MAX_RADIO_SEEDS): List<String> =
-    radioSeedIds(items.map { it.mediaId to QueueBuilder.isAutoplay(it) }, max)
-
-/** [radioSeeds] on plain (id, added by the radio) pairs, so it can be tested without Media3. */
 internal fun radioSeedIds(items: List<Pair<String, Boolean>>, max: Int = MAX_RADIO_SEEDS): List<String> {
     val chosen = items.filterNot { it.second }.ifEmpty { items }
     return chosen.map { it.first }.distinct().takeLast(max)
@@ -265,14 +272,12 @@ internal fun newRadioTracks(tracks: List<Track>, queuedIds: List<String>, skipEx
 }
 
 /**
- * After songs are added to a queue that had stopped (ended, or its last song failed), the song to carry on with: the
- * one right after the current song. That is a song the user added after the queue ended, if any, else the first new
- * radio song. Null if there is none.
+ * Radio songs played more than [keep] songs before the current one, by their place in the play [order]; the user's own songs are never removed, nor is the first
+ * song, which tells what the queue started as ([radioPlan]).
  */
-internal fun resumeIndex(currentIndex: Int, itemCount: Int): Int? = (currentIndex + 1).takeIf { it in 0 until itemCount }
-
-/** Radio songs more than [keep] places behind the current song; the user's own songs are never removed. */
-internal fun playedRadioSongsToDrop(autoplay: List<Boolean>, currentIndex: Int, keep: Int = KEEP_PLAYED_RADIO_SONGS): List<Int> {
-    val oldest = currentIndex - keep
-    return (0 until oldest.coerceAtMost(autoplay.size)).filter { autoplay[it] }
-}
+internal fun playedRadioSongsToDrop(
+    autoplay: List<Boolean>,
+    order: List<Int>,
+    currentIndex: Int,
+    keep: Int = KEEP_PLAYED_RADIO_SONGS,
+): List<Int> = order.take((order.indexOf(currentIndex) - keep).coerceAtLeast(0)).filter { it != 0 && autoplay[it] }

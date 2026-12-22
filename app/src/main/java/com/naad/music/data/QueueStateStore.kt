@@ -7,6 +7,7 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
+import androidx.media3.common.Player
 import com.naad.music.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,9 @@ data class QueueSnapshot(
     val autoplay: Set<Int> = emptySet(),
     val title: String? = null,
     val stations: Map<Int, String> = emptyMap(),
+    val shuffle: Boolean = false,
+    /** Media3's `Player.REPEAT_MODE_*`. */
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
 ) {
     /** The same snapshot with the index, position and autoplay indices forced into range; null when there is nothing to resume. */
     fun forResume(): QueueSnapshot? {
@@ -63,8 +67,11 @@ internal data class SavedQueue(
     /** Added in v2.0, like [stations]: older files load without them. */
     val title: String? = null,
     val stations: Map<Int, String> = emptyMap(),
+    val shuffle: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
 ) {
-    fun toSnapshot() = QueueSnapshot(tracks.map(StoredTrack::toTrack), index, positionMs, autoplay.toSet(), title, stations)
+    fun toSnapshot() =
+        QueueSnapshot(tracks.map(StoredTrack::toTrack), index, positionMs, autoplay.toSet(), title, stations, shuffle, repeatMode)
 
     companion object {
         fun from(snapshot: QueueSnapshot) = SavedQueue(
@@ -74,6 +81,8 @@ internal data class SavedQueue(
             snapshot.autoplay.sorted(),
             snapshot.title,
             snapshot.stations,
+            snapshot.shuffle,
+            snapshot.repeatMode,
         )
     }
 }

@@ -45,7 +45,7 @@ fun LikedScreen(container: AppContainer, destinations: Destinations) {
         subtitle = pageSubtitle("Playlist", list),
         tracks = list,
         onBack = destinations.back,
-        onPlay = { player.play(list, source = LikedSongs) },
+        onPlay = { player.play(list, shuffle = false, source = LikedSongs) },
         onShuffle = { player.play(list, Random.nextInt(list.size), shuffle = true, source = LikedSongs) },
         hero = {
             IconTile(

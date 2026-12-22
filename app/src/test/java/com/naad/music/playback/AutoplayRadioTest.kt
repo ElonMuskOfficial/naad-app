@@ -89,29 +89,33 @@ class AutoplayRadioTest {
         assertEquals(null, radioPlan(emptyList(), enabled = true))
     }
 
-    // --- carrying on after the queue stopped (bugs 1, 6) ---
-
-    @Test
-    fun `after the queue stopped, playback carries on with the song right after the current one`() {
-        // [a(current, ended), Y (added by the user after it ended), r1, r2]: Y plays, not r1.
-        assertEquals(1, resumeIndex(currentIndex = 0, itemCount = 4))
-    }
-
-    @Test
-    fun `nothing to carry on with when no song follows`() {
-        assertEquals(null, resumeIndex(currentIndex = 3, itemCount = 4))
-    }
-
     // --- long radio sessions stay bounded ---
 
     @Test
     fun `only radio songs far behind the current song are removed, never the user's`() {
         val autoplay = listOf(false, true, true, false, true, true, true)
-        assertEquals(listOf(1, 2), playedRadioSongsToDrop(autoplay, currentIndex = 6, keep = 3))
+        assertEquals(listOf(1, 2), playedRadioSongsToDrop(autoplay, autoplay.indices.toList(), currentIndex = 6, keep = 3))
     }
 
     @Test
     fun `nothing is removed near the start of the queue`() {
-        assertEquals(emptyList<Int>(), playedRadioSongsToDrop(List(10) { true }, currentIndex = 5, keep = 50))
+        assertEquals(emptyList<Int>(), playedRadioSongsToDrop(List(10) { true }, List(10) { it }, currentIndex = 5, keep = 50))
+    }
+
+    @Test
+    fun `the first song stays, so a station's queue is still that station's`() {
+        assertEquals(listOf(1), playedRadioSongsToDrop(List(5) { true }, List(5) { it }, currentIndex = 4, keep = 2))
+    }
+
+    @Test
+    fun `with shuffle on, played means earlier in the play order, not in the list`() {
+        // 3 and 1 played long ago; 2 is still to come although it is before the current song in the list.
+        assertEquals(listOf(3, 1), playedRadioSongsToDrop(List(5) { true }, listOf(3, 1, 4, 2, 0), currentIndex = 4, keep = 0))
+    }
+
+    @Test
+    fun `a Home station keeps going after the user adds a song`() {
+        val entries = listOf(radio("r1", "home"), user("a"), radio("r2", "home"))
+        assertEquals(RadioPlan.Station("home"), radioPlan(entries, enabled = false))
     }
 }

@@ -13,12 +13,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.data.library.SavedItem
+import com.naad.music.data.library.SavedKey
 import com.naad.music.data.library.SavedKind
 import com.naad.music.model.PlaylistDetails
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.LoadState
+import com.naad.music.ui.common.LoadingMoreRow
 import com.naad.music.ui.common.ResourceContent
 import com.naad.music.ui.common.ResourceViewModel
+import com.naad.music.ui.common.followersText
 import com.naad.music.ui.common.rememberTrackActions
 import com.naad.music.ui.common.sectionRows
 import com.naad.music.ui.designsystem.CollectionAction
@@ -33,7 +36,6 @@ import com.naad.music.ui.designsystem.HeroLine
 import com.naad.music.ui.designsystem.SectionSpacing
 import com.naad.music.ui.designsystem.TrackRow
 import com.naad.music.ui.designsystem.collectionInfoText
-import com.naad.music.ui.designsystem.followersText
 import com.naad.music.ui.designsystem.heroLine
 import com.naad.music.ui.designsystem.shareLink
 import kotlinx.coroutines.launch
@@ -51,7 +53,7 @@ fun PlaylistScreen(playlistId: String, container: AppContainer, destinations: De
         factory = ResourceViewModel.factory { container.jioSaavn.playlist(playlistId) },
     )
     val state by vm.state.collectAsStateWithLifecycle()
-    val savedIds by container.library.savedIds.collectAsStateWithLifecycle()
+    val savedKeys by container.library.savedKeys.collectAsStateWithLifecycle()
     val player = container.playerConnection
     val actions = rememberTrackActions(container)
     val listState = rememberLazyListState()
@@ -59,7 +61,7 @@ fun PlaylistScreen(playlistId: String, container: AppContainer, destinations: De
     val context = LocalContext.current
 
     val loaded = (state as? LoadState.Loaded)?.value
-    val saved = loaded != null && loaded.playlist.id in savedIds
+    val saved = loaded != null && SavedKey(loaded.playlist.id, SavedKind.Playlist) in savedKeys
     val toggleSave: () -> Unit = {
         if (loaded != null) {
             val playlist = loaded.playlist
@@ -96,7 +98,7 @@ fun PlaylistScreen(playlistId: String, container: AppContainer, destinations: De
         ResourceContent(vm) { details ->
             val playlist = details.playlist
             val tracks = details.tracks
-            val play = { index: Int, shuffle: Boolean -> player.play(tracks, index, shuffle = shuffle, source = playlist.title) }
+            val play = { index: Int, shuffle: Boolean? -> player.play(tracks, index, shuffle = shuffle, source = playlist.title) }
             CollectionList(
                 listState = listState,
                 hero = {
@@ -126,8 +128,9 @@ fun PlaylistScreen(playlistId: String, container: AppContainer, destinations: De
                 },
             ) {
                 itemsIndexed(tracks, key = { index, track -> "track-$index-${track.id}" }) { index, track ->
-                    TrackRow(track, actions = actions, onClick = { play(index, false) })
+                    TrackRow(track, actions = actions, onClick = { play(index, null) })
                 }
+                if (details.incomplete) item(key = "incomplete") { LoadingMoreRow(failed = true, onRetry = vm::reload) }
                 sectionRows(details.sections, player, destinations)
             }
         }

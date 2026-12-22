@@ -25,9 +25,6 @@ object JioSaavnStreamResolver {
         null
     }
 
-    /** `..._96.mp4` -> `..._320.mp4`. */
-    fun to320(directUrl: String): String = toBitrate(directUrl, 320)
-
     /** `..._96.mp4` -> `..._<kbps>.mp4`; a URL without a bitrate suffix gets one, anything else is left alone. */
     fun toBitrate(directUrl: String, kbps: Int): String = when {
         BITRATE_SUFFIX.containsMatchIn(directUrl) -> directUrl.replace(BITRATE_SUFFIX, "_$kbps.mp4")

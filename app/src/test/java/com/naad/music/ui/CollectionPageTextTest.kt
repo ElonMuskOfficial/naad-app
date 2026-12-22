@@ -1,11 +1,11 @@
 package com.naad.music.ui
 
 import com.naad.music.ui.designsystem.collectionInfoText
-import com.naad.music.ui.designsystem.followersText
+import com.naad.music.ui.common.followersText
 import com.naad.music.ui.designsystem.heroLine
 import com.naad.music.ui.common.formatCount
-import com.naad.music.ui.designsystem.songCountText
-import com.naad.music.ui.designsystem.totalLengthText
+import com.naad.music.ui.common.songCountText
+import com.naad.music.ui.common.totalLengthText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -29,7 +29,11 @@ class CollectionPageTextTest {
         assertEquals("2.1B", formatCount(2_190_000_000))
         assertEquals("950", formatCount(950))
         assertEquals("110.8M Followers", followersText(110_892_833))
+        assertEquals("6.8K Followers", followersText(6_854))
+        assertEquals("19.4K Followers", followersText(19_420))
+        assertEquals("250 Followers", followersText(250))
         assertEquals("1 Follower", followersText(1))
+        assertEquals("0 Followers", followersText(0))
     }
 
     @Test

@@ -13,9 +13,7 @@ import com.naad.music.ui.feature.library.libraryEntries
 import com.naad.music.ui.feature.library.pageSubtitle
 import com.naad.music.ui.feature.library.playlistSubtitle
 import com.naad.music.ui.feature.library.subtitleText
-import com.naad.music.ui.feature.library.totalLengthText
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LibraryEntriesTest {
@@ -76,15 +74,6 @@ class LibraryEntriesTest {
         assertEquals("Playlist · 18 songs", playlistSubtitle(18))
         assertEquals("Playlist · 1 song", playlistSubtitle(1))
         assertEquals("Playlist · 0 songs", playlistSubtitle(0))
-    }
-
-    @Test
-    fun `total length reads as minutes, or hours and minutes`() {
-        assertNull(totalLengthText(0))
-        assertEquals("1 min", totalLengthText(20))
-        assertEquals("34 min", totalLengthText(34 * 60 + 10))
-        assertEquals("1 hr", totalLengthText(3600))
-        assertEquals("4 hr 10 min", totalLengthText(4 * 3600 + 10 * 60))
     }
 
     @Test

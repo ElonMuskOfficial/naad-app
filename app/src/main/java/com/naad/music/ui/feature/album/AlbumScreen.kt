@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.data.library.SavedItem
+import com.naad.music.data.library.SavedKey
 import com.naad.music.data.library.SavedKind
 import com.naad.music.model.AlbumDetails
 import com.naad.music.ui.Destinations
@@ -52,7 +53,7 @@ fun AlbumScreen(albumId: String, container: AppContainer, destinations: Destinat
         factory = ResourceViewModel.factory { container.jioSaavn.album(albumId) },
     )
     val state by vm.state.collectAsStateWithLifecycle()
-    val savedIds by container.library.savedIds.collectAsStateWithLifecycle()
+    val savedKeys by container.library.savedKeys.collectAsStateWithLifecycle()
     val player = container.playerConnection
     val actions = rememberTrackActions(container)
     val listState = rememberLazyListState()
@@ -60,7 +61,7 @@ fun AlbumScreen(albumId: String, container: AppContainer, destinations: Destinat
     val context = LocalContext.current
 
     val loaded = (state as? LoadState.Loaded)?.value
-    val saved = loaded != null && loaded.album.id in savedIds
+    val saved = loaded != null && SavedKey(loaded.album.id, SavedKind.Album) in savedKeys
     val toggleSave: () -> Unit = {
         if (loaded != null) {
             val album = loaded.album
@@ -97,7 +98,7 @@ fun AlbumScreen(albumId: String, container: AppContainer, destinations: Destinat
         ResourceContent(vm) { details ->
             val album = details.album
             val tracks = details.tracks
-            val play = { index: Int, shuffle: Boolean -> player.play(tracks, index, shuffle = shuffle, source = album.title) }
+            val play = { index: Int, shuffle: Boolean? -> player.play(tracks, index, shuffle = shuffle, source = album.title) }
             CollectionList(
                 listState = listState,
                 hero = {
@@ -119,7 +120,7 @@ fun AlbumScreen(albumId: String, container: AppContainer, destinations: Destinat
                 },
             ) {
                 itemsIndexed(tracks, key = { index, track -> "track-$index-${track.id}" }) { index, track ->
-                    TrackRow(track, number = index + 1, actions = actions, onClick = { play(index, false) })
+                    TrackRow(track, number = index + 1, actions = actions, onClick = { play(index, null) })
                 }
                 details.copyright?.let { copyright ->
                     item(key = "copyright") {

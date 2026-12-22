@@ -9,6 +9,7 @@ import com.naad.music.model.ArtistRef
 import com.naad.music.model.Track
 import com.naad.music.model.MAX_ARTWORK_PX
 import com.naad.music.model.sized
+import java.util.UUID
 
 /**
  * Turns tracks into Media3 [MediaItem]s and back. The `mediaId` is the track id (`saavn:<id>`); the
@@ -29,6 +30,7 @@ object QueueBuilder {
     private const val EXTRA_COMPOSER = "composer"
     private const val EXTRA_HAS_LYRICS = "hasLyrics"
     private const val EXTRA_STATION = "stationId"
+    private const val EXTRA_KEY = "queueKey"
 
     /**
      * [autoplay] marks a song the radio added after the user's own queue (see `AutoplayRadio`). [stationId] is the
@@ -47,6 +49,7 @@ object QueueBuilder {
                 .setDurationMs(track.durationSec.takeIf { it > 0 }?.let { it * 1000L })
                 .setExtras(
                     Bundle().apply {
+                        putString(EXTRA_KEY, UUID.randomUUID().toString())
                         putString(EXTRA_ALBUM_ID, track.albumId)
                         // Two parallel arrays: a Bundle carries these across to the controller without a custom type.
                         putStringArray(EXTRA_ARTIST_IDS, track.artistRefs.map { it.id }.toTypedArray())
@@ -71,6 +74,9 @@ object QueueBuilder {
 
     /** True for a song the radio added. The saved queue keeps which songs these were (`QueueSnapshot.autoplay`). */
     fun isAutoplay(item: MediaItem): Boolean = item.mediaMetadata.extras?.getBoolean(EXTRA_AUTOPLAY) == true
+
+    /** This queue entry's own key: two copies of a song are two entries, each with its own row in the queue. */
+    fun key(item: MediaItem): String = item.mediaMetadata.extras?.getString(EXTRA_KEY) ?: item.mediaId
 
     /** The station that added this song, if a station did (see [mediaItem]). */
     fun stationId(item: MediaItem): String? = item.mediaMetadata.extras?.getString(EXTRA_STATION)

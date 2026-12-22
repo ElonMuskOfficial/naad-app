@@ -78,7 +78,7 @@ fun UserPlaylistScreen(playlistId: Long, container: AppContainer, destinations: 
         subtitle = pageSubtitle("Playlist", list),
         tracks = list,
         onBack = destinations.back,
-        onPlay = { player.play(list, source = playlist.name) },
+        onPlay = { player.play(list, shuffle = false, source = playlist.name) },
         onShuffle = { player.play(list, Random.nextInt(list.size), shuffle = true, source = playlist.name) },
         hero = { PlaylistMosaic(playlist.covers, size = HeroSize, shape = MaterialTheme.shapes.extraLarge) },
         empty = "Add songs from their \u22ee menu with Add to Playlist.",

@@ -11,6 +11,8 @@ import com.naad.music.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -167,9 +169,32 @@ class LibraryDatabaseTest {
         lib.toggleSaved(album)
         lib.toggleSaved(artist)
         assertEquals(listOf("saavn:ar", "saavn:al"), lib.saved.first().map { it.id })
-        // savedIds is what the button reads; wait for it to catch up before toggling off.
-        while (lib.savedIds.value.size < 2) Thread.sleep(10)
         lib.toggleSaved(album)
         assertEquals(listOf("saavn:ar"), lib.saved.first().map { it.id })
+    }
+
+    @Test
+    fun itemsOfDifferentKindsWithTheSameIdAreSavedApart() = runBlocking {
+        val lib = library()
+        val artist = SavedItem("saavn:1742694", SavedKind.Artist, "An artist", "Artist", null)
+        val album = SavedItem("saavn:1742694", SavedKind.Album, "An album", null, null)
+        lib.toggleSaved(artist)
+        assertEquals(setOf(SavedKey(artist.id, SavedKind.Artist)), lib.savedKeys.first { it.isNotEmpty() })
+        lib.toggleSaved(album)
+        assertEquals(listOf(album, artist), lib.saved.first())
+        lib.toggleSaved(artist)
+        assertEquals(listOf(album), lib.saved.first())
+    }
+
+    @Test
+    fun togglesAtTheSameTimeEachCount() = runBlocking {
+        val liked = store()
+        val lib = library()
+        val album = SavedItem("saavn:al", SavedKind.Album, "Saiyaara", "Album", null)
+        // An even number of toggles ends where it started.
+        List(20) { scope.async { liked.toggle(track(1)) } }.awaitAll()
+        List(20) { scope.async { lib.toggleSaved(album) } }.awaitAll()
+        assertEquals(emptyList<Track>(), liked.tracks.first())
+        assertEquals(emptyList<SavedItem>(), lib.saved.first())
     }
 }

@@ -41,7 +41,6 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.window.core.layout.WindowSizeClass
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -59,14 +58,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberNavBackStack
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.naad.music.AppContainer
 import com.naad.music.R
+import com.naad.music.ui.designsystem.rememberFullSheetState
 import com.naad.music.ui.common.LocalSnackbars
 import com.naad.music.data.SourceResult
 import com.naad.music.ui.common.LocalTrackNavigation
@@ -196,10 +193,11 @@ private val tabs = listOf(
     TopLevelTab(LibraryKey, "My Library", R.drawable.ic_library_music, R.drawable.ic_library_music_filled),
 )
 
+private val tabKeys = tabs.map { it.key }
+
 /**
- * App shell: bottom tabs plus a Navigation 3 back stack.
- * Selecting a tab resets the stack to that tab (or pops back to its root if it's already selected);
- * album, artist and playlist screens push on top of it. The full player and the queue are Material modal bottom
+ * App shell: the tabs, each with its own back stack ([NavigationState]); album, artist and playlist pages open on top of
+ * the selected tab. The full player and the queue are Material modal bottom
  * sheets, which bring their own drag handle, drag-to-close and back handling.
  */
 @Composable
@@ -216,10 +214,9 @@ fun NaadApp(container: AppContainer) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppShell(container: AppContainer) {
-    val backStack = rememberNavBackStack(HomeKey)
+    val navigation = rememberNavigationState(HomeKey, tabKeys)
     val playerState by container.playerConnection.state.collectAsStateWithLifecycle()
     val connectedPlayer by container.playerConnection.player.collectAsStateWithLifecycle()
-    val currentTopLevel = backStack.firstOrNull() ?: HomeKey
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     // The page or tab the full player opens on (from the tablet pane's Lyrics / Queue / Recommended); null = the player.
     var playerPage by rememberSaveable { mutableStateOf<PlayerPage?>(null) }
@@ -234,28 +231,24 @@ private fun AppShell(container: AppContainer) {
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val snackbars = remember(snackbarHost, scope) { Snackbars(snackbarHost, scope) }
-    val destinations = remember(backStack) {
+    val destinations = remember(navigation) {
         Destinations(
-            openAlbum = { backStack.add(AlbumKey(it)) },
-            openArtist = { backStack.add(ArtistKey(it)) },
-            openPlaylist = { backStack.add(PlaylistKey(it)) },
-            openArtistSongs = { id, name -> backStack.add(ArtistSongsKey(id, name)) },
-            openLanguages = { backStack.add(LanguagesKey) },
-            openSettings = { backStack.add(SettingsKey) },
-            openStreamingQuality = { backStack.add(StreamingQualityKey) },
-            openSeeAll = { title, more -> backStack.add(SeeAllKey(title, more.call, more.pageParam, more.sizeParam)) },
-            back = { backStack.removeLastOrNull() },
+            openAlbum = { navigation.open(AlbumKey(it)) },
+            openArtist = { navigation.open(ArtistKey(it)) },
+            openPlaylist = { navigation.open(PlaylistKey(it)) },
+            openArtistSongs = { id, name -> navigation.open(ArtistSongsKey(id, name)) },
+            openLanguages = { navigation.open(LanguagesKey) },
+            openSettings = { navigation.open(SettingsKey) },
+            openStreamingQuality = { navigation.open(StreamingQualityKey) },
+            openSeeAll = { title, more -> navigation.open(SeeAllKey(title, more.call, more.pageParam, more.sizeParam)) },
+            back = navigation::back,
             openPlayer = ::showPlayback,
-            goHome = {
-                backStack.clear()
-                backStack.add(HomeKey)
-            },
-            openShow = { backStack.add(ShowKey(it)) },
+            openShow = { navigation.open(ShowKey(it)) },
             openPodcastSeeAll = { row ->
                 val more = row.more
                 val source = row.key
                 if (more != null && source != null) {
-                    backStack.add(PodcastSeeAllKey(row.title, source, more.call, more.pageParam, more.sizeParam))
+                    navigation.open(PodcastSeeAllKey(row.title, source, more.call, more.pageParam, more.sizeParam))
                 }
             },
             playStation = { station ->
@@ -269,15 +262,12 @@ private fun AppShell(container: AppContainer) {
                     }
                 }
             },
-            openSearch = {
-                backStack.clear()
-                backStack.add(SearchKey)
-            },
-            openLikedSongs = { backStack.add(LikedSongsKey) },
-            openRecentlyPlayed = { backStack.add(RecentlyPlayedKey) },
-            openUserPlaylist = { backStack.add(UserPlaylistKey(it)) },
-            openBrowse = { backStack.add(BrowseKey) },
-            openChannel = { backStack.add(ChannelKey(it)) },
+            openSearch = { navigation.selectTab(SearchKey) },
+            openLikedSongs = { navigation.open(LikedSongsKey) },
+            openRecentlyPlayed = { navigation.open(RecentlyPlayedKey) },
+            openUserPlaylist = { navigation.open(UserPlaylistKey(it)) },
+            openBrowse = { navigation.open(BrowseKey) },
+            openChannel = { navigation.open(ChannelKey(it)) },
         )
     }
 
@@ -333,18 +323,11 @@ private fun AppShell(container: AppContainer) {
             navigationSuiteType = navigationSuiteType,
             navigationItems = {
                 tabs.forEach { tab ->
-                    val selected = currentTopLevel == tab.key
+                    val selected = navigation.tab == tab.key
                     NavigationSuiteItem(
                         navigationSuiteType = navigationSuiteType,
                         selected = selected,
-                        onClick = {
-                            if (currentTopLevel != tab.key) {
-                                backStack.clear()
-                                backStack.add(tab.key)
-                            } else {
-                                while (backStack.size > 1) backStack.removeLastOrNull()
-                            }
-                        },
+                        onClick = { navigation.selectTab(tab.key) },
                         icon = {
                             Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null)
                         },
@@ -405,18 +388,10 @@ private fun AppShell(container: AppContainer) {
                     (slideOutHorizontally(spatial) { shift } + fadeOut(effects))
             }
             val tabMetadata = NavDisplay.transitionSpec { fadeIn(effects) togetherWith fadeOut(effects) } +
-                NavDisplay.popTransitionSpec { fadeIn(effects) togetherWith fadeOut(effects) }
-            NavDisplay(
-                backStack = backStack,
-                modifier = Modifier.padding(innerPadding),
-                transitionSpec = forward,
-                popTransitionSpec = back,
-                predictivePopTransitionSpec = { back() },
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator(),
-                ),
-                entryProvider = entryProvider {
+                NavDisplay.popTransitionSpec { fadeIn(effects) togetherWith fadeOut(effects) } +
+                NavDisplay.predictivePopTransitionSpec { fadeIn(effects) togetherWith fadeOut(effects) }
+            val entries = navigation.entries(
+                entryProvider {
                     entry<HomeKey>(metadata = tabMetadata) { HomeScreen(container, destinations) }
                     entry<SearchKey>(metadata = tabMetadata) { SearchScreen(container, destinations) }
                     entry<PodcastsKey>(metadata = tabMetadata) { PodcastsScreen(container, destinations) }
@@ -443,6 +418,14 @@ private fun AppShell(container: AppContainer) {
                     }
                 },
             )
+            NavDisplay(
+                entries = entries,
+                onBack = navigation::back,
+                modifier = Modifier.padding(innerPadding),
+                transitionSpec = forward,
+                popTransitionSpec = back,
+                predictivePopTransitionSpec = { back() },
+            )
         }
             if (nowPlayingPane) {
                 NowPlayingPane(
@@ -463,7 +446,7 @@ private fun AppShell(container: AppContainer) {
         if (hasTrack && playerExpanded) {
             ModalBottomSheet(
                 onDismissRequest = { playerExpanded = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                sheetState = rememberFullSheetState(),
                 // A full-screen player: square corners, no drag handle, and no insets applied to the content, so the
                 // tinted backdrop runs under the status bar. The player pads its own controls clear of the bars.
                 shape = RectangleShape,

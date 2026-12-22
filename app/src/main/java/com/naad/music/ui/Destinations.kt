@@ -28,8 +28,6 @@ class Destinations(
     val back: () -> Unit,
     /** Opens the full player, for a screen that has just started something. */
     val openPlayer: () -> Unit,
-    /** Switches to the Home tab. */
-    val goHome: () -> Unit,
     /** Starts a radio station and opens the player, or shows a message if JioSaavn has no songs for it. */
     val playStation: (RadioStation) -> Unit,
     /** A podcast's page (the Show page): the show's id. */

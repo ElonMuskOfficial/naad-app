@@ -19,7 +19,6 @@ import com.naad.music.playback.PlayerConnection
 import com.naad.music.playback.SaavnUriResolver
 import com.naad.music.playback.StreamQuality
 import android.net.ConnectivityManager
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,11 +72,6 @@ class AppContainer(context: Context) {
     )
 
     val playerConnection = PlayerConnection(context, skipExplicit = { settings.skipExplicit.value })
-
-    init {
-        // A new quality applies from the next song: resolved links are for the old bitrate, so they are dropped.
-        appScope.launch { settings.quality.drop(1).collect { uriResolver.clearLinks() } }
-    }
 
     /** The library database (Phase 6.2): liked songs, Recently Played, Recent Searches, playlists, saved items. */
     private val libraryDb: LibraryDatabase = LibraryDatabase.create(context)

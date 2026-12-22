@@ -2,6 +2,7 @@ package com.naad.music.ui.feature.home
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,10 +15,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +39,9 @@ import com.naad.music.model.Track
 import com.naad.music.ui.Destinations
 import com.naad.music.ui.common.EmptyMessage
 import com.naad.music.ui.common.LocalSnackbars
-import com.naad.music.ui.common.ResourceContent
+import com.naad.music.ui.common.ErrorMessage
+import com.naad.music.ui.common.LoadState
+import com.naad.music.ui.common.PullToRefresh
 import com.naad.music.ui.common.ResourceViewModel
 import com.naad.music.ui.common.openFromRow
 import com.naad.music.ui.designsystem.HeaderToRow
@@ -56,6 +61,7 @@ import kotlinx.coroutines.launch
  *   are a two-row grid, the rest single rows ([SectionBlock]). "See all" only where JioSaavn offers a full list.
  * A song plays with the rest of its row; a radio station starts; anything else opens its page.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(container: AppContainer, destinations: Destinations) {
     // The feed is in the chosen languages, so a new choice gives a new feed (the view model is keyed by it).
@@ -65,13 +71,17 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
         key = "home-${chosen.joinToString(",")}",
         factory = ResourceViewModel.factory { container.jioSaavn.home() },
     )
-    val recent by container.library.recentlyPlayed.collectAsStateWithLifecycle(initialValue = emptyList())
+    val recent by container.library.recentlyPlayed.collectAsStateWithLifecycle(initialValue = null)
+    // Read in a few milliseconds; the page waits for it, so its sections don't move once shown.
+    val recentTracks = recent ?: return
+    val feed by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbars = LocalSnackbars.current
 
     // The app scaffold already keeps every screen below the status bar.
     Column {
-        ResourceContent(vm) { sections ->
+        // Settings, the languages and Recently Played are always there; only the feed below them loads or fails.
+        PullToRefresh(vm) {
             LazyColumn(
                 contentPadding = PaddingValues(bottom = SectionSpacing),
                 verticalArrangement = Arrangement.spacedBy(SectionSpacing),
@@ -93,23 +103,32 @@ fun HomeScreen(container: AppContainer, destinations: Destinations) {
                         )
                     }
                 }
-                if (recent.isNotEmpty()) {
+                if (recentTracks.isNotEmpty()) {
                     item(key = "recently-played") {
-                        RecentlyPlayed(recent.take(RECENT_ON_HOME), onSeeAll = destinations.openRecentlyPlayed) { track ->
-                            container.playerConnection.play(recent, recent.indexOf(track), source = "Recently Played")
+                        RecentlyPlayed(recentTracks.take(RECENT_ON_HOME), onSeeAll = destinations.openRecentlyPlayed) { track ->
+                            container.playerConnection.play(recentTracks, recentTracks.indexOf(track), source = "Recently Played")
                         }
                     }
                 }
-                if (sections.isEmpty()) {
-                    item(key = "empty") { EmptyMessage("Nothing to show right now.") }
-                }
-                itemsIndexed(sections, key = { index, s -> "section-$index-${s.key ?: s.title}" }) { index, section ->
-                    SectionBlock(
-                        section = section,
-                        index = index,
-                        onClick = { entity -> openFromRow(entity, section.items, container.playerConnection, destinations, source = section.title) },
-                        onSeeAll = section.more?.let { more -> { destinations.openSeeAll(section.title, more) } },
-                    )
+                when (val state = feed) {
+                    LoadState.Loading -> item(key = "loading") {
+                        Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                    }
+                    is LoadState.Failed -> item(key = "error") { ErrorMessage(state.error, onRetry = vm::reload) }
+                    is LoadState.Loaded -> {
+                        val sections = state.value
+                        if (sections.isEmpty()) item(key = "empty") { EmptyMessage("Nothing to show right now.") }
+                        itemsIndexed(sections, key = { index, s -> "section-$index-${s.key ?: s.title}" }) { index, section ->
+                            SectionBlock(
+                                section = section,
+                                index = index,
+                                onClick = { entity ->
+                                    openFromRow(entity, section.items, container.playerConnection, destinations, source = section.title)
+                                },
+                                onSeeAll = section.more?.let { more -> { destinations.openSeeAll(section.title, more) } },
+                            )
+                        }
+                    }
                 }
             }
         }

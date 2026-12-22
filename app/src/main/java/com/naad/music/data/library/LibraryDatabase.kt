@@ -15,7 +15,10 @@ import androidx.room3.Transaction
 import androidx.room3.ColumnTypeConverter
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.Upsert
+import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.sqlite.execSQL
 import com.naad.music.data.StoredTrack
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
@@ -69,11 +72,12 @@ internal data class UserPlaylistSongEntity(
 
 /**
  * Something saved from JioSaavn: an album or playlist ("Save to Library"), an artist or a podcast show ("Follow").
- * Only what the library list shows is kept; opening it loads the page from JioSaavn.
+ * Only what the library list shows is kept; opening it loads the page from JioSaavn. The kind is part of the key:
+ * JioSaavn uses the same id for different things (an artist and an album can both be 1742694).
  */
-@Entity(tableName = "saved_item", indices = [Index("kind", "savedAt")])
+@Entity(tableName = "saved_item", primaryKeys = ["id", "kind"], indices = [Index("kind", "savedAt")])
 internal data class SavedItemEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val kind: SavedKind,
     val title: String,
     val subtitle: String?,
@@ -82,6 +86,9 @@ internal data class SavedItemEntity(
 )
 
 enum class SavedKind { Album, Playlist, Artist, Show }
+
+/** What identifies a saved item; an id alone can belong to several kinds. */
+data class SavedKey(val id: String, val kind: SavedKind)
 
 internal data class PlaylistSongCount(val playlistId: Long, val songCount: Int)
 
@@ -120,6 +127,12 @@ internal interface LikedSongDao {
 
     @Query("DELETE FROM liked_song WHERE trackId = :trackId")
     suspend fun delete(trackId: String)
+
+    /** Adds the song if it isn't liked yet, otherwise removes it. */
+    @Transaction
+    suspend fun toggle(song: LikedSongEntity) {
+        if (isLiked(song.trackId)) delete(song.trackId) else insert(listOf(song))
+    }
 }
 
 @Dao
@@ -249,14 +262,40 @@ internal interface SavedItemDao {
     @Query("SELECT * FROM saved_item ORDER BY savedAt DESC")
     fun all(): Flow<List<SavedItemEntity>>
 
-    @Query("SELECT id FROM saved_item")
-    fun ids(): Flow<List<String>>
+    @Query("SELECT id, kind FROM saved_item")
+    fun keys(): Flow<List<SavedKey>>
 
-    @Upsert
-    suspend fun upsert(item: SavedItemEntity)
+    @Query("SELECT EXISTS(SELECT 1 FROM saved_item WHERE id = :id AND kind = :kind)")
+    suspend fun isSaved(id: String, kind: SavedKind): Boolean
 
-    @Query("DELETE FROM saved_item WHERE id = :id")
-    suspend fun delete(id: String)
+    @Insert
+    suspend fun insert(item: SavedItemEntity)
+
+    @Query("DELETE FROM saved_item WHERE id = :id AND kind = :kind")
+    suspend fun delete(id: String, kind: SavedKind)
+
+    /** Adds the item if it isn't saved yet, otherwise removes it. */
+    @Transaction
+    suspend fun toggle(item: SavedItemEntity) {
+        if (isSaved(item.id, item.kind)) delete(item.id, item.kind) else insert(item)
+    }
+}
+
+/** Version 2 keys saved items by id and kind. SQLite can't change a primary key, so the table is made again and filled. */
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE `saved_item_new` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`subtitle` TEXT, `imageUrl` TEXT, `savedAt` INTEGER NOT NULL, PRIMARY KEY(`id`, `kind`))",
+        )
+        connection.execSQL(
+            "INSERT INTO `saved_item_new` (`id`, `kind`, `title`, `subtitle`, `imageUrl`, `savedAt`) " +
+                "SELECT `id`, `kind`, `title`, `subtitle`, `imageUrl`, `savedAt` FROM `saved_item`",
+        )
+        connection.execSQL("DROP TABLE `saved_item`")
+        connection.execSQL("ALTER TABLE `saved_item_new` RENAME TO `saved_item`")
+        connection.execSQL("CREATE INDEX `index_saved_item_kind_savedAt` ON `saved_item` (`kind`, `savedAt`)")
+    }
 }
 
 @Database(
@@ -264,7 +303,7 @@ internal interface SavedItemDao {
         LikedSongEntity::class, RecentlyPlayedEntity::class, RecentSearchEntity::class,
         UserPlaylistEntity::class, UserPlaylistSongEntity::class, SavedItemEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @ColumnTypeConverters(LibraryConverters::class)
@@ -281,6 +320,7 @@ internal abstract class LibraryDatabase : RoomDatabase() {
         fun create(context: Context): LibraryDatabase =
             Room.databaseBuilder<LibraryDatabase>(context, FILE_NAME)
                 .setDriver(AndroidSQLiteDriver())
+                .addMigrations(MIGRATION_1_2)
                 .build()
     }
 }

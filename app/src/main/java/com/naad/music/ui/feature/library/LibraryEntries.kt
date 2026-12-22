@@ -3,7 +3,7 @@ package com.naad.music.ui.feature.library
 import com.naad.music.data.library.SavedItem
 import com.naad.music.data.library.SavedKind
 import com.naad.music.data.library.UserPlaylist
-import com.naad.music.ui.designsystem.songCountText
+import com.naad.music.ui.common.songCountText
 
 /** My Library's filter chips, with JioSaavn's names. One at a time; none selected shows everything. */
 enum class LibraryFilter(val label: String) {
@@ -84,19 +84,3 @@ fun SavedItem.subtitleText(): String = when (kind) {
 
 /** "Playlist · 18 songs". */
 fun playlistSubtitle(songCount: Int): String = "Playlist · ${songCountText(songCount)}"
-
-/**
- * A list's total length for a page header: "34 min", "4 hr 10 min", "1 hr" (the design's form). Null when no song
- * has a length, so the header doesn't claim "0 min".
- */
-fun totalLengthText(totalSec: Int): String? {
-    if (totalSec <= 0) return null
-    val minutes = (totalSec + 30) / 60
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return when {
-        hours == 0 -> "${minutes.coerceAtLeast(1)} min"
-        rest == 0 -> "$hours hr"
-        else -> "$hours hr $rest min"
-    }
-}

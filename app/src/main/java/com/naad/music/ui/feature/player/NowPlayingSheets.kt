@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naad.music.AppContainer
 import com.naad.music.R
+import com.naad.music.ui.designsystem.rememberFullSheetState
 import com.naad.music.data.SourceResult
 import com.naad.music.model.SongDetails
 import com.naad.music.model.Track
@@ -59,6 +59,7 @@ import com.naad.music.ui.common.toLoadState
 import com.naad.music.ui.common.userMessage
 import com.naad.music.ui.designsystem.AddToPlaylistSheet
 import com.naad.music.ui.designsystem.artistsSummary
+import com.naad.music.ui.designsystem.hideThen
 import com.naad.music.ui.designsystem.SongHeader
 import com.naad.music.ui.designsystem.SheetTitle
 import com.naad.music.ui.designsystem.OptionRow
@@ -98,7 +99,7 @@ fun NowPlayingOptionsSheet(track: Track, container: AppContainer, actions: Track
         OptionsPage.SongDetails -> return SongDetailsSheet(track, container, onDismiss)
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val snackbars = LocalSnackbars.current
@@ -106,13 +107,13 @@ fun NowPlayingOptionsSheet(track: Track, container: AppContainer, actions: Track
     val sleepTimer by container.playerConnection.sleepTimer.collectAsStateWithLifecycle()
     var sharing by remember { mutableStateOf(false) }
     fun close(then: () -> Unit = {}) {
-        scope.launch { sheetState.hide() }.invokeOnCompletion {
+        sheetState.hideThen(scope) {
             onDismiss()
             then()
         }
     }
     fun open(next: OptionsPage) {
-        scope.launch { sheetState.hide() }.invokeOnCompletion { page = next }
+        sheetState.hideThen(scope) { page = next }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, scrimColor = sheetScrim) {
@@ -169,14 +170,14 @@ fun NowPlayingOptionsSheet(track: Track, container: AppContainer, actions: Track
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SleepTimerSheet(container: AppContainer, onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     val snackbars = LocalSnackbars.current
     val timer by container.playerConnection.sleepTimer.collectAsStateWithLifecycle()
     fun choose(minutes: Int) {
         container.playerConnection.setSleepTimer(minutes)
         snackbars?.show(if (minutes > 0) "Sleep timer set for ${sleepTimerLabel(minutes)}" else "Sleep timer is off")
-        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+        sheetState.hideThen(scope, onDismiss)
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, scrimColor = sheetScrim) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -227,7 +228,7 @@ private fun SongDetailsSheet(track: Track, container: AppContainer, onDismiss: (
         value = container.jioSaavn.songDetails(track.id).toLoadState()
     }
     val details = (load as? LoadState.Loaded)?.value
-    val sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState: SheetState = rememberFullSheetState()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, scrimColor = sheetScrim) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Row(

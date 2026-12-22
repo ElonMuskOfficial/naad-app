@@ -72,13 +72,12 @@ fun ChannelScreen(channelId: String, container: AppContainer, destinations: Dest
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ResourceContent(vm) { page ->
-                val sections = page.rows.map { it.section.copy(subtitle = it.subtitle, scrollType = it.scrollType) }
                 LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = SectionSpacing)) {
                     item(key = "hero") { ChannelHero(page.channel) }
-                    if (sections.isEmpty()) {
+                    if (page.rows.isEmpty()) {
                         item(key = "empty") { EmptyMessage("Nothing to show right now.") }
                     }
-                    sectionRows(sections, container.playerConnection, destinations)
+                    sectionRows(page.rows, container.playerConnection, destinations)
                 }
             }
         }

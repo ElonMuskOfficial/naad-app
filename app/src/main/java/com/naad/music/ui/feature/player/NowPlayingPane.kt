@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.naad.music.model.Track
 import com.naad.music.AppContainer
 import com.naad.music.R
 import com.naad.music.ui.common.rememberTrackActions
@@ -34,7 +35,8 @@ fun NowPlayingPane(container: AppContainer, onOpenFull: (PlayerPage?) -> Unit, m
     val player by container.playerConnection.player.collectAsStateWithLifecycle()
     val likedIds by container.likedSongs.likedIds.collectAsStateWithLifecycle()
     val actions = rememberTrackActions(container)
-    var optionsOpen by remember { mutableStateOf(false) }
+    // The song ⋮ was opened for: the menu stays about it when the next song starts.
+    var optionsFor by remember { mutableStateOf<Track?>(null) }
     val track = state.track ?: return
 
     Surface(
@@ -46,7 +48,7 @@ fun NowPlayingPane(container: AppContainer, onOpenFull: (PlayerPage?) -> Unit, m
             PlayerTopBar(
                 source = state.source,
                 onCollapse = { onOpenFull(null) },
-                onMore = { optionsOpen = true },
+                onMore = { optionsFor = track },
                 leadingIcon = R.drawable.ic_open_in_full,
                 leadingDescription = "Open Now Playing",
                 belowStatusBar = false,
@@ -61,5 +63,5 @@ fun NowPlayingPane(container: AppContainer, onOpenFull: (PlayerPage?) -> Unit, m
         }
     }
 
-    if (optionsOpen) NowPlayingOptionsSheet(track, container, actions, onDismiss = { optionsOpen = false })
+    optionsFor?.let { NowPlayingOptionsSheet(it, container, actions, onDismiss = { optionsFor = null }) }
 }

@@ -2,6 +2,7 @@ package com.naad.music.ui
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.naad.music.data.SourceError
 import com.naad.music.data.SourceResult
@@ -13,14 +14,19 @@ import com.naad.music.model.SearchType
 import com.naad.music.model.TopResults
 import com.naad.music.model.Track
 import com.naad.music.ui.common.LoadState
+import com.naad.music.ui.common.Page
+import com.naad.music.ui.common.PagedViewModel
 import com.naad.music.ui.common.ResourceViewModel
 import com.naad.music.ui.feature.search.SearchHistory
 import com.naad.music.ui.feature.search.SearchViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -40,8 +46,15 @@ class ViewModelsTest {
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
+    /** The [SearchViewModel]s of the running test: their calls run on real threads. */
+    private val searchVms = mutableListOf<SearchViewModel>()
+
+    /** Calls a test left running end first, or they would come back to a Main dispatcher that is gone. */
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        runBlocking { searchVms.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        Dispatchers.resetMain()
+    }
 
     // --- ResourceViewModel -------------------------------------------------------------
 
@@ -142,6 +155,66 @@ class ViewModelsTest {
         assertEquals(LoadState.Loaded(2), vm.state.value)
     }
 
+    // --- PagedViewModel ----------------------------------------------------------------
+
+    private fun songs(ids: IntRange) = ids.map { Track("saavn:$it", "Song $it", "", null, null, 0, null) }
+
+    private fun PagedViewModel<Track>.count() = (items as LoadState.Loaded).value.size
+
+    @Test
+    fun `a paged list loads page by page up to its total`() = runTest {
+        val asked = mutableListOf<Int>()
+        val vm = PagedViewModel { page ->
+            asked += page
+            SourceResult.Success(Page(songs((page - 1) * 2 until minOf(page * 2, 5)), total = 5))
+        }
+        assertEquals(2, vm.count())
+        assertEquals(5, vm.total)
+
+        vm.loadMore()
+        assertTrue(vm.hasMore)
+        vm.loadMore()
+        assertEquals(5, vm.count())
+        assertFalse(vm.hasMore)
+
+        vm.loadMore() // nothing left: no call
+        assertEquals(listOf(1, 2, 3), asked)
+    }
+
+    @Test
+    fun `a paged list without a total ends when a page adds nothing new`() = runTest {
+        val vm = PagedViewModel { SourceResult.Success(Page(songs(1..3))) }
+        assertTrue(vm.hasMore)
+
+        vm.loadMore()
+        assertEquals(3, vm.count())
+        assertFalse(vm.hasMore)
+    }
+
+    @Test
+    fun `a failed page keeps the list and is asked for again, and a failed first page can be reloaded`() = runTest {
+        var fail = true
+        val asked = mutableListOf<Int>()
+        val vm = PagedViewModel { page ->
+            asked += page
+            if (fail) SourceResult.Failure(SourceError.Network) else SourceResult.Success(Page(songs(page..page)))
+        }
+        assertEquals(LoadState.Failed(SourceError.Network), vm.items)
+
+        fail = false
+        vm.reload()
+        fail = true
+        vm.loadMore()
+        assertTrue(vm.loadMoreFailed)
+        assertEquals(1, vm.count())
+
+        fail = false
+        vm.loadMore()
+        assertFalse(vm.loadMoreFailed)
+        assertEquals(2, vm.count())
+        assertEquals(listOf(1, 1, 2, 2), asked)
+    }
+
     // --- SearchViewModel: suggestions ----------------------------------------------------
 
     /** Recent Searches in memory, newest first, as the library keeps them. */
@@ -191,7 +264,7 @@ class ViewModelsTest {
             val q = request.url.queryParameter("query")
             textResponse(request, """{"songs":{"data":[{"id":"$q","title":"hit $q","type":"song"}]}}""")
         }
-        val vm = SearchViewModel(server.jioSaavn(), FakeHistory())
+        val vm = searchVm(server).first
         fun TopResults?.title() = (this?.groups?.single()?.items?.single() as Track).title
         vm.suggestions.test {
             assertNull(awaitItem())
@@ -221,7 +294,7 @@ class ViewModelsTest {
 
     @Test
     fun `a failed suggestion call shows none instead of an error`() = runTest {
-        val vm = SearchViewModel(FakeServer { textResponse(it, "oops", code = 500) }.jioSaavn(), FakeHistory())
+        val vm = searchVm(FakeServer { textResponse(it, "oops", code = 500) }).first
         vm.suggestions.test {
             assertNull(awaitItem())
             type(vm, "tum")
@@ -232,7 +305,7 @@ class ViewModelsTest {
     // --- SearchViewModel ---------------------------------------------------------------
 
     private fun searchVm(server: FakeServer = FakeServer.fixtures(), history: FakeHistory = FakeHistory()) =
-        SearchViewModel(server.jioSaavn(), history) to server
+        SearchViewModel(server.jioSaavn(), history).also { searchVms += it } to server
 
     @Test
     fun `results show after a search and end on an edit and on clear`() = runTest {
@@ -292,7 +365,7 @@ class ViewModelsTest {
         val server = FakeServer { request ->
             if (ok) textResponse(request, fixture("autocomplete_get.json")) else textResponse(request, "oops", code = 500)
         }
-        val vm = SearchViewModel(server.jioSaavn(), FakeHistory())
+        val vm = searchVm(server).first
         vm.queryState.setTextAndPlaceCursorAtEnd("tum")
 
         vm.topResults.test {
@@ -386,7 +459,7 @@ class ViewModelsTest {
             if (ok) textResponse(request, """{"total":"0","results":[]}""")
             else textResponse(request, """{"status":"failure","msg":"down"}""")
         }
-        val vm = SearchViewModel(server.jioSaavn(), FakeHistory())
+        val vm = searchVm(server).first
         vm.queryState.setTextAndPlaceCursorAtEnd("x")
 
         vm.results.test {
@@ -507,7 +580,7 @@ class ViewModelsTest {
     @Test
     fun `more results load a page at a time and stop at the total`() = runTest {
         val server = pagedSearch(total = 45)
-        val vm = SearchViewModel(server.jioSaavn(), FakeHistory())
+        val vm = searchVm(server).first
         vm.queryState.setTextAndPlaceCursorAtEnd("q")
         vm.searchAndWait()
         assertEquals(20, vm.loadedCount())
@@ -525,7 +598,7 @@ class ViewModelsTest {
 
     @Test
     fun `a failed page keeps the results and can be tried again`() = runTest {
-        val vm = SearchViewModel(pagedSearch(total = 100, failPage = 2).jioSaavn(), FakeHistory())
+        val vm = searchVm(pagedSearch(total = 100, failPage = 2)).first
         vm.queryState.setTextAndPlaceCursorAtEnd("q")
         vm.searchAndWait()
         vm.loadMoreAndWait()
@@ -538,7 +611,7 @@ class ViewModelsTest {
     @Test
     fun `a new search starts again from the first page`() = runTest {
         val server = pagedSearch(total = 100)
-        val vm = SearchViewModel(server.jioSaavn(), FakeHistory())
+        val vm = searchVm(server).first
         vm.queryState.setTextAndPlaceCursorAtEnd("q")
         vm.searchAndWait()
         vm.loadMoreAndWait()

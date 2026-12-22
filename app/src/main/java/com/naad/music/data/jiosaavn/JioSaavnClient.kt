@@ -28,7 +28,6 @@ import com.naad.music.model.Track
 import com.naad.music.data.jiosaavn.dto.ChannelDto
 import com.naad.music.data.jiosaavn.dto.ShowItemDto
 import com.naad.music.data.jiosaavn.dto.ShowPageDto
-import com.naad.music.model.BrowseRow
 import com.naad.music.model.Channel
 import com.naad.music.model.ChannelPage
 import com.naad.music.model.PodcastEpisode
@@ -94,13 +93,15 @@ class JioSaavnClient internal constructor(
     /**
      * JioSaavn's home feed as the website gets it (`webapi.getLaunchData` on the web host): every section, with the
      * server's titles and order from its `modules`. If that fails or comes back empty, the app feed (`app.getLaunchData`)
-     * with the four fixed sections of v1 is used instead.
+     * with the four fixed sections of v1 is used instead, except without a connection, where it would only fail too.
      */
     suspend fun home(): SourceResult<List<Section>> {
         val web = http.get("webapi.getLaunchData", web = true)
         if (web is SourceResult.Success) {
             val sections = moduleSections(web.value)
             if (sections.isNotEmpty()) return SourceResult.Success(sections)
+        } else if (web is SourceResult.Failure && web.error == SourceError.Network) {
+            return web
         }
         return http.get("app.getLaunchData", mapOf("user_stage" to "0", "p" to "1", "n" to "10")).flatMap { body ->
             val sections = launchSections(body)
@@ -253,7 +254,8 @@ class JioSaavnClient internal constructor(
      *    "Invalid CDN Signature" for most songs (28 of 30 checked on 2026-12-19, Saiyaara among them, even with
      *    `has_lyrics: true`), while the web call has their lyrics.
      * The android links are signed and expire within minutes, so they are fetched right away and never kept.
-     * `Success(null)` means the song has no lyrics anywhere; a failed download is reported so it can be retried.
+     * `Success(null)` means the song has no lyrics anywhere; a failed download is reported so it can be retried. If the
+     * android call can't reach the network, that is reported at once: the web call would only fail too.
      */
     suspend fun lyrics(trackId: String): SourceResult<Lyrics?> {
         val rawId = stripIdPrefix(trackId)
@@ -279,6 +281,7 @@ class JioSaavnClient internal constructor(
                 }
             }
             is SourceResult.Failure -> {
+                if (result.error == SourceError.Network) return result
                 // "Invalid CDN Signature" is how the android call says it has nothing; the web call may still have them.
                 val error = result.error
                 val noLyricsHere = error is SourceError.Api && error.message?.contains("CDN Signature", ignoreCase = true) == true
@@ -326,8 +329,8 @@ class JioSaavnClient internal constructor(
     /**
      * The whole playlist, 100 songs per request: the first page has the details and the total (`list_count`); later
      * pages are fetched until that many songs are in, a page comes back empty or adds nothing new (in case the API
-     * ignores `p` and repeats a page), or [MAX_PLAYLIST_PAGES] is reached. A later page that fails just ends the list
-     * there, so a big playlist still opens with what loaded.
+     * ignores `p` and repeats a page), or [MAX_PLAYLIST_PAGES] is reached. A later page that fails ends the list there,
+     * marked [PlaylistDetails.incomplete], so a big playlist still opens with what loaded.
      */
     suspend fun playlist(playlistId: String): SourceResult<PlaylistDetails> {
         val rawId = stripIdPrefix(playlistId)
@@ -338,10 +341,15 @@ class JioSaavnClient internal constructor(
             val items = dto.list.filter { it.toTrack() != null }.toMutableList()
             val seen = items.mapTo(HashSet()) { it.id }
             var page = 1
+            var incomplete = false
             while (items.size < total && page < MAX_PLAYLIST_PAGES) {
                 page++
-                val more = (playlistPage(rawId, page) as? SourceResult.Success)?.value?.list.orEmpty()
-                    .filter { it.toTrack() != null && seen.add(it.id) }
+                val result = playlistPage(rawId, page)
+                if (result !is SourceResult.Success) {
+                    incomplete = true
+                    break
+                }
+                val more = result.value.list.filter { it.toTrack() != null && seen.add(it.id) }
                 if (more.isEmpty()) break
                 items += more
             }
@@ -360,6 +368,7 @@ class JioSaavnClient internal constructor(
                     owner = ownerName(dto.more_info?.firstname, dto.more_info?.lastname),
                     followerCount = dto.more_info?.follower_count?.toLongOrNull(),
                     shareUrl = dto.perma_url?.takeIf { it.startsWith("https://") },
+                    incomplete = incomplete,
                 ),
             )
         }
@@ -654,7 +663,7 @@ class JioSaavnClient internal constructor(
      * pictured by its square cover. An empty subtitle is null, so the UI picks its own fallback. "You Might Like" has
      * no `view_more` (and different shows on every call); the other rows page through [podcastMore].
      */
-    suspend fun podcastHome(): SourceResult<List<BrowseRow>> =
+    suspend fun podcastHome(): SourceResult<List<Section>> =
         http.get("podcast.getAll").flatMap { body ->
             val rows = browseRows(body)
             if (rows.isEmpty()) bad() else SourceResult.Success(rows)
@@ -707,7 +716,8 @@ class JioSaavnClient internal constructor(
                     ShowDetails(
                         show = show,
                         season = details.more_info?.season_number?.toIntOrNull() ?: season,
-                        episodes = dto.episodes.mapNotNull { it.toEpisode(show) },
+                        // JioSaavn can list an episode twice.
+                        episodes = dto.episodes.mapNotNull { it.toEpisode(show) }.distinctBy { it.id },
                     ),
                 )
             }
@@ -751,7 +761,7 @@ class JioSaavnClient internal constructor(
                     return@mapNotNull null
                 }
                 if (dto.isCallerTuneChannel()) null else dto.toChannel()
-            }
+            }.distinctBy { it.id }
             if (channels.isEmpty()) bad() else SourceResult.Success(channels)
         }
 
@@ -782,7 +792,7 @@ class JioSaavnClient internal constructor(
      * `source` is a key of the same response, so nothing more is fetched. Rows with no title (the editor's note) or no
      * items the app can show are left out.
      */
-    private fun browseRows(body: JsonObject): List<BrowseRow> =
+    private fun browseRows(body: JsonObject): List<Section> =
         (body["modules"] as? JsonObject)?.entries.orEmpty()
             .mapNotNull { (key, value) -> (value as? JsonObject)?.let { key to it } }
             .sortedBy { (_, module) -> module.text("position")?.toIntOrNull() ?: Int.MAX_VALUE }
@@ -790,8 +800,8 @@ class JioSaavnClient internal constructor(
                 val title = module.text("title").clean() ?: return@mapNotNull null
                 val items = (body[module.text("source") ?: key] as? JsonArray).orEmpty().mapNotNull { browseEntity(it, json) }
                 if (items.isEmpty()) return@mapNotNull null
-                BrowseRow(
-                    section = Section(title, items, key = key, more = moreLink(module)),
+                Section(
+                    title, items, key = key, more = moreLink(module),
                     subtitle = module.text("subtitle").clean(),
                     scrollType = module.text("scroll_type")?.takeIf { it.isNotBlank() },
                 )

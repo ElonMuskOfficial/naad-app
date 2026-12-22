@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -143,11 +144,17 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
     }
 
     /**
-     * Plays [tracks] starting at [startIndex]; the queue is just that list (album, playlist, results). [source] is what
-     * Now Playing shows under "Playing from" (Media3's playlist title).
+     * Plays [tracks] starting at [startIndex]; the queue is just that list (album, playlist, results). [shuffle] is what
+     * the Play and Shuffle buttons choose; a song tapped in a list (null) leaves Shuffle as the user set it. [source] is
+     * what Now Playing shows under "Playing from" (Media3's playlist title).
      */
-    fun play(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false, source: String? = null) {
+    fun play(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean? = null, source: String? = null) {
         if (tracks.isEmpty()) return
+        // The song already playing, tapped in the list it plays from: carry on, don't start it over.
+        val picked = tracks.getOrNull(startIndex)?.id
+        if (shuffle == null && source != null && source == queueTitle(controller) && picked == controller?.currentMediaItem?.mediaId) {
+            return withController(Util::handlePlayButtonAction)
+        }
         val playable = playableList(tracks, startIndex, skipExplicit())
             ?: return explicitSkipped()
         // The song picked was skipped (the rest of the list plays on): say why.
@@ -155,7 +162,7 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
         val items = QueueBuilder.build(playable.tracks)
         withController { c ->
             c.playlistMetadata = MediaMetadata.Builder().setTitle(source).build()
-            c.shuffleModeEnabled = shuffle
+            if (shuffle != null) c.shuffleModeEnabled = shuffle
             c.setMediaItems(items, playable.startIndex, /* startPositionMs = */ 0L)
             c.prepare()
             c.play()
@@ -192,7 +199,7 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
         c.sendCustomCommand(RadioFeedback.COMMAND, RadioFeedback.args(trackId, like))
     }
 
-    /** Queues [track] right after the current song. With shuffle on there is no "next", so it just joins the queue. */
+    /** Queues [track] right after the current song, with Shuffle on too ([QueueShuffleOrder]). */
     fun playNext(track: Track) {
         if (isSkipped(track)) return explicitSkipped()
         withController { c -> playNextWith(c, track) }
@@ -203,7 +210,7 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
         val index = c.currentMediaItemIndex + 1
         c.addMediaItem(index, QueueBuilder.mediaItem(track))
         playIfStopped(c, index)
-        _messages.tryEmit(if (c.shuffleModeEnabled) "Added to queue" else "Playing next: “${track.title}”")
+        _messages.tryEmit("Playing next: “${track.title}”")
     }
 
     /** Queues [track] after the user's own songs, before any autoplay songs ([addToQueueIndex]). */
@@ -214,8 +221,11 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
 
     private fun addToQueueWith(c: MediaController, track: Track) {
         if (c.mediaItemCount == 0) return startWith(c, track)
-        val autoplay = List(c.mediaItemCount) { QueueBuilder.isAutoplay(c.getMediaItemAt(it)) }
-        val index = addToQueueIndex(autoplay, c.currentMediaItemIndex)
+        val index = addToQueueIndex(
+            autoplay = List(c.mediaItemCount) { QueueBuilder.isAutoplay(c.getMediaItemAt(it)) },
+            order = playOrder(c.currentTimeline, c.shuffleModeEnabled),
+            current = c.currentMediaItemIndex,
+        )
         c.addMediaItem(index, QueueBuilder.mediaItem(track))
         playIfStopped(c, index)
         _messages.tryEmit("Added to queue")
@@ -278,7 +288,8 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
 
     /**
      * Puts [item] back at [index], which is how a removal is undone. It comes back as it was: an autoplay song stays an
-     * autoplay song of the same station. If the queue emptied in the meantime it starts again, paused.
+     * autoplay song of the same station. With Shuffle on it plays next, as its old place may have been played already. If
+     * the queue emptied in the meantime it starts again, paused.
      */
     fun insertQueueItem(index: Int, item: QueueItem) = withController { c ->
         val mediaItem = QueueBuilder.mediaItem(item.track, autoplay = item.autoplay, stationId = item.stationId)
@@ -287,24 +298,18 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
             c.prepare()
             return@withController
         }
-        c.addMediaItem(index.coerceIn(0, c.mediaItemCount), mediaItem)
+        c.addMediaItem(if (c.shuffleModeEnabled) c.currentMediaItemIndex + 1 else index.coerceIn(0, c.mediaItemCount), mediaItem)
     }
 
     /**
-     * Moves the queued song at [index] to play right after the current one ([playNextTarget]). An Autoplay suggestion
-     * moved this way becomes one of the user's own songs: they chose it.
+     * Moves the queued song at [index] to play right after the current one. An Autoplay suggestion moved this way becomes
+     * one of the user's own songs: they chose it. Taken out and added again, so it is next with Shuffle on too.
      */
     fun playQueueItemNext(index: Int) = withController { c ->
-        // With Shuffle on, Media3 gives a moved song a random place in the shuffle order: there is no "next" to move it to.
-        if (c.shuffleModeEnabled) return@withController
-        val target = playNextTarget(c.currentMediaItemIndex, index, c.mediaItemCount) ?: return@withController
-        val item = c.getMediaItemAt(index)
-        if (QueueBuilder.isAutoplay(item)) {
-            c.removeMediaItem(index)
-            c.addMediaItem(target, QueueBuilder.mediaItem(QueueBuilder.track(item)))
-        } else {
-            c.moveMediaItem(index, target)
-        }
+        if (index !in 0 until c.mediaItemCount || index == c.currentMediaItemIndex) return@withController
+        val track = QueueBuilder.track(c.getMediaItemAt(index))
+        c.removeMediaItem(index)
+        c.addMediaItem(c.currentMediaItemIndex + 1, QueueBuilder.mediaItem(track))
     }
 
     /** Jumps to the song at [index] in the queue and plays it. */
@@ -337,9 +342,11 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
 
     private fun buildQueue(player: Player): List<QueueItem> {
         val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
-        val keys = queueKeys(items.map { it.mediaId })
-        return items.mapIndexed { i, item -> QueueItem(keys[i], QueueBuilder.track(item), QueueBuilder.isAutoplay(item), QueueBuilder.stationId(item)) }
+        return items.map { QueueItem(QueueBuilder.key(it), QueueBuilder.track(it), QueueBuilder.isAutoplay(it), QueueBuilder.stationId(it)) }
     }
+
+    /** What the queue plays from ([play]'s source). */
+    private fun queueTitle(player: Player?): String? = player?.playlistMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
 
     private fun publish(player: Player, rebuildQueue: Boolean = false) {
         val item: MediaItem? = player.currentMediaItem
@@ -360,7 +367,7 @@ class PlayerConnection(context: Context, private val skipExplicit: () -> Boolean
                 upcomingIndices(playOrder(player.currentTimeline, player.shuffleModeEnabled), player.currentMediaItemIndex, player.mediaItemCount)
             },
             source = playingFrom(
-                queueTitle = player.playlistMetadata.title?.toString()?.takeIf { it.isNotBlank() },
+                queueTitle = queueTitle(player),
                 currentIsAutoplay = item != null && QueueBuilder.isAutoplay(item),
                 queueHasUserSongs = cachedQueue.any { !it.autoplay },
             ),

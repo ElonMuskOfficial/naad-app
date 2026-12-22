@@ -7,7 +7,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +19,6 @@ import com.naad.music.R
 import com.naad.music.model.Track
 import com.naad.music.ui.common.LocalTrackNavigation
 import com.naad.music.ui.common.TrackActions
-import kotlinx.coroutines.launch
 
 /** Which sheet a song row's ⋮ is showing: its menu, or one the menu opens in its place. */
 private enum class SongSheet { Menu, AddToPlaylist, Artists }
@@ -51,17 +49,17 @@ fun TrackOptionsSheet(
         SongSheet.AddToPlaylist -> if (library != null) return AddToPlaylistSheet(track, library, onDismiss)
         SongSheet.Artists -> return ArtistsSheet(track, onDismiss)
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     val navigation = LocalTrackNavigation.current
     fun close(then: () -> Unit = {}) {
-        scope.launch { sheetState.hide() }.invokeOnCompletion {
+        sheetState.hideThen(scope) {
             onDismiss()
             then()
         }
     }
     fun open(next: SongSheet) {
-        scope.launch { sheetState.hide() }.invokeOnCompletion { page = next }
+        sheetState.hideThen(scope) { page = next }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, scrimColor = sheetScrim) {
