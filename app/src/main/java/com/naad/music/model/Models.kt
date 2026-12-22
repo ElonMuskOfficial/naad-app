@@ -213,7 +213,7 @@ fun String.sized(px: Int): String = replace(IMAGE_SIZE_TOKEN, "${px}x$px")
 
 private val IMAGE_SIZE_TOKEN = Regex("""\d+x\d+(?=\.[A-Za-z0-9]+(?:\?.*)?$)""")
 
-// --- Podcasts and Browse (Phase 6.2) ---
+// --- Podcasts and Browse ---
 
 /**
  * A JioSaavn podcast ("show"). Cards (Podcasts tab, channel rows) fill only the first fields; [ShowDetails] fills the

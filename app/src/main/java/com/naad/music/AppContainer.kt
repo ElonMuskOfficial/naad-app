@@ -73,7 +73,7 @@ class AppContainer(context: Context) {
 
     val playerConnection = PlayerConnection(context, skipExplicit = { settings.skipExplicit.value })
 
-    /** The library database (Phase 6.2): liked songs, Recently Played, Recent Searches, playlists, saved items. */
+    /** The library database: liked songs, Recently Played, Recent Searches, playlists, saved items. */
     private val libraryDb: LibraryDatabase = LibraryDatabase.create(context)
 
     val likedSongs: LikedSongsStore = LikedSongsStore.create(context, libraryDb.likedSongs(), appScope)

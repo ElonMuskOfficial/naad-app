@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Moving v1.2's liked-songs file into the library database (Phase 6.2). The database side (toggle, order, the move
+ * Moving v1.2's liked-songs file into the library database. The database side (toggle, order, the move
  * itself) is tested on a real database in `LibraryDatabaseTest` (androidTest).
  */
 class LikedSongsStoreTest {

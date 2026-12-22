@@ -99,7 +99,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.serialization.json)
-    // The library database (Phase 6.2): Room 3 on the platform SQLite (AndroidSQLiteDriver).
+    // The library database: Room 3 on the platform SQLite (AndroidSQLiteDriver).
     implementation(libs.androidx.room3.runtime)
     implementation(libs.androidx.sqlite.framework)
     ksp(libs.androidx.room3.compiler)

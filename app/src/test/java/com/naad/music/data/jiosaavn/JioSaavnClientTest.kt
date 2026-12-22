@@ -653,7 +653,7 @@ class JioSaavnClientTest {
         assertEquals(1, server.requests.size)
     }
 
-    // --- lyrics fallback (Phase 6.2): android synced -> android plain -> web plain -> none ---
+    // --- lyrics fallback: android synced -> android plain -> web plain -> none ---
 
     private val noLyrics = """{"status":"failure","error":{"msg":"Invalid CDN Signature"}}"""
 

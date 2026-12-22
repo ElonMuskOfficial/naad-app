@@ -36,7 +36,7 @@ internal data class StoredTrack(
     val imageUrl: String? = null,
     /** Added later: files written before it load with none, and those songs show their artists as plain text. */
     val artistRefs: List<StoredArtistRef> = emptyList(),
-    /** Added with the song details (Phase 5): older files load without them. */
+    /** Added with the song details: older files load without them. */
     val explicit: Boolean = false,
     val playCount: Long? = null,
     val label: String? = null,
@@ -95,7 +95,7 @@ internal fun legacyLikedSongs(text: String, now: Long): List<LikedSongEntity>? =
 }
 
 /**
- * The songs the user liked, in the library database (Phase 6.2; v1.2 kept them in a DataStore file). The screens use
+ * The songs the user liked, in the library database (v1.2 kept them in a DataStore file). The screens use
  * the same three members as before: [tracks], [likedIds] and [toggle].
  *
  * On first start after the update, v1.2's file is moved in ([migrateLegacyFile]): its songs are added in their order,

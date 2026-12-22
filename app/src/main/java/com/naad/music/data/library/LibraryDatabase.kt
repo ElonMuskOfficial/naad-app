@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 
 /*
- * The library (My Library, Phase 6.2): everything the user keeps, on the phone only (no account, no server).
+ * The library (My Library): everything the user keeps, on the phone only (no account, no server).
  * Songs are stored as a [StoredTrack] snapshot (JSON), the same shape liked songs had in v1.2, so lists open without the
  * network and a renamed model field can't break data already on a device. Stream URLs and signed links are never stored.
  */
