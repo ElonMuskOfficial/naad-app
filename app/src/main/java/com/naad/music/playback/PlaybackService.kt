@@ -69,6 +69,9 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Previous (earbuds, notification, player) always goes to the previous song; by default Media3 restarts the
+            // current one once it is 3 s in.
+            .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
             .build()
         player.setShuffleOrder(QueueShuffleOrder())
         player.addListener(SkipOnError(player, ::publishError))
