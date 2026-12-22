@@ -15,8 +15,8 @@ import kotlinx.coroutines.launch
  * songs (`webradio.getSong`), and again each time those run low. JioSaavn picks the songs; this only decides when to
  * ask and from which station ([radioPlan]):
  * - a queue made only of a station's songs (a Home radio station) keeps playing from that same station;
- * - any other queue gets a station seeded with the songs the user chose (`webradio.createEntityStation`,
- *   `entity_type=queue`), when the Autoplay switch is on.
+ * - any other queue gets a station seeded with the songs the user chose ([JioSaavnClient.queueStation]), when the
+ *   Autoplay switch is on.
  *
  * Lives in the playback service, so it works with the screen off. It asks only while the user is listening (play
  * requested), not with repeat on (the queue loops), and not with shuffle on (added songs land at random places in the

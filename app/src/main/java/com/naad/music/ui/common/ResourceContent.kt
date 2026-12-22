@@ -1,5 +1,8 @@
 package com.naad.music.ui.common
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -46,7 +49,15 @@ private fun PullToRefresh(vm: ResourceViewModel<*>, content: @Composable () -> U
         modifier = Modifier.fillMaxSize(),
         state = state,
         indicator = {
-            PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter))
+            // No container, in Primary: the same look as the app's other loading indicators.
+            PullToRefreshDefaults.LoadingIndicator(
+                state = state,
+                isRefreshing = refreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = Color.Transparent,
+                color = MaterialTheme.colorScheme.primary,
+                elevation = 0.dp,
+            )
         },
     ) {
         content()

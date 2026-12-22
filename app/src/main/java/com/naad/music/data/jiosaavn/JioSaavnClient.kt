@@ -366,16 +366,25 @@ class JioSaavnClient internal constructor(
     }
 
     /**
-     * A radio station seeded with [trackIds], the way JioSaavn's own app starts autoplay: `entity_type=queue` and the
-     * songs' ids as a JSON array. Returns the station id for [radioTracks].
+     * A radio station seeded with [trackIds]; returns its id for [radioTracks]. JioSaavn has a call for each case, and
+     * its own app uses both:
+     * - one song: `webradio.createStation` with its `pid`, the station made for a single song. A queue station with one
+     *   seed mostly plays that song's singer (19 of the first 20 songs for "Kesariya", against 13 from this one);
+     * - several: `webradio.createEntityStation` with `entity_type=queue` and the ids as a JSON array.
      */
     suspend fun queueStation(trackIds: List<String>): SourceResult<String> {
-        val ids = JsonArray(trackIds.map { JsonPrimitive(stripIdPrefix(it)) }).toString()
-        return http.get("webradio.createEntityStation", mapOf("entity_type" to "queue", "entity_id" to ids))
-            .flatMap { body ->
-                val id = (body["stationid"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-                if (id == null) bad() else SourceResult.Success(id)
-            }
+        val ids = trackIds.map(::stripIdPrefix)
+        val single = ids.singleOrNull()
+        val response = if (single != null) {
+            http.get("webradio.createStation", mapOf("pid" to single))
+        } else {
+            val array = JsonArray(ids.map(::JsonPrimitive)).toString()
+            http.get("webradio.createEntityStation", mapOf("entity_type" to "queue", "entity_id" to array))
+        }
+        return response.flatMap { body ->
+            val id = (body["stationid"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            if (id == null) bad() else SourceResult.Success(id)
+        }
     }
 
     /**

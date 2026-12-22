@@ -396,6 +396,16 @@ class JioSaavnClientTest {
     }
 
     @Test
+    fun `queueStation for one song asks for that song's own station`() = runTest {
+        val one = FakeServer { textResponse(it, """{"stationid":"st1"}""") }
+        assertEquals("st1", one.jioSaavn().queueStation(listOf("saavn:gh3Xg3e1")).value())
+        val url = one.requests.last().url
+        assertEquals("webradio.createStation", url.queryParameter("__call"))
+        assertEquals("gh3Xg3e1", url.queryParameter("pid"))
+        assertEquals(null, url.queryParameter("entity_id"))
+    }
+
+    @Test
     fun `queueStation without a station id is a bad payload`() = runTest {
         val blank = FakeServer { textResponse(it, """{"stationid":""}""") }.jioSaavn()
         assertEquals(SourceError.BadPayload, blank.queueStation(listOf("saavn:a")).error())
