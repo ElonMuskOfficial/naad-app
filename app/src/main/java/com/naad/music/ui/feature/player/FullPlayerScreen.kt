@@ -388,7 +388,11 @@ private fun TitleRow(track: Track, liked: Boolean, onLike: () -> Unit) {
 @Composable
 private fun Seek(player: Player?) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ProgressSlider(player, Modifier.fillMaxWidth())
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Material's slider insets its track by half the 4 dp handle at each end. 2 dp more on each side puts the
+            // track itself on the column's edges, in line with the title, the times and the controls.
+            ProgressSlider(player, Modifier.requiredWidth(maxWidth + 4.dp))
+        }
         TimeText(player) {
             val style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
             val color = MaterialTheme.colorScheme.onSurfaceVariant
